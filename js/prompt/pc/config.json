@@ -1,0 +1,8 @@
+{
+  "extension_name": "sz.prompt.manager",
+  "node_class": "SZPromptManager",
+  "node_display_name": "SZ Prompt Manager",
+  "style_id": "sz-prompt-styles",
+  "log_prefix": "[SZPromptManager]",
+  "debug_join": false
+}

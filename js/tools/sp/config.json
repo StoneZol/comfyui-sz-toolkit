@@ -1,0 +1,7 @@
+{
+  "extension_name": "sz.toolkit.sizes",
+  "node_class": "SZSizePresets",
+  "node_display_name": "SZ Size Presets",
+  "style_id": "sz-size-presets-styles",
+  "log_prefix": "[SZSizePresets]"
+}
