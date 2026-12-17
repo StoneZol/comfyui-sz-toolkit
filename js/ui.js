@@ -1,6 +1,27 @@
 // Shared by every SZ node. Only styles toolkit-owned DOM.
 import { app } from "../../scripts/app.js";
 
+const SETTINGS_ICON_SVG = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>
+  <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+</svg>`;
+
+const LIBRARY_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 4v16M7 4v16M11 6v14M15 5l5 15M2 20h20"/>
+</svg>`;
+
+export function toolbarButton(kind, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "sz-toolbar-button sz-toolbar-" + kind;
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.innerHTML = kind === "settings" ? SETTINGS_ICON_SVG : LIBRARY_ICON_SVG;
+  button.querySelector("svg").setAttribute("aria-hidden", "true");
+  return button;
+}
+
 export function registerNode(id, extension) {
   const { beforeRegisterNodeDef, ...rest } = extension;
   app.registerExtension({
@@ -75,6 +96,33 @@ export function showInfoDialog(title, html) {
 }
 
 const css = `
+.sz-toolbar-button {
+  --sz-button-size: 28px;
+  flex: 0 0 var(--sz-button-size);
+  width: var(--sz-button-size);
+  height: var(--sz-button-size);
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #444);
+  background: var(--comfy-input-bg, #2a2a2e);
+  color: var(--descrip-text, #bbb);
+}
+.szpc-header-row .sz-toolbar-button { --sz-button-size: 34px; }
+.sz-toolbar-library {
+  color: #decfff;
+  border-color: #67558e;
+  background: #302940;
+}
+.sz-toolbar-button svg { display: block; width: 16px; height: 16px; pointer-events: none; }
+.sz-toolbar-button:hover { color: #fff; filter: brightness(1.2); }
+.sz-toolbar-button:focus-visible { outline: 2px solid var(--sz-focus, #73b3ff); outline-offset: 1px; }
+
     .sz-info-overlay {
       position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.45);
       display: flex; align-items: center; justify-content: center;
@@ -124,7 +172,7 @@ const css = `
       flex-direction: column;
     }
 
-:is(.sz-preview, .szfll-container, .szullc-preset-backdrop, .szfll-popup-overlay, .szsp-root, .szsp-popup-root, .szpc-root, .szpc-popup-backdrop, .szais-naming-backdrop,
+:is(.sz-preview, .szfll-container, .szfll-popup-overlay, .szsp-root, .szpc-root, .sz-dialog-root, .szais-naming-backdrop,
     .sz-info-overlay, .szpc-civitai-overlay) {
   --sz-radius: 6px;
   --sz-edge: var(--border-color, #494950);
@@ -134,13 +182,13 @@ const css = `
   font-family: var(--comfy-font-family, inherit);
   font-size: 13px;
 }
-:is(.szfll-container, .szullc-preset-backdrop, .szfll-popup-overlay, .szsp-root, .szsp-popup-root, .szpc-root, .szpc-popup-backdrop, .szais-naming-backdrop,
+:is(.szfll-container, .szfll-popup-overlay, .szsp-root, .szpc-root, .sz-dialog-root, .szais-naming-backdrop,
     .sz-info-overlay) :is(button,input,select,textarea) {
   font-family: inherit;
   border-radius: var(--sz-radius);
   accent-color: var(--sz-focus);
 }
-:is(.szfll-container, .szullc-preset-backdrop, .szfll-popup-overlay, .szsp-root, .szsp-popup-root, .szpc-root, .szpc-popup-backdrop, .szais-naming-backdrop,
+:is(.szfll-container, .szfll-popup-overlay, .szsp-root, .szpc-root, .sz-dialog-root, .szais-naming-backdrop,
     .sz-info-overlay) :focus-visible {
   outline: 2px solid var(--sz-focus);
   outline-offset: 1px;

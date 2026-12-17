@@ -37,7 +37,6 @@ const CSS = `
   color: var(--input-text, #ddd);
 }
 
-.szsp-manage-btn,
 .szsp-switch-btn {
   flex: 0 0 auto;
   display: inline-flex;
@@ -57,13 +56,6 @@ const CSS = `
   line-height: 1;
 }
 
-.szsp-manage-btn {
-  border: 1px solid #5a5080;
-  background: #2f2b3d;
-  color: #e0dce8;
-  font-size: 13px;
-}
-
 .szsp-switch-btn {
   border: 1px solid var(--border-color, #444);
   background: var(--comfy-input-bg, #252528);
@@ -72,7 +64,6 @@ const CSS = `
 
 .szsp-save-btn:hover,
 .szsp-load-btn:hover,
-.szsp-manage-btn:hover,
 .szsp-switch-btn:hover {
   filter: brightness(1.15);
 }

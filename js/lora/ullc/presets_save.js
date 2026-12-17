@@ -1,4 +1,4 @@
-import { getPrefs, listCategories, savePreset, updatePrefs } from "./presets_api.js";
+import { listCategories, savePreset, skipDisabledOnSave } from "./presets_api.js";
 import { prepareEntriesForSave } from "./presets_enrich.js";
 import { openConfirmPopup, openPopup } from "./presets_popup.js";
 import {
@@ -50,37 +50,12 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       desc.placeholder = "notes (optional)";
       desc.rows = 2;
 
-      let skipDisabled = false;
-
-      const skipRow = document.createElement("div");
-      skipRow.className = "szullc-preset-toggle-row";
-      skipRow.title =
-        "When on, disabled rows are not written into the preset (saved in ComfyUI settings)";
-
-      const skipToggle = document.createElement("div");
-      skipToggle.className = "szfll-toggle-switch";
-      skipToggle.setAttribute("role", "switch");
-      skipToggle.setAttribute("aria-checked", "false");
-      const skipKnob = document.createElement("div");
-      skipKnob.className = "szfll-toggle-knob";
-      skipToggle.appendChild(skipKnob);
-
-      const skipLabel = document.createElement("span");
-      skipLabel.textContent = "Skip disabled LoRAs";
-      skipRow.append(skipToggle, skipLabel);
-
+      const skipDisabled = skipDisabledOnSave();
       const enabledCount = entries.filter((e) => e?.enabled !== false).length;
       const disabledCount = entries.length - enabledCount;
 
       const hint = document.createElement("div");
       hint.className = "szullc-preset-hint";
-
-      function setSkipDisabled(on) {
-        skipDisabled = !!on;
-        skipToggle.classList.toggle("on", skipDisabled);
-        skipToggle.setAttribute("aria-checked", skipDisabled ? "true" : "false");
-        refreshHint();
-      }
 
       function refreshHint() {
         const n = skipDisabled ? enabledCount : entries.length;
@@ -93,12 +68,6 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
         hint.textContent = text;
       }
       refreshHint();
-
-      skipRow.addEventListener("click", (e) => {
-        e.stopPropagation();
-        setSkipDisabled(!skipDisabled);
-        updatePrefs({ skipDisabledOnSave: skipDisabled }).catch(() => {});
-      });
 
       const errorEl = document.createElement("div");
       errorEl.className = "szullc-preset-error";
@@ -228,15 +197,7 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       });
 
       actions.append(cancel, confirm);
-      body.append(title, folderRow, desc, skipRow, hint, errorEl, actions);
-
-      getPrefs()
-        .then((res) => {
-          if (res.ok && res.prefs?.skipDisabledOnSave) {
-            setSkipDisabled(true);
-          }
-        })
-        .catch(() => {});
+      body.append(title, folderRow, desc, hint, errorEl, actions);
 
       listCategories()
         .then((res) => {

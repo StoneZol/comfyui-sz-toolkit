@@ -12,7 +12,7 @@ Install this directory under ComfyUI's custom_nodes, restart the server and relo
 | SZ Size Presets | SZSizePresets | Save, select and swap width and height. |
 | SZ Value Presets | SZValuePresets | Store named sets of typed values. |
 
-Open **Settings → SZ Toolkit** for global behaviour. If both image loaders are installed, enable each canvas paste/drop override in only one extension. Both SZ overrides default to off.
+Open **Settings → SZ Toolkit** for global behaviour. The gears on Prompt Manager and LoRA Loader only affect that node. Receive metadata stores a choice for a future release. It does not apply image settings yet. If both image loaders are installed, enable each canvas paste/drop override in only one extension. Both SZ overrides default to off.
 
 ComfyUI supplies torch and aiohttp. Install requirements.txt in its Python environment if necessary. The saver uses Pillow when pyvips is unavailable. For optional libvips support install `pyvips[binary]>=2.2.3`. Available encoders depend on the installed libraries.
 

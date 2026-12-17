@@ -1,4 +1,4 @@
-import { registerNode } from "../ui.js";
+import { registerNode, toolbarButton } from "../ui.js";
 import { app } from "../../../scripts/app.js";
 import { loadConfig } from "./sp/config.js";
 import { injectStyles } from "./sp/styles.js";
@@ -13,7 +13,7 @@ const config = await loadConfig();
 injectStyles(config.style_id);
 
 const MIN_NODE_WIDTH = 280;
-const BUTTON_PANEL_HEIGHT = 96;
+const BUTTON_PANEL_HEIGHT = 64;
 const SOCKET_ROWS_HEIGHT = 56;
 const WIDGET_ROW_HEIGHT = 28;
 
@@ -150,19 +150,16 @@ registerNode(config.node_class, {
       saveBtn.className = "szsp-save-btn";
       saveBtn.innerHTML = `${SAVE_ICON_SVG}<span>Save preset</span>`;
 
-      libraryRow.append(loadBtn, saveBtn);
+      const managerBtn = toolbarButton("library", "Manage size presets");
+      libraryRow.append(loadBtn, saveBtn, managerBtn);
 
-      const managerBtn = document.createElement("button");
-      managerBtn.type = "button";
-      managerBtn.className = "szsp-manage-btn";
-      managerBtn.textContent = "Manager";
 
       const switchBtn = document.createElement("button");
       switchBtn.type = "button";
       switchBtn.className = "szsp-switch-btn";
       switchBtn.innerHTML = `${SWAP_ICON_SVG}<span>Switch size</span>`;
 
-      root.append(switchBtn, libraryRow, managerBtn);
+      root.append(switchBtn, libraryRow);
 
       /*
       const scaleRow = document.createElement("div");

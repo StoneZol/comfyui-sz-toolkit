@@ -1,4 +1,4 @@
-import { registerNode } from "../ui.js";
+import { registerNode, toolbarButton } from "../ui.js";
 import { app } from "../../../scripts/app.js";
 import { injectStyles } from "./sp/styles.js";
 import { GEAR_ICON_SVG, LOAD_ICON_SVG, PLUS_ICON_SVG, SAVE_ICON_SVG } from "./sp/icons.js";
@@ -39,7 +39,7 @@ import {
 injectStyles("sz-size-presets-styles");
 
 const MIN_NODE_WIDTH = 320;
-const BUTTON_PANEL_HEIGHT = 70;
+const BUTTON_PANEL_HEIGHT = 38;
 const FIELD_ROW_HEIGHT = 34;
 const ADD_ROW_HEIGHT = 30;
 const KEPT_WIDGETS = new Set(["fields_json", "sz_value_ui"]);
@@ -104,14 +104,11 @@ registerNode("SZValuePresets", {
       saveBtn.type = "button";
       saveBtn.className = "szsp-save-btn";
       saveBtn.innerHTML = `${SAVE_ICON_SVG}<span>Save preset</span>`;
-      libraryRow.append(loadBtn, saveBtn);
+      const managerBtn = toolbarButton("library", "Manage value presets");
+      libraryRow.append(loadBtn, saveBtn, managerBtn);
 
-      const managerBtn = document.createElement("button");
-      managerBtn.type = "button";
-      managerBtn.className = "szsp-manage-btn";
-      managerBtn.textContent = "Manager";
 
-      root.append(fieldsWrap, addBtn, libraryRow, managerBtn);
+      root.append(fieldsWrap, addBtn, libraryRow);
 
       function resolveDataWidget() {
         dataWidget = node.widgets?.find((w) => w.name === "fields_json") || dataWidget;

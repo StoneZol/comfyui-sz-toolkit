@@ -127,7 +127,7 @@ const globalToggles = {
 
 const settingId = key => "SZToolkit.PromptManager." + key;
 
-let localAutocompleteChange = false;
+
 
 export const promptSettings = Object.entries(globalToggles).map(([key, name]) => ({
   id: settingId(key),
@@ -136,8 +136,7 @@ export const promptSettings = Object.entries(globalToggles).map(([key, name]) =>
   type: "boolean",
   defaultValue: DEFAULTS[key],
   onChange(value, previous) {
-    // The local dialog runs its own rebuild with progress reporting.
-    if (key === "promptAutocomplete" && value === true && previous === false && !localAutocompleteChange) {
+    if (key === "promptAutocomplete" && value === true && previous === false) {
       rebuildAutocomplete(() => {}).then(result => {
         if (!result.ok) console.warn("[SZ Prompt Manager]", result.error);
       }).catch(error => console.warn("[SZ Prompt Manager]", error));
@@ -154,13 +153,7 @@ export function getUiPref(key) {
 }
 
 export function setUiPref(key, value) {
-  if (Object.hasOwn(globalToggles, key)) {
-    if (key === "promptAutocomplete") localAutocompleteChange = true;
-    return Promise.resolve(app.extensionManager.setting.set(settingId(key), Boolean(value)))
-      .finally(() => {
-        if (key === "promptAutocomplete") localAutocompleteChange = false;
-      });
-  }
+  if (Object.hasOwn(globalToggles, key)) return;
   if (!Object.prototype.hasOwnProperty.call(DEFAULTS, key)) return;
   cache[key] = coercePref(key, value);
   window.dispatchEvent(new CustomEvent(UI_PREFS_EVENT, { detail: { key } }));

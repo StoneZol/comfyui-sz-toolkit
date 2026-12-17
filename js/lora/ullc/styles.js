@@ -434,33 +434,6 @@ const CSS = `    .szfll-container {
       background: #3d3d43;
       border-color: #5a5a62;
     }
-    .szfll-settings-btn {
-      flex: 0 0 28px;
-      width: 28px;
-      height: auto;
-      min-height: 28px;
-      padding: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      background: #333338;
-      border: 1px solid #46464c;
-      border-radius: 6px;
-      color: #999;
-      cursor: pointer;
-    }
-    .szfll-settings-btn svg {
-      width: 14px;
-      height: 14px;
-      stroke: currentColor;
-      fill: none;
-    }
-    .szfll-settings-btn:hover {
-      background: #3d3d43;
-      border-color: #5a5a62;
-      color: #ddd;
-    }
     .szfll-heal-notice {
       display: flex;
       align-items: flex-start;
@@ -973,73 +946,6 @@ const CSS = `    .szfll-container {
     }
 
     /* --- Preset dialogs --- */
-    .szullc-preset-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 12000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      box-sizing: border-box;
-      background: rgba(0, 0, 0, 0.72);
-      backdrop-filter: blur(3px);
-    }
-    .szullc-preset-backdrop.nested { z-index: 12100; }
-    .szullc-preset-popup {
-      position: relative;
-      max-width: min(560px, calc(100vw - 32px));
-      max-height: min(88vh, 760px);
-      display: flex;
-      flex-direction: column;
-      box-sizing: border-box;
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border-color, #444);
-      background: var(--comfy-menu-bg, #1e1e1e);
-      color: var(--input-text, #ddd);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
-      font-family: inherit;
-      font-size: 12px;
-      overflow: hidden;
-    }
-    .szullc-preset-popup-head {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      flex-shrink: 0;
-    }
-    .szullc-preset-popup-title {
-      flex: 1 1 auto;
-      font-weight: 600;
-      font-size: 14px;
-    }
-    .szullc-preset-popup-close {
-      flex: 0 0 auto;
-      width: 28px;
-      height: 28px;
-      border: none;
-      background: transparent;
-      color: #aaa;
-      cursor: pointer;
-      border-radius: 6px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
-    }
-    .szullc-preset-popup-close:hover { background: #333; color: #fff; }
-    .szullc-preset-popup-close svg { width: 16px; height: 16px; }
-    .szullc-preset-popup-body {
-      flex: 1 1 auto;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      overflow: hidden;
-    }
-    .szullc-preset-input,
     .szullc-preset-textarea {
       width: 100%;
       box-sizing: border-box;
@@ -1051,7 +957,6 @@ const CSS = `    .szfll-container {
       font: inherit;
     }
     .szullc-preset-textarea { resize: vertical; min-height: 48px; }
-    .szullc-preset-input:focus,
     .szullc-preset-textarea:focus {
       outline: none;
       border-color: #a78bfa;
@@ -1087,34 +992,7 @@ const CSS = `    .szfll-container {
       flex-shrink: 0;
       margin-top: 4px;
     }
-    .szullc-preset-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 28px;
-      padding: 0 10px;
-      border-radius: 6px;
-      border: 1px solid var(--border-color, #444);
-      background: var(--comfy-input-bg, #2a2a2e);
-      color: var(--input-text, #ddd);
-      cursor: pointer;
-      font-family: inherit;
-      font-size: 12px;
-      box-sizing: border-box;
-    }
-    .szullc-preset-btn:hover:not(:disabled) { filter: brightness(1.15); }
-    .szullc-preset-btn.primary {
-      background: #2f2b3d;
-      border-color: #6d5aa8;
-      color: #e8e4f5;
-    }
-    .szullc-preset-btn.danger {
-      background: #3a2323;
-      border-color: #c0392b;
-      color: #ff8a80;
-    }
     .szullc-preset-btn.sm { height: 24px; padding: 0 8px; font-size: 11px; }
-    .szullc-preset-btn:disabled { opacity: 0.4; cursor: default; }
     .szullc-preset-folder-row {
       display: flex;
       gap: 6px;
@@ -1429,20 +1307,6 @@ const CSS = `    .szfll-container {
       border-color: #e74c3c;
       background: rgba(231, 76, 60, 0.16);
     }
-    .szullc-preset-popup {
-      max-width: min(780px, calc(100vw - 32px));
-    }
-    .szullc-preset-toggle-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 0 2px;
-      cursor: pointer;
-      user-select: none;
-      color: #aaa;
-      font-size: 12px;
-    }
-    .szullc-preset-toggle-row:hover { color: #ddd; }
 `;
 
 export function injectStyles(

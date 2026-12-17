@@ -1,150 +1,26 @@
-import { CLOSE_ICON_SVG } from "./icons.js";
-
+import { openDialog } from "../../dialog.js";
 const STYLE_ID = "szpc-popup-styles";
 
 const CSS = `
-.szpc-popup-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 12000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(3px);
-}
-
-.szpc-popup-backdrop.szpc-popup-nested {
-  z-index: 12100;
-}
-
-.szpc-popup-root {
-  position: fixed;
-  z-index: 11000;
-  min-width: 240px;
-  max-width: min(420px, calc(100vw - 16px));
-  max-height: min(70vh, 560px);
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border-color, #444);
-  background: var(--comfy-menu-bg, #1e1e1e);
-  color: var(--input-text, #ddd);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  font-family: inherit;
-  font-size: 12px;
-  overflow: hidden;
-}
-
-.szpc-popup-backdrop > .szpc-popup-root {
-  position: relative;
-  z-index: auto;
-  width: min(420px, 100%);
-  max-width: min(520px, calc(100vw - 32px));
-  height: auto;
-  max-height: min(88vh, 760px);
-  padding: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
-}
-
-.szpc-popup-nested {
-  z-index: 11100;
-}
-
-.szpc-popup-centered {
-  max-width: min(520px, calc(100vw - 16px));
-  height: fit-content;
-  max-height: 88vh;
-  overflow: hidden;
-}
-
-.szpc-popup-backdrop > .szpc-popup-centered {
-  width: min(520px, 100%);
-  max-width: min(560px, calc(100vw - 32px));
-  /* Don't use fit-content here — it grows past max-height and kills scroll. */
-  height: auto;
-  max-height: min(88vh, 760px);
-}
-
 /* List / editor dialogs: stable shell height so tabs don't jump. */
-.szpc-popup-backdrop > .szpc-popup-root:has(.szpc-mgr-list),
-.szpc-popup-backdrop > .szpc-popup-root:has(.szpc-preset-list),
-.szpc-popup-backdrop > .szpc-popup-root:has(.szpc-popup-scroll),
-.szpc-popup-backdrop > .szpc-popup-root:has(.szpc-shelf-pick-list) {
+.sz-dialog-backdrop > .sz-dialog-root:has(.szpc-mgr-list),
+.sz-dialog-backdrop > .sz-dialog-root:has(.szpc-preset-list),
+.sz-dialog-backdrop > .sz-dialog-root:has(.szpc-popup-scroll),
+.sz-dialog-backdrop > .sz-dialog-root:has(.szpc-shelf-pick-list) {
   height: min(88vh, 720px);
   max-height: min(88vh, 720px);
 }
 
-.szpc-popup-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 0 0 10px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid var(--border-color, #444);
-}
-
-.szpc-popup-close {
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: auto;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--descrip-text, #999);
-  cursor: pointer;
-}
-
-.szpc-popup-close:hover {
-  color: #f88;
-  border-color: var(--border-color, #555);
-  background: rgba(255, 80, 80, 0.08);
-}
-
-.szpc-popup-close svg {
-  width: 14px;
-  height: 14px;
-  display: block;
-}
-
-.szpc-popup-centered .szpc-popup-body {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.szpc-popup-backdrop .szpc-popup-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  gap: 8px;
-}
-
 /* Editors / manager: outer body does not scroll — inner list/scroll does. */
-.szpc-popup-backdrop .szpc-popup-body:has(> .szpc-popup-fixed),
-.szpc-popup-backdrop .szpc-popup-body:has(.szpc-mgr-list),
-.szpc-popup-backdrop .szpc-popup-body:has(.szpc-preset-list),
-.szpc-popup-backdrop .szpc-popup-body:has(.szpc-whats-new),
-.szpc-popup-backdrop .szpc-popup-body:has(.szpc-shelf-pick-list) {
+.sz-dialog-backdrop .sz-dialog-body:has(> .szpc-popup-fixed),
+.sz-dialog-backdrop .sz-dialog-body:has(.szpc-mgr-list),
+.sz-dialog-backdrop .sz-dialog-body:has(.szpc-preset-list),
+.sz-dialog-backdrop .sz-dialog-body:has(.szpc-whats-new),
+.sz-dialog-backdrop .sz-dialog-body:has(.szpc-shelf-pick-list) {
   overflow: hidden;
 }
 
-.szpc-popup-backdrop .szpc-popup-body:has(> .szpc-popup-fixed) {
+.sz-dialog-backdrop .sz-dialog-body:has(> .szpc-popup-fixed) {
   gap: 0;
 }
 
@@ -167,47 +43,37 @@ const CSS = `
 }
 
 /* Floating centered editors (non-blocking): cap scroll height. */
-.szpc-popup-centered .szpc-popup-scroll {
+.sz-dialog-centered .szpc-popup-scroll {
   flex: 0 1 auto;
   max-height: min(72vh, 640px);
 }
 
-.szpc-popup-backdrop .szpc-popup-scroll {
+.sz-dialog-backdrop .szpc-popup-scroll {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
 }
 
-.szpc-popup-backdrop .szpc-mgr-tabs,
-.szpc-popup-backdrop .szpc-toggle-row,
-.szpc-popup-backdrop .szpc-popup-body > .szpc-popup-input,
-.szpc-popup-backdrop .szpc-popup-body > .szpc-popup-message {
+.sz-dialog-backdrop .szpc-mgr-tabs,
+.sz-dialog-backdrop .szpc-toggle-row,
+.sz-dialog-backdrop .sz-dialog-body > .szpc-popup-input,
+.sz-dialog-backdrop .sz-dialog-body > .szpc-popup-message {
   flex: 0 0 auto;
 }
 
-.szpc-popup-backdrop .szpc-mgr-list,
-.szpc-popup-backdrop .szpc-preset-list,
-.szpc-popup-backdrop .szpc-shelf-pick-list {
+.sz-dialog-backdrop .szpc-mgr-list,
+.sz-dialog-backdrop .szpc-preset-list,
+.sz-dialog-backdrop .szpc-shelf-pick-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
-.szpc-popup-backdrop .szpc-mgr-list-suggest.szpc-ac-mgr-panel {
+.sz-dialog-backdrop .szpc-mgr-list-suggest.szpc-ac-mgr-panel {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-}
-
-.szpc-popup-title.szpc-popup-drag {
-  cursor: grab;
-  user-select: none;
-  touch-action: none;
-}
-
-.szpc-popup-title.szpc-popup-drag:active {
-  cursor: grabbing;
 }
 
 .szpc-popup-footer {
@@ -228,58 +94,6 @@ const CSS = `
   align-self: flex-end;
 }
 
-.szpc-popup-title {
-  flex: 0 0 auto;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: var(--descrip-text, #aaa);
-  padding: 2px 4px 8px;
-  user-select: none;
-}
-
-.szpc-popup-head .szpc-popup-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--input-text, #ddd);
-  padding: 0 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.szpc-popup-body {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.szpc-popup-input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color, #444);
-  background: var(--comfy-input-bg, #222);
-  color: var(--input-text, #ddd);
-  font-family: inherit;
-  font-size: 12px;
-  outline: none;
-}
-
-.szpc-popup-input:focus {
-  border-color: var(--descrip-text, #888);
-}
-
-.szpc-popup-input.invalid {
-  border-color: #c0392b;
-}
-
 .szpc-popup-error {
   min-height: 14px;
   padding: 0 2px;
@@ -293,22 +107,7 @@ const CSS = `
   gap: 6px;
 }
 
-.szpc-popup-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color, #444);
-  background: var(--comfy-input-bg, #2a2a2e);
-  color: var(--input-text, #ddd);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 12px;
-  text-decoration: none;
-  box-sizing: border-box;
-}
+
 
 .szpc-whats-new {
   flex: 1 1 auto;
@@ -386,27 +185,6 @@ const CSS = `
   margin-top: 4px;
 }
 
-.szpc-popup-btn:hover:not(:disabled) {
-  filter: brightness(1.15);
-}
-
-.szpc-popup-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.szpc-popup-btn.primary {
-  background: #2f2b3d;
-  border-color: #6d5aa8;
-  color: #e8e4f5;
-}
-
-.szpc-popup-btn.danger {
-  background: #3a2323;
-  border-color: #c0392b;
-  color: #ff8a80;
-}
-
 .szpc-popup-message {
   padding: 2px 4px 0;
   line-height: 1.4;
@@ -464,72 +242,6 @@ const CSS = `
   color: var(--descrip-text, #aaa);
   font-size: 11px;
   user-select: none;
-}
-
-.szpc-settings-row {
-  padding: 4px 2px;
-  font-size: 12px;
-  color: var(--input-text, #ddd);
-}
-
-.szpc-settings-row-disabled {
-  opacity: 0.55;
-}
-
-.szpc-settings-section {
-  margin: 14px 0 8px;
-  padding: 7px 10px 7px 12px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  border-left-width: 3px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  user-select: none;
-  line-height: 1.3;
-}
-
-.szpc-settings-section:first-child {
-  margin-top: 0;
-}
-
-.szpc-settings-section-node {
-  border-color: #6b5a2e;
-  border-left-color: #e6b84a;
-  background: linear-gradient(90deg, rgba(230, 184, 74, 0.18), rgba(230, 184, 74, 0.04));
-  color: #f0d78a;
-  text-shadow: 0 0 12px rgba(230, 184, 74, 0.35);
-}
-
-.szpc-settings-section-saved {
-  border-color: #2e4a5c;
-  border-left-color: #5eb0e0;
-  background: linear-gradient(90deg, rgba(94, 176, 224, 0.16), rgba(94, 176, 224, 0.03));
-  color: #9fd4f0;
-  text-shadow: 0 0 12px rgba(94, 176, 224, 0.3);
-}
-
-.szpc-settings-label {
-  flex: 1 1 auto;
-  line-height: 1.35;
-  min-width: 0;
-}
-
-.szpc-settings-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 2px 0 4px;
-}
-
-.szpc-settings-footer {
-  margin-top: 10px;
-  padding: 8px 2px 2px;
-  border-top: 1px solid var(--border-color, #444);
-  color: var(--descrip-text, #888);
-  font-size: 11px;
-  line-height: 1.45;
 }
 
 .szpc-busy {
@@ -629,21 +341,6 @@ const CSS = `
   align-items: center;
   justify-content: center;
   margin: 4px 0 8px;
-}
-
-.szpc-settings-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px solid #8a6a2a;
-  background: #3a3218;
-  color: #e6c87a;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  vertical-align: middle;
-  text-transform: lowercase;
 }
 
 .szpc-civitai-overlay,
@@ -2351,300 +2048,11 @@ export function injectPopupStyles() {
     document.head.appendChild(style);
 }
 
-const popupStack = [];
-
-function clampPopupPosition(el, x, y) {
-    const margin = 8;
-    const box = el.getBoundingClientRect();
-    const maxX = window.innerWidth - box.width - margin;
-    const maxY = window.innerHeight - box.height - margin;
-    el.style.left = `${Math.max(margin, Math.min(x, maxX))}px`;
-    el.style.top = `${Math.max(margin, Math.min(y, maxY))}px`;
-}
-
-function placePopup(el, { anchor, position, centered }) {
-    const margin = 8;
-    const gap = 4;
-    let x = position?.x ?? margin;
-    let y = position?.y ?? margin;
-    let anchorRect = null;
-    if (!centered && anchor?.getBoundingClientRect) {
-        anchorRect = anchor.getBoundingClientRect();
-        y = anchorRect.bottom + gap;
-    }
-
-    if (!el.isConnected) {
-        el.style.left = `${x}px`;
-        el.style.top = `${y}px`;
-        el.style.visibility = "hidden";
-        document.body.appendChild(el);
-    }
-
-    const box = el.getBoundingClientRect();
-    if (centered) {
-        x = (window.innerWidth - box.width) / 2;
-        const anchorY = window.innerHeight * 0.42;
-        y = anchorY - box.height / 2;
-    } else if (anchorRect) {
-        x =
-            anchorRect.left +
-            (anchorRect.width - box.width) / 2;
-        const below = anchorRect.bottom + gap;
-        const above = anchorRect.top - box.height - gap;
-        const fitsBelow =
-            below + box.height <=
-            window.innerHeight - margin;
-        y = !fitsBelow && above >= margin ? above : below;
-    }
-    clampPopupPosition(el, x, y);
-    el.style.visibility = "visible";
-}
-
-function bindPopupDrag(root, handle, onMoved) {
-    if (!handle) return;
-    handle.classList.add("szpc-popup-drag");
-    handle.title = handle.title || "Drag to move";
-
-    handle.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        handle.setPointerCapture(e.pointerId);
-        const rect = root.getBoundingClientRect();
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const origX = rect.left;
-        const origY = rect.top;
-
-        function onMove(ev) {
-            clampPopupPosition(
-                root,
-                origX + (ev.clientX - startX),
-                origY + (ev.clientY - startY),
-            );
-            onMoved?.();
-        }
-
-        function onUp(ev) {
-            handle.releasePointerCapture(ev.pointerId);
-            handle.removeEventListener(
-                "pointermove",
-                onMove,
-            );
-            handle.removeEventListener("pointerup", onUp);
-            handle.removeEventListener(
-                "pointercancel",
-                onUp,
-            );
-        }
-
-        handle.addEventListener("pointermove", onMove);
-        handle.addEventListener("pointerup", onUp);
-        handle.addEventListener("pointercancel", onUp);
-    });
-}
-
-/**
- * Modal / floating popup.
- * Default: blocking overlay (dimmed backdrop, close via X or Escape — not outside click).
- * Pass `blocking: false` for the old anchored floating card (outside-click closes).
- * A non-nested open closes the whole stack. Nested opens stack on top.
- *
- * @param {object} opts
- * @param {HTMLElement} [opts.anchor]
- * @param {{x:number,y:number}} [opts.position]
- * @param {string} [opts.title]
- * @param {number} [opts.width]
- * @param {boolean} [opts.nested]
- * @param {boolean} [opts.centered]
- * @param {boolean} [opts.blocking] — default true; backdrop + X, no outside-click close
- * @param {boolean} [opts.draggable] — drag by title (ignored when blocking)
- * @param {(body: HTMLElement, api: { close: () => void, root: HTMLElement, setTitle: (t: string) => void }) => void} opts.render
- * @param {() => void} [opts.onClose]
- */
 export function openPopup(opts) {
     injectPopupStyles();
-    if (!opts.nested) {
-        while (popupStack.length)
-            popupStack[popupStack.length - 1].close();
-    }
-
-    const blocking = opts.blocking !== false;
-
-    const root = document.createElement("div");
-    root.className = "szpc-popup-root";
-    if (opts.centered || blocking)
-        root.classList.add("szpc-popup-centered");
-    if (opts.width) {
-        root.style.width = `${opts.width}px`;
-        root.style.maxWidth = `min(${opts.width}px, calc(100vw - 32px))`;
-    }
-    root.addEventListener("pointerdown", (e) =>
-        e.stopPropagation(),
-    );
-    root.addEventListener(
-        "wheel",
-        (e) => e.stopPropagation(),
-        { passive: true },
-    );
-
-    const titleEl = document.createElement("div");
-    titleEl.className = "szpc-popup-title";
-    if (opts.title) titleEl.textContent = opts.title;
-    else titleEl.style.display = "none";
-
-    const body = document.createElement("div");
-    body.className = "szpc-popup-body";
-
-    let backdrop = null;
-    let host = root;
-
-    if (blocking) {
-        backdrop = document.createElement("div");
-        backdrop.className = "szpc-popup-backdrop";
-        if (opts.nested)
-            backdrop.classList.add("szpc-popup-nested");
-        backdrop.addEventListener("pointerdown", (e) => {
-            e.stopPropagation();
-        });
-        backdrop.addEventListener(
-            "wheel",
-            (e) => e.stopPropagation(),
-            { passive: true },
-        );
-
-        const head = document.createElement("div");
-        head.className = "szpc-popup-head";
-
-        const closeBtn = document.createElement("button");
-        closeBtn.type = "button";
-        closeBtn.className = "szpc-popup-close";
-        closeBtn.title = "Close";
-        closeBtn.innerHTML = CLOSE_ICON_SVG;
-        closeBtn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            close();
-        });
-
-        head.append(titleEl, closeBtn);
-        root.append(head, body);
-        backdrop.appendChild(root);
-        host = backdrop;
-    } else {
-        if (opts.nested)
-            root.classList.add("szpc-popup-nested");
-        root.append(titleEl, body);
-    }
-
-    let closed = false;
-    let userMoved = false;
-    const draggable = Boolean(opts.draggable) && !blocking;
-
-    function close() {
-        if (closed) return;
-        closed = true;
-        while (
-            popupStack.length &&
-            popupStack[popupStack.length - 1] !== api
-        ) {
-            popupStack[popupStack.length - 1].close();
-        }
-        const index = popupStack.indexOf(api);
-        if (index >= 0) popupStack.splice(index, 1);
-        document.removeEventListener(
-            "pointerdown",
-            onDocDown,
-            true,
-        );
-        document.removeEventListener(
-            "keydown",
-            onKey,
-            true,
-        );
-        host.remove();
-        opts.onClose?.();
-    }
-
-    function onDocDown(e) {
-        if (blocking) return;
-        if (popupStack[popupStack.length - 1] !== api)
-            return;
-        if (e.target?.closest?.(".szpc-prompt-tip")) return;
-        if (
-            root.contains(e.target) ||
-            e.target === opts.anchor
-        )
-            return;
-        const inStack = popupStack.some((item) =>
-            item.root.contains(e.target),
-        );
-        if (inStack) {
-            close();
-            return;
-        }
-        if (popupStack[0] && popupStack[0] !== api) {
-            popupStack[0].close();
-            return;
-        }
-        close();
-    }
-
-    function onKey(e) {
-        if (e.key !== "Escape") return;
-        if (popupStack[popupStack.length - 1] !== api)
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-    }
-
-    const api = {
-        close,
-        root,
-        reposition() {
-            if (closed || !root.isConnected || blocking)
-                return;
-            if (userMoved) {
-                const rect = root.getBoundingClientRect();
-                clampPopupPosition(
-                    root,
-                    rect.left,
-                    rect.top,
-                );
-                return;
-            }
-            placePopup(root, opts);
-        },
-        setTitle(text) {
-            titleEl.style.display = text ? "" : "none";
-            titleEl.textContent = text || "";
-        },
-    };
-
-    if (draggable && opts.title) {
-        bindPopupDrag(root, titleEl, () => {
-            userMoved = true;
-        });
-    }
-
-    popupStack.push(api);
-    document.body.appendChild(host);
-    opts.render?.(body, api);
-    if (!blocking) placePopup(root, opts);
-    if (!blocking) {
-        document.addEventListener(
-            "pointerdown",
-            onDocDown,
-            true,
-        );
-    }
-    document.addEventListener("keydown", onKey, true);
-    return api;
+    return openDialog({ module: "Prompts", ...opts });
 }
 
-/**
- * Name/value prompt built on openPopup.
- */
 export function openInputPopup({
     anchor,
     position,

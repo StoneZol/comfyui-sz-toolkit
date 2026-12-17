@@ -1,4 +1,4 @@
-import { CHEVRON_ICON_SVG, CLOSE_ICON_SVG, COPY_ICON_SVG, GRIP_ICON_SVG, LOAD_ICON_SVG, RESET_ICON_SVG, SAVE_ICON_SVG, TEXT_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
+import { CHEVRON_ICON_SVG, CLOSE_ICON_SVG, ERASER_ICON_SVG, COPY_ICON_SVG, GRIP_ICON_SVG, LOAD_ICON_SVG, RESET_ICON_SVG, SAVE_ICON_SVG, TEXT_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
 import { openConfirmPopup } from "./popup.js";
 import { bindInfoTip, hidePromptTip } from "./preview_tip.js";
 import {
@@ -202,7 +202,8 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
   const removeBtn = document.createElement("button");
   removeBtn.type = "button";
   removeBtn.className = "szpc-remove-btn";
-  removeBtn.title = "Remove group";
+  removeBtn.title = "Delete this pair";
+  removeBtn.setAttribute("aria-label", removeBtn.title);
   removeBtn.innerHTML = TRASH_ICON_SVG;
   removeBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -296,7 +297,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
     clearPairBtn.type = "button";
     clearPairBtn.className = "szpc-pair-clear-btn";
     clearPairBtn.title = "Clear pair prompts";
-    clearPairBtn.innerHTML = `${CLOSE_ICON_SVG}<span>Clear</span>`;
+    clearPairBtn.innerHTML = `${ERASER_ICON_SVG}<span>Clear</span>`;
 
     toolbar.append(savePairBtn, loadPairBtn);
 

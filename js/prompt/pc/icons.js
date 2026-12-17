@@ -2,6 +2,11 @@ export const PLUS_ICON_SVG = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/
   <path d="M12 5v14M5 12h14"/>
 </svg>`;
 
+export const ERASER_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M7 21l-4.4-4.4a2 2 0 0 1 0-2.8L13.8 2.6a2 2 0 0 1 2.8 0l4.8 4.8a2 2 0 0 1 0 2.8L10.6 21H7Z"/>
+  <path d="m7 9.4 7.6 7.6M7 21h15"/>
+</svg>`;
+
 export const TRASH_ICON_SVG = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <path d="M4 7h16"/>
   <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>

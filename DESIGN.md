@@ -13,13 +13,14 @@ One ComfyUI package registers seven node types in six modules. A workflow can us
 | modules/tools | Size and value nodes with one shared preset database |
 | core/storage.py | Resolve persistent data under the configured ComfyUI user directory |
 | js/ui.js | Register SZ nodes, initialize local opt-in, provide shared styles, image preview widget and help dialog |
+| js/dialog.js | Shared dialog stack, headers, module badges, buttons, inputs, anchored placement and local node settings |
 | js/prompt, js/loader, js/saver, js/lora, js/anima, js/tools | Node-specific interaction, layout and controls, including Nodes 2.0 DOM widgets |
 
 New modules register unique SZ class IDs and use the SZ Toolkit category. Keep module HTTP handlers under `/sz_toolkit/<module>/`. Scope CSS to toolkit-owned elements. Keep app-specific UI inside the frontend. Image execution and storage stay in Python.
 
 ## Settings and persistence
 
-- Global behaviour belongs in **Settings → SZ Toolkit** using IDs under `SZToolkit.<module>.`. Prompt Manager's existing global shortcuts use the same settings. Library filters and navigation state remain in SQLite.
+- Global behaviour belongs in **Settings → SZ Toolkit** using IDs under `SZToolkit.<module>.`. Node dialogs expose local choices only. The LoRA save dialog reads the global disabled-row policy when it opens. Library filters and navigation state remain in SQLite.
 - Node-local choices travel with each workflow. Every SZ node has a boolean property `sz_receive_metadata`, initially false. It reserves a per-instance choice for future import. It has no execution effect in this release.
 - Prompt Manager stores presets, pairs, template records, previews and autocomplete buckets under `sz-toolkit/prompt/`. The schema and relative asset layout match Prompt Craft. Image Saver stores naming patterns under `sz-toolkit/saver/`. RAM uploads and iterate sessions remain transient.
 - Prompt Manager retains both text outputs for generation. Image Saver preserves standard ComfyUI prompt and workflow fields unless removal is requested. Image Loader returns a DICT with the original field values, including JSON strings where stored as text. No custom envelope is required.

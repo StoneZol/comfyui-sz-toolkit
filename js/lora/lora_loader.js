@@ -1,4 +1,4 @@
-import { registerNode } from "../ui.js";
+import { registerNode, toolbarButton } from "../ui.js";
 import { app } from "../../../scripts/app.js";
 import { loadConfig } from "./ullc/config.js";
 import { injectStyles } from "./ullc/styles.js";
@@ -19,20 +19,18 @@ import {
   LOAD_ICON_SVG,
   RESET_ICON_SVG,
   SAVE_ICON_SVG,
-  SETTINGS_ICON_SVG,
   TRASH_ICON_SVG,
 } from "./ullc/icons.js";
 import { openSavePresetDialog } from "./ullc/presets_save.js";
 import { openLoadPresetDialog } from "./ullc/presets_load.js";
 import { openManagePresetsDialog } from "./ullc/presets_manager.js";
-import { openPopup } from "./ullc/presets_popup.js";
+import { openNodeSettings } from "../dialog.js";
 import { cloneEntries, enrichPresetEntries } from "./ullc/presets_enrich.js";
 import {
   UI_PREFS_EVENT,
   loraSettings,
   getPrefs,
   listPresets,
-  updatePrefs,
 } from "./ullc/presets_api.js";
 import {
   normalizeLoaded,
@@ -252,11 +250,7 @@ registerNode(config.node_class, {
       savePresetBtn.innerHTML = `${SAVE_ICON_SVG}<span>Save</span>`;
       savePresetBtn.title = "Save current stack as preset";
 
-      const managePresetBtn = document.createElement("div");
-      managePresetBtn.className = "szfll-preset-btn";
-      managePresetBtn.textContent = "Manage";
-      managePresetBtn.title = "Manage presets (edit / heal / swap missing)";
-
+      const managePresetBtn = toolbarButton("library", "Manage LoRA presets");
       presetBar.append(loadPresetBtn, savePresetBtn, managePresetBtn);
 
       const addRow = document.createElement("div");
@@ -266,12 +260,7 @@ registerNode(config.node_class, {
       addBtn.className = "szfll-add-btn";
       addBtn.innerHTML = `<span>Add Lora</span>`;
 
-      const settingsBtn = document.createElement("button");
-      settingsBtn.type = "button";
-      settingsBtn.className = "szfll-settings-btn";
-      settingsBtn.innerHTML = SETTINGS_ICON_SVG;
-      settingsBtn.title = "Node settings";
-
+      const settingsBtn = toolbarButton("settings", "LoRA Loader settings");
       addRow.append(addBtn, settingsBtn);
 
       const loadedRow = document.createElement("div");
@@ -350,68 +339,6 @@ registerNode(config.node_class, {
         loadedLabel.textContent = name;
         const shelf = (loadedPreset?.category || "").trim();
         loadedLabel.title = shelf ? `Loaded: ${shelf} / ${name}` : `Loaded: ${name}`;
-      }
-
-      function openNodeSettingsDialog() {
-        openPopup({
-          title: "Settings",
-          width: 320,
-          render(body) {
-            const row = document.createElement("div");
-            row.className = "szullc-preset-toggle-row";
-            row.title =
-              "Global for every SZ LoRA Loader node — hides Load / Save / Manage and the loaded chip";
-
-            const toggle = document.createElement("div");
-            toggle.className = "szfll-toggle-switch" + (showPresetBar ? " on" : "");
-            toggle.setAttribute("role", "switch");
-            toggle.setAttribute(
-              "aria-checked",
-              showPresetBar ? "true" : "false",
-            );
-            const knob = document.createElement("div");
-            knob.className = "szfll-toggle-knob";
-            toggle.appendChild(knob);
-
-            const label = document.createElement("span");
-            label.textContent = "Presets (Load · Save · Manage)";
-
-            const hint = document.createElement("div");
-            hint.className = "szullc-preset-hint";
-            hint.textContent = showPresetBar
-              ? "On for all nodes — toolbar + loaded chip"
-              : "Off for all nodes — toolbar + loaded chip hidden";
-
-            function paintToggle() {
-              toggle.classList.toggle("on", showPresetBar);
-              toggle.setAttribute(
-                "aria-checked",
-                showPresetBar ? "true" : "false",
-              );
-              hint.textContent = showPresetBar
-                ? "On for all nodes — toolbar + loaded chip"
-                : "Off for all nodes — toolbar + loaded chip hidden";
-            }
-
-            row.addEventListener("click", (e) => {
-              e.stopPropagation();
-              const next = !showPresetBar;
-              // Persist first; event updates every node copy (including this one).
-              updatePrefs({ showPresetBar: next })
-                .then((res) => {
-                  if (!res?.ok) syncShowPresetBar(next);
-                  paintToggle();
-                })
-                .catch(() => {
-                  syncShowPresetBar(next);
-                  paintToggle();
-                });
-            });
-
-            row.append(toggle, label);
-            body.append(row, hint);
-          },
-        });
       }
 
       function setLoaded(next) {
@@ -852,7 +779,7 @@ registerNode(config.node_class, {
 
       settingsBtn.onclick = (e) => {
         e.stopPropagation();
-        openNodeSettingsDialog();
+        openNodeSettings(node, "LoRA Loader");
       };
 
       reloadLoadedBtn.onclick = (e) => {

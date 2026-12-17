@@ -122,11 +122,6 @@ export async function getPrefs() {
   return { ok: true, prefs };
 }
 
-export async function updatePrefs(prefs) {
-  for (const [key, value] of Object.entries(prefs)) {
-    if (Object.hasOwn(settings, key)) {
-      await app.extensionManager.setting.set(settingId(key), !!value);
-    }
-  }
-  return getPrefs();
+export function skipDisabledOnSave() {
+  return !!app.extensionManager.setting.get(settingId("skipDisabledOnSave"));
 }

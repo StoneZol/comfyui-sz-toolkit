@@ -132,9 +132,7 @@ const CSS = `
 .szpc-save-btn,
 .szpc-load-btn,
 .szpc-template-save-btn,
-.szpc-template-load-btn,
-.szpc-manage-btn,
-.szpc-settings-btn {
+.szpc-template-load-btn {
   flex: 1 1 0;
   flex-shrink: 0;
   width: auto;
@@ -182,7 +180,27 @@ const CSS = `
   filter: brightness(1.12);
 }
 
+.szpc-header-icon-btn.erase,
+.szpc-root .szpc-pair-clear-btn {
+  color: #f0cd83;
+  background: #373020;
+  border-color: #796235;
+}
+.szpc-header-icon-btn.erase:hover,
+.szpc-root .szpc-pair-clear-btn:hover {
+  color: #ffe3a2;
+  background: #493c22;
+  border-color: #bc9345;
+}
+.szpc-header-icon-btn.danger,
+.szpc-root .szpc-remove-btn {
+  color: #ff9999;
+  background: #392327;
+  border-color: #824247;
+}
+.szpc-root .szpc-remove-btn:hover,
 .szpc-header-icon-btn.danger:hover {
+  background: #522a30;
   color: #ffb4ae;
   border-color: #8a3a34;
 }
@@ -303,25 +321,11 @@ const CSS = `
   height: 28px;
 }
 
-.szpc-manage-btn,
-.szpc-settings-btn {
-  height: 26px;
-  min-height: 26px;
-  padding: 0 10px;
-  border: 1px solid #5a5080;
-  background: #2f2b3d;
-  color: #e0dce8;
-  font-size: 12px;
-  letter-spacing: 0.01em;
-}
-
 .szpc-add-btn:hover,
 .szpc-save-btn:hover,
 .szpc-load-btn:hover,
 .szpc-template-save-btn:hover,
-.szpc-template-load-btn:hover,
-.szpc-manage-btn:hover,
-.szpc-settings-btn:hover {
+.szpc-template-load-btn:hover {
   filter: brightness(1.15);
 }
 

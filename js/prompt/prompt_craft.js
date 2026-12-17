@@ -1,11 +1,12 @@
 import { promptSettings } from "./pc/prefs.js";
-import { registerNode } from "../ui.js";
+import { registerNode, toolbarButton } from "../ui.js";
 import { app } from "../../../scripts/app.js";
 import { loadConfig } from "./pc/config.js";
 import { injectStyles } from "./pc/styles.js";
 import {
     CHEVRON_ICON_SVG,
     CLOSE_ICON_SVG,
+    ERASER_ICON_SVG,
     LOAD_ICON_SVG,
     PLUS_ICON_SVG,
     RESET_ICON_SVG,
@@ -105,7 +106,7 @@ ensureUiPrefs();
 
 const MIN_NODE_WIDTH = 400;
 const SOCKET_ROWS_HEIGHT = 56;
-const HEADER_HEIGHT = 156;
+const HEADER_HEIGHT = 124;
 const LOADED_CHIP_ROW_HEIGHT = 26;
 /** One Preset / Template section incl. the header gap above it. */
 const LIB_SECTION_HEIGHT = 44;
@@ -402,23 +403,29 @@ registerNode(config.node_class, {
             const clearAllBtn =
                 document.createElement("button");
             clearAllBtn.type = "button";
-            clearAllBtn.className = "szpc-header-icon-btn";
+            clearAllBtn.className = "szpc-header-icon-btn erase";
             clearAllBtn.title =
-                "Clear prompts in all groups";
-            clearAllBtn.innerHTML = CLOSE_ICON_SVG;
+                "Clear text in all pairs and keep the pairs";
+            clearAllBtn.setAttribute("aria-label", clearAllBtn.title);
+            clearAllBtn.innerHTML = ERASER_ICON_SVG;
 
             const removeAllBtn =
                 document.createElement("button");
             removeAllBtn.type = "button";
             removeAllBtn.className =
                 "szpc-header-icon-btn danger";
-            removeAllBtn.title = "Remove all groups";
+            removeAllBtn.title = "Delete all pairs from this node";
+            removeAllBtn.setAttribute("aria-label", removeAllBtn.title);
             removeAllBtn.innerHTML = TRASH_ICON_SVG;
 
+            const managerBtn = toolbarButton("library", "Manage prompt library");
+            const settingsBtn = toolbarButton("settings", "Prompt Manager settings");
             const addRow = document.createElement("div");
             addRow.className = "szpc-header-row";
             addRow.append(
                 addBtn,
+                managerBtn,
+                settingsBtn,
                 clearAllBtn,
                 removeAllBtn,
             );
@@ -680,27 +687,10 @@ registerNode(config.node_class, {
                 loadedTemplateRow,
             );
 
-            const managerBtn =
-                document.createElement("button");
-            managerBtn.type = "button";
-            managerBtn.className = "szpc-manage-btn";
-            managerBtn.textContent = "Manage library";
-
-            const settingsBtn =
-                document.createElement("button");
-            settingsBtn.type = "button";
-            settingsBtn.className = "szpc-settings-btn";
-            settingsBtn.textContent = "Settings";
-
-            const toolsRow = document.createElement("div");
-            toolsRow.className = "szpc-header-row";
-            toolsRow.append(managerBtn, settingsBtn);
-
             header.append(
                 addRow,
                 presetBlock.section,
                 templateBlock.section,
-                toolsRow,
             );
 
             const groupsWrap =
@@ -2300,10 +2290,10 @@ registerNode(config.node_class, {
                 if (!hasText) return;
                 openConfirmPopup({
                     anchor: clearAllBtn,
-                    title: "Clear all groups",
+                    title: "Clear prompt text?",
                     message:
-                        "Clear positive / negative in every group? Groups stay, saved library is untouched.",
-                    confirmLabel: "Clear all",
+                        "Erase the text in all pairs? The pairs, external input and saved library will stay.",
+                    confirmLabel: "Clear text",
                     cancelLabel: "Cancel",
                     danger: true,
                     onConfirm: clearAllGroups,
@@ -2319,10 +2309,10 @@ registerNode(config.node_class, {
                     return;
                 openConfirmPopup({
                     anchor: removeAllBtn,
-                    title: "Remove all groups",
+                    title: "Delete all pairs?",
                     message:
-                        "Remove every group from this node? Saved library is untouched.",
-                    confirmLabel: "Remove all",
+                        "Remove the pairs and their text from this node? The external input and saved library will stay.",
+                    confirmLabel: "Delete pairs",
                     cancelLabel: "Cancel",
                     danger: true,
                     onConfirm: removeAllGroups,
@@ -2479,8 +2469,7 @@ registerNode(config.node_class, {
             settingsBtn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 openSettingsPopup({
-                    anchor: settingsBtn,
-                    onUiChange: () => renderCards(),
+                    node,
                     nodeSettings: {
                         getEmbedClipMeta: () =>
                             embedClipMeta,
