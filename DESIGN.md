@@ -25,6 +25,12 @@ New modules register unique SZ class IDs and use the SZ Toolkit category. Keep m
 - Prompt Manager stores presets, pairs, template records, previews and autocomplete buckets under `sz-toolkit/prompt/`. The schema and relative asset layout match Prompt Craft. Image Saver stores naming patterns under `sz-toolkit/saver/`. RAM uploads and iterate sessions remain transient.
 - Prompt Manager retains both text outputs for generation. Image Saver preserves standard ComfyUI prompt and workflow fields unless removal is requested. Image Loader returns a DICT with the original field values, including JSON strings where stored as text. No custom envelope is required.
 
+## Prompt metadata at save time
+
+Prompt Manager returns its strings without changing connections or writing a global last-manager entry. Image Saver walks the upstream image branch, follows linked encoder text inputs and reads the corresponding output socket from the ComfyUI execution cache. When unavailable it can reconstruct static groups, external string literals, reroutes and StringConcatenate using the same join rules as Prompt Manager. Unresolved links stay intact.
+
+Only the saved API prompt receives copied encoder nodes with resolved text. The execution graph and frontend workflow are never edited. Iterate and Save New reuse the resolved prompt snapshot. No metadata is encoded when stripping is enabled.
+
 ## LoRA stack contract
 
 SZ LoRA Loader owns the node ID and stack parser. Both legacy arrays and objects with an entries array preserve row numbering. The Anima adapter reads this contract and verifies the direct MODEL link and common base. All model-specific translation stays in the adapter. CLIP remains on the loader branch. The adapter stores its optional index under sz-toolkit/anima. Size and value libraries share sz-toolkit/tools/presets.sqlite. Saved LoRA stacks live in sz-toolkit/lora/lora_presets.sqlite.

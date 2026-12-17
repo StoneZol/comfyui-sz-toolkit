@@ -11,6 +11,7 @@ from comfy.cli_args import args
 
 from .encode import FORMATS, encode_image, encode_uint8_hwc, tensor_to_uint8_hwc
 from .naming import apply_filename_pattern
+from .prompt_metadata import encoder_prompt
 from .session import IterateSession, get_session, put_session
 
 
@@ -197,6 +198,7 @@ class SZImageSaver:
             },
             "hidden": {
                 "prompt": "PROMPT",
+                "execution_list": "EXECUTION_LIST",
                 "extra_pnginfo": "EXTRA_PNGINFO",
                 "unique_id": "UNIQUE_ID",
             },
@@ -216,12 +218,15 @@ class SZImageSaver:
         prompt: dict | None = None,
         extra_pnginfo: dict | None = None,
         unique_id: str | None = None,
+        execution_list=None,
     ):
         fmt = (format or "png").lower()
         if fmt == "jpeg":
             fmt = "jpg"
 
         disable_meta = bool(remove_metadata or getattr(args, "disable_metadata", False))
+        # Freeze the same encoder text for direct saves and later re-encoding.
+        prompt = encoder_prompt(prompt, unique_id, execution_list)
         meta_prompt = None if disable_meta else prompt
         meta_extra = None if disable_meta else extra_pnginfo
         enc_kwargs = _encode_kwargs(

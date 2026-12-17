@@ -71,7 +71,6 @@ import {
     baseShelfName,
     nextDuplicateTitle,
 } from "./pc/titles.js";
-import { attachPromptMaterializeHooks } from "./pc/metadata.js";
 import {
     UI_PREFS_EVENT,
     ensureUiPrefs,
@@ -231,7 +230,6 @@ function parseBlocksState(raw) {
                 loadedStack: null,
                 loadedTemplate: null,
                 templateBrowseShelf: "",
-                embedClipMeta: false,
             };
         }
         if (data && typeof data === "object") {
@@ -250,9 +248,6 @@ function parseBlocksState(raw) {
                 templateBrowseShelf: normalizeShelfPath(
                     data.templateBrowseShelf,
                 ),
-                embedClipMeta: Boolean(
-                    data.nodePrefs?.embedClipMeta,
-                ),
             };
         }
     } catch {
@@ -263,7 +258,6 @@ function parseBlocksState(raw) {
         loadedStack: null,
         loadedTemplate: null,
         templateBrowseShelf: "",
-        embedClipMeta: false,
     };
 }
 
@@ -368,7 +362,6 @@ registerNode(config.node_class, {
             }
             hideDataWidget(dataWidget);
             dataWidget.type = "";
-            attachPromptMaterializeHooks(node, dataWidget);
 
             const initialState = parseBlocksState(
                 dataWidget?.value,
@@ -379,7 +372,6 @@ registerNode(config.node_class, {
                 initialState.loadedTemplate;
             let templateBrowseShelf =
                 initialState.templateBrowseShelf || "";
-            let embedClipMeta = initialState.embedClipMeta;
             const cards = new Map();
             let uiWidget = null;
 
@@ -833,8 +825,7 @@ registerNode(config.node_class, {
                 const needsObject =
                     loadedStack ||
                     loadedTemplate ||
-                    shelf ||
-                    embedClipMeta;
+                    shelf;
                 const payload = needsObject
                     ? {
                           groups: safeGroups,
@@ -848,13 +839,6 @@ registerNode(config.node_class, {
                               ? {
                                     templateBrowseShelf:
                                         shelf,
-                                }
-                              : {}),
-                          ...(embedClipMeta
-                              ? {
-                                    nodePrefs: {
-                                        embedClipMeta: true,
-                                    },
                                 }
                               : {}),
                       }
@@ -2471,12 +2455,6 @@ registerNode(config.node_class, {
                 openSettingsPopup({
                     node,
                     nodeSettings: {
-                        getEmbedClipMeta: () =>
-                            embedClipMeta,
-                        setEmbedClipMeta: (value) => {
-                            embedClipMeta = Boolean(value);
-                            persist();
-                        },
                         getExternalPrompt: () =>
                             findExternalIndex(groups) >= 0,
                         setExternalPrompt: (enabled) =>
@@ -2514,7 +2492,6 @@ registerNode(config.node_class, {
                 loadedTemplate = state.loadedTemplate;
                 templateBrowseShelf =
                     state.templateBrowseShelf || "";
-                embedClipMeta = state.embedClipMeta;
                 paintLoadedStack();
                 paintLoadedTemplate();
                 rebuildShadows();

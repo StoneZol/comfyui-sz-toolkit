@@ -77,6 +77,82 @@ def check_stack(pack, nodes, root):
         assert "28->40" in result["result"][1] and "#2" in result["result"][1]
 
 
+def check_encoder_metadata(pack, nodes, image):
+    from copy import deepcopy
+    from comfy_execution.graph import DynamicPrompt, ExecutionList
+    from sz_toolkit.modules.saver.ais.prompt_metadata import encoder_prompt
+    from sz_toolkit.modules.saver.ais.session import get_session
+    from sz_toolkit.modules.prompt.nodes import EXTERNAL_GROUP_ID
+
+    groups = [{"positive": "apple", "negative": "snow"},
+              {"enabled": False, "positive": "unused"},
+              {"id": EXTERNAL_GROUP_ID}]
+    blocks = json.dumps({"groups": groups, "nodePrefs": {"embedClipMeta": True}})
+    prompt = {
+        "1": {"class_type": "SZPromptManager", "inputs": {
+            "blocks_data": blocks, "external_pos": ["10", 0]}},
+        "2": {"class_type": "CLIPTextEncode", "inputs": {"text": ["4", 0]}},
+        "3": {"class_type": "CLIPTextEncode", "inputs": {"text": ["1", 1]}},
+        "4": {"class_type": "StringConcatenate", "inputs": {
+            "string_a": "portrait", "string_b": ["1", 0], "delimiter": ", "}},
+        "5": {"class_type": "KSampler", "inputs": {"positive": ["6", 0], "negative": ["3", 0]}},
+        "6": {"class_type": "ConditioningCombine", "inputs": {
+            "conditioning_1": ["2", 0], "conditioning_2": ["7", 0]}},
+        "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "existing style"}},
+        "8": {"class_type": "CLIPTextEncode", "inputs": {"text": ["1", 0]}},
+        "9": {"class_type": "SZImageSaver", "inputs": {"images": ["11", 0]}},
+        "10": {"class_type": "CustomString", "inputs": {}},
+        "11": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0]}},
+    }
+    extra = {"workflow": {"nodes": [{"id": 1}], "links": [[1, 1, 0, 4, 1, "STRING"]]}}
+    original = deepcopy((prompt, extra))
+    manager = nodes["SZPromptManager"]()
+    pair = manager.craft(blocks, external_pos="garden", extra_pnginfo=extra)
+    assert pair == ("apple, garden", "snow")
+    cache = {"1": SimpleNamespace(outputs=[[pair[0]], [pair[1]]])}
+    execution = ExecutionList(DynamicPrompt(prompt), SimpleNamespace(get_local=cache.get))
+    saver = nodes["SZImageSaver"]()
+    expected = deepcopy(prompt)
+    expected["2"]["inputs"]["text"] = "portrait, apple, garden"
+    expected["3"]["inputs"]["text"] = "snow"
+    for iterate in (False, True):
+        result = saver.save_images(image, filename_pattern="linked", prompt=prompt,
+                                   extra_pnginfo=extra, execution_list=execution,
+                                   unique_id="9", iterate_mode=iterate)
+        assert get_session("9").prompt == expected
+        if not iterate:
+            name = result["ui"]["images"][0]["filename"]
+            meta = nodes["SZImageLoader"]().load_image(False, "", "file:" + name)[2]
+            assert json.loads(meta["prompt"]) == expected
+            assert json.loads(meta["workflow"]) == extra["workflow"]
+    from sz_toolkit.modules.saver.ais.encode import encode_uint8_hwc
+    from PIL import Image
+    from io import BytesIO
+    session = get_session("9")
+    for strip in (False, True):
+        data = encode_uint8_hwc(session.pixels, fmt="png", remove_metadata=strip,
+                                prompt=session.prompt, extra_pnginfo=session.extra_pnginfo)
+        with Image.open(BytesIO(data)) as saved:
+            if strip:
+                assert "prompt" not in saved.info and "workflow" not in saved.info
+            else:
+                assert json.loads(saved.info["prompt"]) == expected
+                assert json.loads(saved.info["workflow"]) == extra["workflow"]
+    assert original == (prompt, extra)
+    cache["1"].outputs[0] = ["first", "second"]
+    assert encoder_prompt(prompt, "9", execution)["2"] == prompt["2"]
+    cache.clear()
+    assert encoder_prompt(prompt, "9", execution)["2"] == prompt["2"]
+    prompt["10"] = {"class_type": "PrimitiveString", "inputs": {"value": "garden"}}
+    assert encoder_prompt(prompt, "9")["2"] == expected["2"]
+    prompt["12"] = {"class_type": "SZPromptManager", "inputs": {
+        "blocks_data": json.dumps([{"positive": "lamp", "negative": "blur"}])}}
+    prompt["13"] = {"class_type": "CLIPTextEncodeSDXL", "inputs": {
+        "text_l": ["12", 1], "text_g": ["1", 0]}}
+    assert encoder_prompt(prompt)["13"]["inputs"] == {"text_l": "blur", "text_g": "apple, garden"}
+    assert encoder_prompt(encoder_prompt(prompt)) == encoder_prompt(prompt)
+
+
 def check(directory):
     folder_paths.get_user_directory = lambda: directory
     folder_paths.get_output_directory = lambda: directory
@@ -111,6 +187,7 @@ def check(directory):
     blocks = [{"positive": "apple", "negative": "snow"}]
     assert nodes["SZPromptManager"]().craft(blocks, extra_pnginfo=extra) == ("apple", "snow")
     image = torch.zeros((1, 16, 16, 3))
+    check_encoder_metadata(pack, nodes, image)
     saver = nodes["SZImageSaver"]()
     for strip in (False, True):
         result = saver.save_images(

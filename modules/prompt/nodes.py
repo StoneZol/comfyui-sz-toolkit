@@ -48,10 +48,20 @@ def _parse_blocks(raw) -> list:
     return []
 
 
-def _block_text(block: dict, key: str, external_pos: str, external_neg: str) -> str:
-    if str(block.get("id") or "") == EXTERNAL_GROUP_ID:
-        return external_pos if key == "positive" else external_neg
-    return block.get(key, "") or ""
+def compose_side(blocks, slot, external=""):
+    """Use the same joining rules for execution and cached prompt metadata."""
+    field = ("positive", "negative")[slot]
+    parts = []
+    for block in blocks:
+        if block.get("enabled", True) is False:
+            continue
+        if str(block.get("id") or "") == EXTERNAL_GROUP_ID:
+            if external is None:
+                return None  # An upstream computation could not be reconstructed.
+            parts.append(external)
+        else:
+            parts.append(block.get(field, "") or "")
+    return _join_fields(parts, DEFAULT_SEPARATOR)
 
 
 class SZPromptManager:
@@ -64,8 +74,6 @@ class SZPromptManager:
             },
             "hidden": {
                 "blocks_data": ("STRING", {"default": "[]"}),
-                "unique_id": "UNIQUE_ID",
-                "extra_pnginfo": "EXTRA_PNGINFO",
             },
         }
 
@@ -73,47 +81,11 @@ class SZPromptManager:
     RETURN_NAMES = ("str_pos", "str_neg")
     FUNCTION = "craft"
     CATEGORY = "SZ Toolkit"
-    # Still run when STRING links were temporarily dropped for PNG meta materialize.
-    OUTPUT_NODE = True
 
-    @classmethod
-    def IS_CHANGED(cls, blocks_data, external_pos=None, external_neg=None, **kwargs):
-        return (blocks_data, external_pos or "", external_neg or "")
-
-    def craft(
-        self,
-        blocks_data,
-        external_pos=None,
-        external_neg=None,
-        unique_id=None,
-        extra_pnginfo=None,
-        **kwargs,
-    ):
-        ext_pos = external_pos if external_pos is not None else ""
-        ext_neg = external_neg if external_neg is not None else ""
+    def craft(self, blocks_data, external_pos=None, external_neg=None, **kwargs):
         blocks = _parse_blocks(blocks_data)
-
-        positives = []
-        negatives = []
-        for block in blocks:
-            if block.get("enabled", True) is False:
-                continue
-            positives.append(_block_text(block, "positive", ext_pos, ext_neg))
-            negatives.append(_block_text(block, "negative", ext_pos, ext_neg))
-
-        str_pos = _join_fields(positives, DEFAULT_SEPARATOR)
-        str_neg = _join_fields(negatives, DEFAULT_SEPARATOR)
-        print(f"[SZPromptManager] str_pos ({len(str_pos)}): {str_pos!r}")
-        print(f"[SZPromptManager] str_neg ({len(str_neg)}): {str_neg!r}")
-
-        if isinstance(extra_pnginfo, dict):
-            extra_pnginfo["sz_prompt_manager"] = {
-                "positive": str_pos,
-                "negative": str_neg,
-                "node_id": str(unique_id) if unique_id is not None else "",
-            }
-
-        return (str_pos, str_neg)
+        return (compose_side(blocks, 0, external_pos or ""),
+                compose_side(blocks, 1, external_neg or ""))
 
 
 NODE_CLASS_MAPPINGS = {
