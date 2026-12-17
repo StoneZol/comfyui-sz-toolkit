@@ -13,6 +13,22 @@ sys.path.insert(0, sys.argv.pop(1))
 import folder_paths
 
 
+def check_autocomplete(ac):
+    def matches(side, prefix, limit=20):
+        return [r["text"] for r in ac.lookup(side, prefix, limit)["items"]]
+
+    ac.ingest_segments("pos", ["blue", "blue eyes", "blue hair"])
+    assert matches("negative", "blue h") == ["blue hair"]
+    ac.ingest_segments("neg", ["BLUE eyes", "blue blur"])
+    assert matches("str_neg", "BLU") == ["blue", "blue blur", "blue eyes", "blue hair"]
+    assert matches("neg", "blue", 1) == ["blue"]
+    assert matches("positive", "blue") == ["blue", "blue eyes", "blue hair"]
+    assert matches("neg", "") == []
+    assert not ac.delete_segment("neg", "blue hair")["ok"]
+    assert ac.delete_segment("pos", "blue hair")["ok"]
+    assert matches("neg", "blue h") == []
+
+
 def check_stack(pack, nodes, root):
     from unittest.mock import patch
     from safetensors.torch import save_file
@@ -86,6 +102,7 @@ def check(directory):
         assert node.INPUT_TYPES() and node.CATEGORY.split("/")[0] == "SZ Toolkit"
     check_stack(pack, nodes, Path(directory))
     db = pack.modules.prompt.routes.db
+    check_autocomplete(db.autocomplete)
     assert db.save_preset("test", "example", positive="apple")["ok"]
     assert db.list_presets("test")["presets"][0]["positive"] == "apple"
     assert pack.modules.saver.ais.api.list_patterns() == []

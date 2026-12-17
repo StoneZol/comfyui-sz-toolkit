@@ -272,10 +272,27 @@ def lookup(side: str, prefix: str, limit: int = DEFAULT_LIMIT) -> Dict:
         return {"ok": True, "side": key, "prefix": needle, "items": []}
 
     lim = max(1, min(int(limit or DEFAULT_LIMIT), 50))
+    items = _lookup_side(key, needle, lim)
+    if key == "neg":
+        # Merge at read time only. Prefer the negative entry for shared terms.
+        own = {item["text"].casefold() for item in items}
+        items.extend(item for item in _lookup_side("pos", needle, lim)
+                     if item["text"].casefold() not in own)
+        items.sort(key=lambda item: (
+            item["text"].casefold() != needle,
+            len(item["text"]),
+            item["text"].casefold() not in own,
+            -item["use_count"],
+            item["text"].casefold(),
+        ))
+    return {"ok": True, "side": key, "prefix": needle, "items": items[:lim]}
+
+
+def _lookup_side(key: str, needle: str, lim: int) -> List[Dict]:
     bucket = bucket_key(needle)
     path = _bucket_path(key, bucket)
     if not os.path.isfile(path):
-        return {"ok": True, "side": key, "prefix": needle, "items": []}
+        return []
 
     like = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     with _lock_for(key, bucket):
@@ -296,8 +313,7 @@ def lookup(side: str, prefix: str, limit: int = DEFAULT_LIMIT) -> Dict:
                 """,
                 (like, needle, lim),
             ).fetchall()
-            items = [{"text": row["text"], "use_count": int(row["use_count"])} for row in rows]
-            return {"ok": True, "side": key, "prefix": needle, "items": items}
+            return [{"text": row["text"], "use_count": int(row["use_count"])} for row in rows]
         finally:
             conn.close()
 

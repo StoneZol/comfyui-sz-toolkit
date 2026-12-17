@@ -119,8 +119,6 @@ export async function fetchCivitaiLocalModels(
         now - _civitaiModelsCacheTime <
             CIVITAI_MODELS_CACHE_MS
     ) {
-        if (!_metaByPath.size)
-            _rebuildIndexes(_civitaiModelsCache);
         return _civitaiModelsCache;
     }
     // Coalesce concurrent callers into one HTTP round-trip.
@@ -163,61 +161,16 @@ export function prefetchCivitaiMeta(force = false) {
     return fetchCivitaiLocalModels(force).catch(() => null);
 }
 
-export function findCivitaiModel(models, loraPath) {
-    // Prefer indexed maps when they match the current cache.
-    if (
-        _metaByPath.size &&
-        (!models || models === _civitaiModelsCache)
-    ) {
-        const hit = getCachedLoraMeta(loraPath);
-        if (hit) return hit;
-    }
-    if (!models) return null;
-    const target = _normPath(loraPath);
-    const basename = _basename(target);
-    const loras = models.filter(
-        (m) =>
-            String(m.model_type || "").toLowerCase() ===
-            "loras",
-    );
-    const pool = loras.length ? loras : models;
-    const hit =
-        pool.find(
-            (m) => _normPath(m.filename) === target,
-        ) ||
-        pool.find((m) => {
-            const f = _normPath(m.filename);
-            return (
-                f === basename ||
-                f.endsWith("/" + basename) ||
-                f.endsWith(target) ||
-                target.endsWith(f)
-            );
-        }) ||
-        null;
-    return _slim(hit);
+export function getCachedCivitaiModels() {
+    return _civitaiModelsCache;
 }
 
-/**
- * Sync lookup from the path index (instant after first successful fetch).
- * Returns null if index cold / not found.
- */
+// _indexKey already indexes suffixes and basenames. A miss must stay O(1)
+// even when many local LoRAs have no Toolkit entry.
 export function getCachedLoraMeta(loraPath) {
     if (!loraPath || !_metaByPath.size) return null;
     const target = _normPath(loraPath);
-    const direct =
-        _metaByPath.get(target) ||
-        _metaByBasename.get(_basename(target));
-    if (direct) return direct;
-    // Last-resort scan for odd relative/absolute mismatches.
-    for (const [key, meta] of _metaByPath) {
-        if (
-            key.endsWith("/" + target) ||
-            target.endsWith("/" + key)
-        )
-            return meta;
-    }
-    return null;
+    return _metaByPath.get(target) ?? _metaByBasename.get(_basename(target)) ?? null;
 }
 
 /** Soft lookup — returns null if Toolkit missing / not indexed. */

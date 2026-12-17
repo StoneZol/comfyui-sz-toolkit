@@ -1,7 +1,8 @@
-import { fetchLoraTree } from "./lora_tree.js";
+import { fetchLoraTree, getCachedLoraTree } from "./lora_tree.js";
 import {
-    fetchCivitaiLocalModels,
-    findCivitaiModel,
+    getCachedCivitaiModels,
+    getCachedLoraMeta,
+    prefetchCivitaiMeta,
 } from "./civitai_toolkit_info.js";
 import {
     createPreviewButton,
@@ -127,19 +128,50 @@ export function openLoraBrowser(x, y, onSelect) {
     let searchQuery = "";
     let searchTimer = null;
     const SEARCH_DEBOUNCE_MS = 200;
-    let civitaiModels = null; // Toolkit index (optional)
+    let tree = getCachedLoraTree();
+    let activeList = null;
+    const initialMeta = getCachedCivitaiModels();
 
-    Promise.all([
-        fetchLoraTree(),
-        fetchCivitaiLocalModels().catch(() => null),
-    ]).then(([tree, models]) => {
-        civitaiModels = models;
-        renderLevel(tree, { focusSearch: true });
+    // Show the last good listing immediately, even when its TTL has expired.
+    if (tree) {
+        renderLevel({ focusSearch: true });
+    } else {
+        const loading = document.createElement("div");
+        loading.className = "szfll-empty";
+        loading.textContent = "Loading LoRAs...";
+        popup.appendChild(loading);
+    }
+
+    fetchLoraTree().then((fresh) => {
+        if (!overlay.isConnected) return;
+        const first = !tree;
+        if (fresh !== tree) {
+            tree = fresh;
+            if (first) renderLevel({ focusSearch: true });
+            else refreshList();
+        }
+        // The Toolkit endpoint can scan all model types. Never gate browsing on it.
+        prefetchCivitaiMeta().then((models) => {
+            if (models && models !== initialMeta && overlay.isConnected) refreshList();
+        });
     });
 
-    function metaForFile(fullPath) {
-        if (!civitaiModels || !fullPath) return null;
-        return findCivitaiModel(civitaiModels, fullPath);
+    function refreshList() {
+        // Leave the active input, selection, IME state and pending search intact.
+        // Keyboard navigation should not lose its focused row mid-selection.
+        if (!activeList || activeList.contains(document.activeElement)) return;
+        const node = path.reduce((parent, name) => parent?.[name], tree);
+        if (!node) {
+            path = [];
+            renderLevel({ focusSearch: true });
+            return;
+        }
+        hidePreviewTip();
+        const top = activeList.scrollTop;
+        const next = buildList(node, searchQuery.trim().toLowerCase());
+        activeList.replaceWith(next);
+        activeList = next;
+        next.scrollTop = top;
     }
 
     /**
@@ -230,14 +262,14 @@ export function openLoraBrowser(x, y, onSelect) {
         return false;
     }
 
-    function goToPath(nextPath, tree) {
+    function goToPath(nextPath) {
         path = nextPath;
         searchQuery = "";
         if (searchTimer) {
             clearTimeout(searchTimer);
             searchTimer = null;
         }
-        renderLevel(tree, { focusSearch: true });
+        renderLevel({ focusSearch: true });
     }
 
     /** Keep only matching files + folders that still contain matches. */
@@ -259,7 +291,7 @@ export function openLoraBrowser(x, y, onSelect) {
                 matchesQuery(
                     q,
                     { file, full, relFromRoot },
-                    metaForFile(full),
+                    getCachedLoraMeta(full),
                 )
             ) {
                 keptFiles.push(file);
@@ -300,7 +332,6 @@ export function openLoraBrowser(x, y, onSelect) {
         list,
         pruned,
         folderPrefix,
-        tree,
         depth,
     ) {
         const subfolders = Object.keys(pruned)
@@ -323,7 +354,6 @@ export function openLoraBrowser(x, y, onSelect) {
             row.onclick = () => {
                 goToPath(
                     [...path, ...folderPrefix, folder],
-                    tree,
                 );
             };
             list.appendChild(row);
@@ -331,7 +361,6 @@ export function openLoraBrowser(x, y, onSelect) {
                 list,
                 child,
                 [...folderPrefix, folder],
-                tree,
                 depth + 1,
             );
         }
@@ -365,6 +394,7 @@ export function openLoraBrowser(x, y, onSelect) {
 
     function focusSearchInput(search) {
         requestAnimationFrame(() => {
+            if (!search.isConnected) return;
             search.focus();
             const len = search.value.length;
             try {
@@ -389,7 +419,7 @@ export function openLoraBrowser(x, y, onSelect) {
         icon.className = "szfll-entry-icon";
         icon.textContent = "🔹";
 
-        const meta = metaForFile(full);
+        const meta = getCachedLoraMeta(full);
         const civitaiName = (
             meta?.civitai_model_name || ""
         ).trim();
@@ -456,10 +486,7 @@ export function openLoraBrowser(x, y, onSelect) {
         list.appendChild(entry);
     }
 
-    function renderLevel(
-        tree,
-        { focusSearch = false } = {},
-    ) {
+    function renderLevel({ focusSearch = false } = {}) {
         hidePreviewTip();
 
         // walk to current path
@@ -490,7 +517,7 @@ export function openLoraBrowser(x, y, onSelect) {
         rootCrumb.textContent = "loras";
         if (path.length > 0) rootCrumb.tabIndex = 0;
         rootCrumb.onclick = () => {
-            goToPath([], tree);
+            goToPath([]);
         };
         crumbs.appendChild(rootCrumb);
 
@@ -507,7 +534,7 @@ export function openLoraBrowser(x, y, onSelect) {
             crumb.textContent = seg;
             if (!isCurrent) crumb.tabIndex = 0;
             crumb.onclick = () => {
-                goToPath(path.slice(0, idx + 1), tree);
+                goToPath(path.slice(0, idx + 1));
             };
             crumbs.appendChild(crumb);
         });
@@ -543,11 +570,16 @@ export function openLoraBrowser(x, y, onSelect) {
             if (searchTimer) clearTimeout(searchTimer);
             searchTimer = setTimeout(() => {
                 searchQuery = pending;
-                renderLevel(tree, { focusSearch: true });
+                renderLevel({ focusSearch: true });
             }, SEARCH_DEBOUNCE_MS);
         };
         header.appendChild(search);
-        popup.appendChild(header);
+        activeList = buildList(node, q);
+        popup.append(header, activeList);
+        if (focusSearch) focusSearchInput(search);
+    }
+
+    function buildList(node, q) {
 
         const list = document.createElement("div");
         list.className = "szfll-popup-list";
@@ -561,12 +593,10 @@ export function openLoraBrowser(x, y, onSelect) {
                 empty.textContent = "No matches";
                 list.appendChild(empty);
             } else {
-                renderSearchTree(list, pruned, [], tree, 0);
+                renderSearchTree(list, pruned, [], 0);
             }
 
-            popup.appendChild(list);
-            if (focusSearch) focusSearchInput(search);
-            return;
+            return list;
         }
 
         // Browse mode: only the current folder level.
@@ -588,9 +618,7 @@ export function openLoraBrowser(x, y, onSelect) {
             empty.className = "szfll-empty";
             empty.textContent = "No LoRAs here";
             list.appendChild(empty);
-            popup.appendChild(list);
-            if (focusSearch) focusSearchInput(search);
-            return;
+            return list;
         }
 
         for (const folder of subfolders) {
@@ -615,7 +643,7 @@ export function openLoraBrowser(x, y, onSelect) {
             entry.appendChild(arrow);
 
             entry.onclick = () => {
-                goToPath([...path, folder], tree);
+                goToPath([...path, folder]);
             };
 
             list.appendChild(entry);
@@ -629,7 +657,6 @@ export function openLoraBrowser(x, y, onSelect) {
             });
         }
 
-        popup.appendChild(list);
-        if (focusSearch) focusSearchInput(search);
+        return list;
     }
 }

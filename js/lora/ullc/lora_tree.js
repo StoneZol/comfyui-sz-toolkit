@@ -103,21 +103,40 @@ export function healMissingLoraPaths(entries) {
   return healed;
 }
 
-export async function fetchLoraTree(force = false) {
-  const now = Date.now();
-  if (!force && _treeCache && now - _treeCacheTime < TREE_CACHE_MS) {
-    return _treeCache;
-  }
+let pendingTree = null;
+let treeJSON = null;
+
+export function getCachedLoraTree() {
+  return _treeCache;
+}
+
+async function refreshTree() {
   const { api_prefix, log_prefix } = getConfig();
   try {
     const res = await api.fetchApi(`${api_prefix}/tree`);
-    const data = await res.json();
-    _treeCache = data;
-    _treeCacheTime = now;
-    _rebuildValidLoraPaths(data);
-    return data;
+    if (!res.ok) throw new Error(`LoRA tree HTTP ${res.status}`);
+    const json = await res.text();
+    // Keep object identity and both indexes when the listing is unchanged.
+    if (json !== treeJSON) {
+      const data = JSON.parse(json);
+      if (!Array.isArray(data?.__files__)) throw new Error("Invalid LoRA tree");
+      _rebuildValidLoraPaths(data);
+      _treeCache = data;
+      treeJSON = json;
+    }
+    _treeCacheTime = Date.now();
   } catch (e) {
     console.error(`${log_prefix} Failed to fetch lora tree`, e);
-    return _treeCache || { __files__: [] };
   }
+  return _treeCache || { __files__: [] };
+}
+
+export function fetchLoraTree(force = false) {
+  if (!force && _treeCache && Date.now() - _treeCacheTime < TREE_CACHE_MS) {
+    return Promise.resolve(_treeCache);
+  }
+  if (!pendingTree) {
+    pendingTree = refreshTree().finally(() => { pendingTree = null; });
+  }
+  return pendingTree;
 }
