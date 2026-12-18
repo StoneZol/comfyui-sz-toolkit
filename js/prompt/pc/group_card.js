@@ -1,3 +1,4 @@
+import { attachTagEditor } from "../../components/tag_editor.js";
 import { CHEVRON_ICON_SVG, CLOSE_ICON_SVG, ERASER_ICON_SVG, COPY_ICON_SVG, GRIP_ICON_SVG, LOAD_ICON_SVG, RESET_ICON_SVG, SAVE_ICON_SVG, TEXT_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
 import { openConfirmPopup } from "./popup.js";
 import { bindInfoTip, hidePromptTip } from "./preview_tip.js";
@@ -46,11 +47,11 @@ function makeField(group, key, labelText, { onChange, onPrompt }) {
   area.placeholder = labelText;
   area.value = group[key] || "";
   area.addEventListener("pointerdown", (e) => e.stopPropagation());
-  area.addEventListener("input", () => {
+  function notify() {
     group[key] = area.value;
     onPrompt?.(key, area.value);
     onChange?.();
-  });
+  }
   bindPromptAutocomplete(area, key);
 
   const heightKey = heightKeyFor(key);
@@ -69,7 +70,10 @@ function makeField(group, key, labelText, { onChange, onPrompt }) {
   area.addEventListener("mouseup", commitHeight);
 
   wrap.append(label, area);
-  return { wrap, area };
+  const replace = attachTagEditor({
+    area, label, wrap, group, key, notify, autocomplete: bindPromptAutocomplete,
+  });
+  return { wrap, area, replace };
 }
 
 export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, onRename, onReorder, onDrop, onSavePair, onLoadPair, onCivitaiLoad, onReloadLoaded, onDuplicate, onBrowsePair, onBrowseCount }) {
@@ -474,7 +478,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
     clearPairBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       hidePromptTip();
-      const hasText =
+      const hasText = group.positiveMuted?.length || group.negativeMuted?.length ||
         Boolean((group.positive || "").trim()) ||
         Boolean((group.negative || "").trim()) ||
         Boolean((group.loadedTitle || "").trim());
@@ -488,8 +492,8 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
           group.loadedCategory = "";
           group.loadedDescription = "";
           clearLoadedPreviewMeta(group);
-          pos.area.value = "";
-          neg.area.value = "";
+          pos.replace("");
+          neg.replace("");
           onPrompt?.("positive", "");
           onPrompt?.("negative", "");
           paintLoaded();
@@ -528,11 +532,9 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
 
   return {
     el: card,
-    setField(key, value) {
+    setField(key, value, keepMuted = false) {
       if (external) return;
-      const area = key === "positive" ? pos?.area : neg?.area;
-      if (!area || area.value === value) return;
-      area.value = value ?? "";
+      (key === "positive" ? pos : neg)?.replace(value, keepMuted);
     },
     setLoadedTitle(value, category = "", meta = null) {
       if (external) return;

@@ -16,3 +16,11 @@ Negative lookup includes positive suggestions with deduplication. Positive looku
 [Image Saver](../saver/AGENTS.md) uses compose_side for fallback. Preserve graph links and avoid a global last-prompt cache. If output text differs from the saved API prompt, compare the manager slot, encoder input and saver ancestry.
 
 Run root smoke checks check_autocomplete and check_encoder_metadata. For changes to group order test one disabled group and an external pair between two enabled groups on both outputs.
+
+## Tag editor
+
+js/components/tag_editor.js attaches to each regular field in group_card.js. styles.js scopes presentation to .szpc-field. Plain text remains the default. Hover a badge and press Up/Right (+0.1) or Down/Left (-0.1). One window capture listener checks the hovered chip and skips text editing, modifiers and drags. Leave wheel events to ComfyUI. Top-level commas delimit tags. The component calls the existing autocomplete binding on the inline input.
+
+Keep positive and negative as active strings for shadow widgets, library exports, Python execution and Saver. Workflow-only positiveTagMode / negativeTagMode flags select the editor. positiveMuted / negativeMuted contain disabled {index, text} records in full-list order. Disabled text is visible in workflow metadata. Clearing or replacing a pair resets muted records. Append and duplication preserve them. Check prompt_craft.js when changing these paths.
+
+Run node tests/tag-editor.mjs from root. It uses a DOM stand-in. Ask the user to verify hover arrows versus canvas shortcuts, inline autocomplete, drag between cards with and without Ctrl, and reload in ComfyUI.

@@ -1,4 +1,42 @@
 const CSS = `
+.szpc-field .szpc-field-label {display:flex; align-items:center; justify-content:space-between}
+.szpc-field .sz-tag-mode {
+  font:inherit; border:1px solid var(--border-color,#555); color:inherit;
+  background:transparent; border-radius:5px; padding:2px 7px; cursor:pointer;
+}
+.szpc-field .sz-tag-mode:hover {background:#8882}
+.szpc-field .sz-tag-panel[hidden],.szpc-field .szpc-textarea[hidden] {display:none}
+.szpc-field .sz-tag-panel {
+  display:flex; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:4px;
+  min-height:72px; max-height:320px; overflow:auto; resize:vertical; box-sizing:border-box;
+  background:var(--comfy-input-bg,#222); border:1px solid var(--border-color,#444);
+  border-radius:6px; padding:6px; font-size:12px;
+}
+.szpc-field .sz-tag-panel:focus-within {border-color:#7296c2}
+.szpc-field .sz-tag {
+  display:inline-flex; min-width:0; max-width:100%; align-items:center; cursor:grab;
+  background:#243e39; color:#c1f3e5; border:1px solid #40695f; border-radius:7px;
+}
+.szpc-field .sz-tag.weighted {background:#392e51; color:#eadbff; border-color:#695488}
+.szpc-field .sz-tag.off {background:#33363b; color:#aaa; border-color:#53565b}
+.szpc-field .sz-tag.off .sz-tag-text {text-decoration:line-through}
+.szpc-field .sz-tag[data-drop=before] {box-shadow:-3px 0 #90c6ff}
+.szpc-field .sz-tag[data-drop=after] {box-shadow:3px 0 #90c6ff}
+.szpc-field .sz-tag button {
+  background:transparent; border:0; border-radius:5px; color:inherit; cursor:pointer;
+  font:inherit; padding:3px 5px; line-height:16px; flex:none;
+}
+.szpc-field .sz-tag button:hover {background:#ffffff18}
+.szpc-field .sz-tag button:last-child:hover {background:#9e3243; color:white}
+.szpc-field .sz-tag .sz-tag-text {
+  padding-inline:1px; min-width:0; flex:1 1 auto; white-space:normal;
+  overflow-wrap:anywhere; text-align:left; cursor:grab;
+}
+.szpc-field .sz-tag-input {
+  font:inherit; flex:1 1 11em; width:11em; min-width:5em; max-width:100%; resize:none;
+  padding:4px; background:transparent; color:var(--input-text,#eee); box-sizing:border-box;
+  border:none; outline:none; line-height:16px; field-sizing:content; max-height:120px;
+}
 .szpc-root {
   display: flex;
   flex-direction: column;

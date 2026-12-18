@@ -1278,10 +1278,12 @@ registerNode(config.node_class, {
                                     card.setField(
                                         "positive",
                                         group.positive,
+                                        true,
                                     );
                                     card.setField(
                                         "negative",
                                         group.negative,
+                                        true,
                                     );
                                     card.setLoadedTitle("");
                                     writeShadow(
@@ -1324,6 +1326,7 @@ registerNode(config.node_class, {
                                     card.setField(
                                         "positive",
                                         group.positive,
+                                        mode !== "replace",
                                     );
                                     card.setLoadedTitle("");
                                     writeShadow(
@@ -1495,6 +1498,10 @@ registerNode(config.node_class, {
                     title: name,
                     positive: source.positive || "",
                     negative: source.negative || "",
+                    positiveTagMode: source.positiveTagMode,
+                    negativeTagMode: source.negativeTagMode,
+                    positiveMuted: source.positiveMuted?.slice(),
+                    negativeMuted: source.negativeMuted?.slice(),
                     loadedTitle: (
                         source.loadedTitle || ""
                     ).trim(),
@@ -1801,6 +1808,8 @@ registerNode(config.node_class, {
                     if (isExternalGroup(group)) continue;
                     group.positive = "";
                     group.negative = "";
+                    delete group.positiveMuted;
+                    delete group.negativeMuted;
                     group.loadedTitle = "";
                     group.loadedCategory = "";
                     group.loadedDescription = "";
@@ -2096,6 +2105,14 @@ registerNode(config.node_class, {
                         },
                     );
                 }
+                // Merged templates inherit editor state only for unchanged fields.
+                const previous = new Map(groups.map(g => [g.id, g]));
+                for (const row of next) {
+                    const old = previous.get(row.id);
+                    for (const side of ["positive", "negative"]) {
+                        if (old && old[side] !== row[side]) delete row[side + "Muted"];
+                    }
+                }
                 setLoadedTemplate({
                     id: template.id,
                     title: template.name,
@@ -2268,7 +2285,8 @@ registerNode(config.node_class, {
                 const hasText = groups.some(
                     (g) =>
                         !isExternalGroup(g) &&
-                        ((g.positive || "").trim() ||
+                        (g.positiveMuted?.length || g.negativeMuted?.length ||
+                            (g.positive || "").trim() ||
                             (g.negative || "").trim()),
                 );
                 if (!hasText) return;

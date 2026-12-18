@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { adjustWeight, attachTagEditor, restoreTags, snapshot } from "../js/components/tag_editor.js";
+
+assert.equal(adjustWeight("green hair", .1), "(green hair:1.1)");
+assert.equal(adjustWeight("(green hair:1.1)", -.1), "green hair");
+assert.equal(adjustWeight("(a:1.25)", .1), "(a:1.35)");
+assert.equal(adjustWeight("(a:1.1) (b:1.2)", -.1), "((a:1.1) (b:1.2):0.9)");
+assert.equal(adjustWeight("(a (b):1.2)", -.1), "(a (b):1.1)");
+assert.equal(adjustWeight("(a, b:1.1)", -.1), "(a, b:1)");
+const src = "blue, (cat, dog:1.1), a\\,b, {a,b|c}, blue";
+const tags = restoreTags(src);
+assert.equal(tags.length, 5);
+tags[1].enabled = tags[2].enabled = false;
+const saved = snapshot(tags);
+assert.equal(saved.value, "blue, {a,b|c}, blue");
+assert.deepEqual(restoreTags(saved.value, saved.muted), tags);
+
+// Small DOM stand-in for event and workflow tests without a live ComfyUI.
+class Element {
+  children = [];
+  dataset = {};
+  value = "";
+  events = {};
+  isConnected = true;
+  classList = {toggle() {}};
+  setAttribute() {}
+  removeAttribute() {}
+  focus() {}
+  select() { this.selected = true; }
+  addEventListener(name, fn) { this.events[name] = fn; }
+  fire(name, props = {}) {
+    this.events[name]({target:this, preventDefault(){}, stopPropagation(){}, ...props});
+  }
+  closest() { return this.className === "sz-tag" ? this : null; }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this);
+  }
+  insertBefore(child, ref) {
+    child.remove();
+    child.parent = this;
+    this.children.splice(ref ? this.children.indexOf(ref) : this.children.length, 0, child);
+  }
+  append(...children) { for (const c of children) this.insertBefore(c,null); }
+  replaceChildren(...children) { this.children = []; this.append(...children); }
+  setRangeText(t, a, b) { this.value = this.value.slice(0,a) + t + this.value.slice(b); }
+}
+globalThis.window = {
+  addEventListener(name, handler, capture) {
+    assert.equal(name,"keydown");
+    assert.equal(this.handler,undefined);
+    this.handler = handler;
+    this.capture = capture;
+  },
+};
+globalThis.document = {createElement: () => new Element()};
+function mount(group) {
+  const area = new Element(), label = new Element(), wrap = new Element();
+  area.value = group.positive;
+  const replace = attachTagEditor({area,label,wrap,group,key:"positive",autocomplete(){},
+    notify(){group.positive = area.value;}});
+  return {area, mode:label.children[0], panel:wrap.children[0], group, replace};
+}
+const a = mount({positive:"old,  text"});
+a.mode.fire("click");
+assert.equal(a.group.positive,"old,  text");
+assert.equal(window.capture,true);
+assert.equal(a.panel.children[0].events.wheel,undefined);
+let hovered = null;
+document.querySelector = selector => {
+  assert.equal(selector,".sz-tag-panel .sz-tag:hover");
+  return hovered;
+};
+function key(key, props = {}) {
+  let prevented = false, stopped = false;
+  window.handler({key, preventDefault(){prevented=true;},
+    stopImmediatePropagation(){stopped=true;}, ...props});
+  assert.equal(prevented,stopped);
+  return prevented;
+}
+assert.equal(key("ArrowUp"),false);
+hovered = a.panel.children[0];
+assert.equal(key("ArrowUp",{ctrlKey:true}),false);
+assert.equal(key("ArrowLeft",{isComposing:true}),false);
+assert.equal(key("ArrowRight",{target:{closest:()=>true}}),false);
+assert.equal(key("Enter"),false);
+assert.equal(a.group.positive,"old,  text");
+for (const [arrow, value] of [
+  ["ArrowUp","(old:1.1)"], ["ArrowRight","(old:1.2)"],
+  ["ArrowLeft","(old:1.1)"], ["ArrowDown","old"], ["ArrowUp","(old:1.1)"],
+]) {
+  assert.equal(key(arrow),true);
+  assert.equal(a.group.positive,value+", text");
+}
+hovered = null;
+a.panel.children[0].children[0].fire("click");
+assert.equal(a.group.positive,"text");
+const b = mount(JSON.parse(JSON.stringify(a.group)));
+assert.equal(b.panel.children[0].children[1].textContent,"(old:1.1)");
+b.panel.children[1].children[1].fire("click");
+const input = b.panel.children[1];
+assert.ok(input.selected);
+input.value = "draft";
+input.fire("input");
+assert.equal(b.group.positive,"draft");
+input.fire("keydown",{key:"Escape"});
+assert.equal(b.group.positive,"text");
+input.value = "x, y";
+input.fire("input");
+assert.equal(b.group.positive,"text, x, y");
+const dataTransfer = {types:[], setData(t){this.types=[t];}};
+b.panel.children[1].fire("dragstart",{dataTransfer});
+a.panel.fire("drop",{dataTransfer,ctrlKey:true});
+assert.equal(a.group.positive,"text, text");
+b.panel.children[2].fire("dragstart",{dataTransfer});
+a.panel.fire("drop",{dataTransfer});
+assert.equal(a.group.positive,"text, text, x");
+assert.equal(b.group.positive,"text, y");
+a.panel.children[3].fire("dragstart",{dataTransfer});
+a.panel.fire("drop",{dataTransfer,target:a.panel.children[1]});
+assert.equal(a.group.positive,"x, text, text");
+b.replace("new");
+assert.equal(b.group.positiveMuted,undefined);
+b.mode.fire("click");
+assert.equal(b.area.events.wheel,undefined);
+assert.equal(key("ArrowRight"),false);
+console.log("Tag editor checks passed");
