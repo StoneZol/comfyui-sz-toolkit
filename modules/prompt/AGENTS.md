@@ -17,6 +17,10 @@ Negative lookup includes positive suggestions with deduplication. Positive looku
 
 Run root smoke checks check_autocomplete and check_encoder_metadata. For changes to group order test one disabled group and an external pair between two enabled groups on both outputs.
 
+## Local model library
+
+civitai_toolkit.js reads [SZ Models](../models/AGENTS.md) after the first LoRA scan and keeps the optional Toolkit fallback before that. civitai_load.js loads descriptions on demand. Check trigger overrides, notes, tags and change notifications with node tests/models.mjs.
+
 ## Tag editor
 
 js/components/tag_editor.js attaches to each regular field in group_card.js. styles.js scopes presentation to .szpc-field. Plain text remains the default. Hover a badge and press Up/Right (+0.1) or Down/Left (-0.1). One window capture listener checks the hovered chip and skips text editing, modifiers and drags. Leave wheel events to ComfyUI. Top-level commas delimit tags. The component calls the existing autocomplete binding on the inline input.

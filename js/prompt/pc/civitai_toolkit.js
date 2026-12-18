@@ -1,6 +1,8 @@
 /** Soft dependency on ComfyUI-Civitai-Toolkit (`/civitai_utils/*`). */
 
+import { events, list } from "../../models/library.js";
 let cache = null;
+events.addEventListener("change", () => { cache = null; });
 let cacheTime = 0;
 const CACHE_MS = 60_000;
 
@@ -243,6 +245,12 @@ export async function fetchCivitaiLoras(force = false) {
 
   let res;
   try {
+    const local = await list("loras");
+    if (local.ready) {
+      cache = local.models;
+      cacheTime = now;
+      return {ok:true,models:cache};
+    }
     res = await fetch("/civitai_utils/get_local_models");
   } catch (err) {
     return {
@@ -256,7 +264,7 @@ export async function fetchCivitaiLoras(force = false) {
   if (!res.ok) {
     return {
       ok: false,
-      error: `Civitai Toolkit API HTTP ${res.status}. Is the Toolkit installed and loaded?`,
+      error: `Open SZ Models and run Scan local for LoRAs.`,
     };
   }
 
@@ -299,7 +307,7 @@ export function modelMatchesQuery(model, query) {
   ) {
     return true;
   }
-  for (const tag of modelTags(model)) {
+  for (const tag of [...modelTags(model), ...parseTriggerGroups(model.trained_words)]) {
     if (tag.toLowerCase().includes(q)) return true;
   }
   return false;

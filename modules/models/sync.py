@@ -1,0 +1,259 @@
+"""Explicit background jobs. Local scan and Toolkit import never open a network connection."""
+import asyncio
+import hashlib
+import json
+import logging
+from pathlib import Path
+import threading
+import time
+
+import aiohttp
+import folder_paths
+from safetensors import safe_open
+
+from . import catalog, covers, token_store
+
+lock = threading.Lock()
+cancel = threading.Event()
+status = {"running": False}
+log = logging.getLogger("SZ.Models")
+
+
+def local_info(path):
+    if path.suffix.lower() != ".safetensors":
+        return {}
+    try:
+        with safe_open(path, framework="numpy") as sf:
+            meta = sf.metadata() or {}
+    except Exception:
+        return {}
+    return {"title": meta.get("modelspec.title") or meta.get("ss_output_name") or "",
+            "base": meta.get("ss_base_model_version") or meta.get("modelspec.architecture") or "",
+            "description": meta.get("modelspec.description") or "",
+            "words": catalog.words(meta.get("modelspec.trigger_phrase"))}
+
+
+def signature(path):
+    st = path.stat()
+    return st.st_size, st.st_mtime_ns
+
+
+def scan_file(kind, name, known, verify):
+    full = folder_paths.get_full_path(kind, name)
+    if not full:
+        raise FileNotFoundError(name)
+    path = Path(full)
+    absolute = str(path.resolve())
+    sig = signature(path)
+    sha = None if verify else known.get((absolute,*sig)) or known.get((str(path),*sig))
+    if not sha:
+        h = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(4 << 20), b""):
+                if cancel.is_set():
+                    return
+                h.update(chunk)
+        sha = h.hexdigest()
+        if signature(path) != sig:
+            raise OSError("Changed during scan")
+        status["hashed"] += 1
+        known[(absolute,*sig)] = sha
+    else:
+        status["reused"] += 1
+    with catalog.connect() as db:
+        row = db.execute("SELECT local,origin,cover FROM assets WHERE sha=?", (sha,)).fetchone()
+        if not row or row["local"] == "{}":
+            local = json.dumps(local_info(path))
+            db.execute("""INSERT INTO assets(sha,local) VALUES(?,?)
+                ON CONFLICT(sha) DO UPDATE SET local=excluded.local""", (sha, local))
+        db.execute("INSERT OR REPLACE INTO digests VALUES(?,?,?,?)", (absolute,*sig,sha))
+        db.execute("INSERT OR REPLACE INTO files VALUES(?,?,?,?,?,?)", (kind,name,absolute,*sig,sha))
+    if not row or not row["cover"] or (row["origin"] != "manual" and
+            not (catalog.root() / "covers" / row["cover"]).is_file()):
+        if covers.local_cover(path,sha):
+            status["covers"] += 1
+
+
+def scoped(name, folder, filename):
+    if filename:
+        return name == filename
+    return not folder or name.replace("\\","/").startswith(folder + "/")
+
+
+def report_progress(done):
+    status["done"] = done
+    total = status["total"]
+    if done == total or done % max(1, (total + 9) // 10) == 0:
+        log.info("[SZ Models] %s %d/%d", status["phase"], done, total)
+
+
+def scan(kind, folder="", filename="", verify=False):
+    names = {name for name in folder_paths.get_filename_list(kind) if scoped(name,folder,filename)}
+    known = catalog.known_hashes()
+    # Reuse the pre-catalog adapter index only for unchanged, registered files.
+    legacy = catalog.root().parent / "anima" / "index.json"
+    if legacy.is_file() and not verify:
+        try:
+            for path, entry in json.loads(legacy.read_text(encoding="utf-8")).items():
+                sig, sha = entry.get("stat"), entry.get("sha256")
+                if isinstance(sig,list) and len(sig)==2 and catalog.SHA.fullmatch(sha or ""):
+                    known.setdefault((path,*sig),sha)
+        except (OSError,ValueError,TypeError,AttributeError):
+            log.warning("Ignoring unreadable Anima cache")
+    status.update(total=len(names), done=0, phase="Scanning")
+    for n,name in enumerate(sorted(names)):
+        if cancel.is_set():
+            return
+        status.update(current=name, done=n)
+        try:
+            scan_file(kind,name,known,verify)
+        except Exception:
+            log.exception("[SZ Models] Scan failed for %r", name)
+            status["errors"] += 1
+        report_progress(n+1)
+    if cancel.is_set():
+        return
+    with catalog.connect() as db:
+        old = db.execute("SELECT name FROM files WHERE kind=?", (kind,)).fetchall()
+        db.executemany("DELETE FROM files WHERE kind=? AND name=?",
+                       ((kind,r[0]) for r in old if scoped(r[0],folder,filename) and r[0] not in names))
+        db.execute("INSERT OR IGNORE INTO scanned VALUES(?)", (kind,))
+
+
+async def download(session, url, headers=None):
+    async with session.get(url, headers=headers, allow_redirects=False) as response:
+        if response.status == 404:
+            return None
+        if response.status != 200:
+            raise RuntimeError(f"HTTP {response.status}")
+        raw = bytearray()
+        async for part in response.content.iter_chunked(65536):
+            if len(raw) + len(part) > covers.LIMIT:
+                raise ValueError("Response too large")
+            raw.extend(part)
+        return bytes(raw)
+
+
+async def remote_file(session, sha, refresh):
+    with catalog.connect() as db:
+        row = db.execute("SELECT version,checked FROM assets WHERE sha=?", (sha,)).fetchone()
+    if refresh or (not row["version"] and time.time() - row["checked"] > 86400):
+        token = token_store.get()
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        raw = await download(session, "https://civitai.com/api/v1/model-versions/by-hash/" + sha, headers)
+        with catalog.connect() as db:
+            if raw is not None:
+                if not catalog.ingest(db, json.loads(raw), sha):
+                    raise ValueError("Invalid version response")
+                status["matched"] += 1
+            else:
+                status["missing"] += 1
+            db.execute("UPDATE assets SET checked=? WHERE sha=?", (int(time.time()),sha))
+        await asyncio.sleep(.35)
+    with catalog.connect() as db:
+        row = db.execute("""SELECT cover,origin,images FROM assets JOIN versions ON version=versions.id
+                           WHERE sha=?""", (sha,)).fetchone()
+    if not row or (row["cover"] and (not refresh or row["origin"] != "remote")):
+        return
+    for url in covers.candidates(json.loads(row["images"])):
+        if cancel.is_set():
+            return
+        try:
+            data = await download(session,url)
+            if data and covers.store(sha,data,"remote"):
+                status["covers"] += 1
+                return
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, RuntimeError) as err:
+            if str(err) == "HTTP 429":
+                raise
+            continue
+    status["no_cover"] += 1
+
+
+def installed(kind, folder, filename):
+    # Never look up deleted, replaced or imported-only files online.
+    names = set(folder_paths.get_filename_list(kind))
+    with catalog.connect() as db:
+        rows = db.execute("SELECT * FROM files WHERE kind=?", (kind,)).fetchall()
+    selected = {}
+    for r in rows:
+        name = r["name"]
+        if name not in names or not scoped(name,folder,filename):
+            continue
+        full = folder_paths.get_full_path(kind,name)
+        try:
+            if (full and str(Path(full).resolve()) == r["path"] and
+                    signature(Path(full)) == (r["size"],r["mtime"])):
+                selected[r["sha"]] = name
+        except OSError:
+            continue
+    return selected
+
+
+async def online(kind, folder, filename, refresh):
+    selected = installed(kind, folder, filename)
+    if not selected:
+        raise RuntimeError("No current indexed files in scope. Scan local first.")
+    status.update(phase="Civitai", total=len(selected), done=0)
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25)) as session:
+        for i,(sha,name) in enumerate(selected.items()):
+            if cancel.is_set():
+                break
+            status.update(current=name, done=i)
+            try:
+                await remote_file(session,sha,refresh)
+            except RuntimeError as err:
+                status["errors"] += 1
+                reason = str(err) if str(err).startswith("HTTP ") and str(err)[5:].isdigit() else type(err).__name__
+                log.warning("[SZ Models] Civitai %r failed (%s)", name, reason)
+                if str(err) in ("HTTP 401","HTTP 403","HTTP 429"):
+                    raise
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError) as err:
+                log.warning("[SZ Models] Civitai %r failed (%s)", name, type(err).__name__)
+                status["errors"] += 1
+                if status["errors"] >= 5 and not status["matched"]:
+                    raise RuntimeError("Civitai unavailable after repeated errors")
+            report_progress(i+1)
+
+
+def worker(action, kind, folder, filename):
+    started = time.monotonic()
+    try:
+        log.info("[SZ Models] Starting %s on %s, scope=%r", action, kind, filename or folder or "*")
+        if action == "import":
+            from ..prompt.routes import _find_toolkit_db
+            db = Path(folder_paths.base_path) / "custom_nodes/civitai-toolkit/data/civitai_helper.db"
+            if not db.is_file():
+                fallback = _find_toolkit_db()
+                if not fallback:
+                    raise RuntimeError("Civitai Toolkit database not found. Use Scan local instead.")
+                db = Path(fallback)
+            status.update(phase="Importing local metadata")
+            count, errors = catalog.import_toolkit(db)
+            status.update(imported=count, errors=errors)
+        if action in ("scan", "verify", "import"):
+            scan(kind, folder, filename, verify=action=="verify")
+        else:
+            asyncio.run(online(kind, folder, filename, action=="refresh"))
+        status.update(phase="Stopped" if cancel.is_set() else "Complete")
+    except Exception as exc:
+        log.error("[SZ Models] %s failed (%s)", action, type(exc).__name__)
+        status.update(phase="Failed", error=str(exc))
+    finally:
+        counts = " ".join(f"{key}={status.get(key, 0)}" for key in
+                          ("imported", "hashed", "reused", "matched", "missing", "covers", "no_cover", "errors"))
+        log.info("[SZ Models] %s %s %d/%d in %.1fs | %s", action, status["phase"],
+                 status["done"], status["total"], time.monotonic() - started, counts)
+        status.update(current="", running=False)
+        lock.release()
+
+
+def start(action, kind, folder, filename):
+    if not lock.acquire(False):
+        return False
+    cancel.clear()
+    status.clear()
+    status.update(running=True, phase="Starting", kind=kind, current="", total=0, done=0,
+                  hashed=0, reused=0, covers=0, matched=0, missing=0, errors=0, no_cover=0)
+    threading.Thread(target=worker, args=(action,kind,folder,filename), daemon=True).start()
+    return True

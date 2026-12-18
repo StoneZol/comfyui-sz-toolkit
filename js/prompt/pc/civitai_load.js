@@ -186,7 +186,7 @@ function openModelInfoOverlay(model, { onApply, onDone } = {}) {
   const directUrl = modelCivitaiUrlFromFields(model);
   if (directUrl) {
     setCivitaiLink(directUrl);
-  } else if (model?.hash) {
+  } else if (model?.hash && !model.szCatalog) {
     fetchCivitaiPageUrl(model.hash).then((result) => {
       if (!linkLine.isConnected) return;
       if (result.ok && result.url) setCivitaiLink(result.url);
@@ -462,6 +462,7 @@ function openModelInfoOverlay(model, { onApply, onDone } = {}) {
   document.body.appendChild(overlay);
 
   fetchLoraSidecarNotes(file).then((result) => {
+    if (model.notes) result = {ok:true, notes:[model.notes,result.notes].filter(Boolean).join("\n\n"), source:"SZ Models"};
     if (!notesSlot.isConnected) return;
     if (!(result.ok && result.notes)) {
       notesSlot.remove();
@@ -504,7 +505,7 @@ export async function openCivitaiLoadPopup({ onApply } = {}) {
 
   const title = document.createElement("div");
   title.className = "szpc-civitai-modal-title";
-  title.textContent = "Civitai · LoRAs";
+  title.textContent = "SZ Models · LoRAs";
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
@@ -554,8 +555,14 @@ export async function openCivitaiLoadPopup({ onApply } = {}) {
     close();
   });
 
-  function openInfo(model) {
+  async function openInfo(model) {
     hideCoverTip();
+    if (model.szCatalog) {
+      const {list} = await import("../../models/library.js");
+      const data = await list("loras", model.hash).catch(() => null);
+      if (!overlay.isConnected) return;
+      model = data?.models?.find(m => m.filename === model.filename) || model;
+    }
     openModelInfoOverlay(model, {
       onApply,
       onDone: close,

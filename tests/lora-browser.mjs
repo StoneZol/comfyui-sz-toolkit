@@ -40,6 +40,10 @@ globalThis.requestAnimationFrame = queueMicrotask;
 globalThis.fetch = async () => Response.json({ api_prefix: "/test", log_prefix: "test" });
 const trees = [], metadata = [];
 globalThis.mockApi = { fetchApi: url => new Promise(resolve => {
+  if (url.startsWith("/sz_toolkit/models/list")) {
+    resolve(Response.json({ready:false,models:[]}));
+    return;
+  }
   if (url.endsWith("/toolkit_files")) {
     resolve(Response.json({files:[
       {source:"abc", hash:"def", filename:"art/alternate", local_cover_path:"alt.png"},

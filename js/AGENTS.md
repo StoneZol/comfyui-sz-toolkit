@@ -9,6 +9,7 @@ Read the [root guide](../AGENTS.md) and the matching module guide before editing
 | saver/ | [saver](../modules/saver/AGENTS.md) |
 | lora/ | [lora](../modules/lora/AGENTS.md) |
 | anima/ | [anima](../modules/anima/AGENTS.md) |
+| models/ | [models](../modules/models/AGENTS.md) |
 | tools/ | [tools](../modules/tools/AGENTS.md) |
 
 - ui.js exports registerNode, toolbarButton, previewWidget and showInfoDialog. Check registerNode first for shared lifecycle and property defaults.

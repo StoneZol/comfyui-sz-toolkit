@@ -309,7 +309,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       const civitaiBtn = document.createElement("button");
       civitaiBtn.type = "button";
       civitaiBtn.className = "szpc-pair-civitai-btn";
-      civitaiBtn.title = "Import triggers from Civitai Toolkit";
+      civitaiBtn.title = "Import triggers from SZ Models";
       civitaiBtn.innerHTML = `<span>Civitai</span>`;
       civitaiBtn.addEventListener("click", (e) => {
         e.stopPropagation();

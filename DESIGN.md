@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-One ComfyUI package registers seven node types in six modules. A workflow can use any subset. Legacy IDs stay with the standalone packages. No aliases, automatic graph rewrites or access to the original library directories.
+One ComfyUI package registers seven node types in six graph modules plus a sidebar module. A workflow can use any subset. Legacy IDs stay with the standalone packages. No aliases, automatic graph rewrites or access to the original library directories.
 
 | Boundary | Responsibility |
 | --- | --- |
@@ -11,6 +11,7 @@ One ComfyUI package registers seven node types in six modules. A workflow can us
 | modules/lora | LoRA stack schema, model and CLIP loading, saved stack library |
 | modules/anima | Anima block maps, optional file inventory, adapter execution |
 | modules/tools | Size and value nodes with one shared preset database |
+| modules/models, js/models | Local catalog, explicit metadata refresh, static PNG cache, shared sidebar and details |
 | core/storage.py | Resolve persistent data under the configured ComfyUI user directory |
 | js/ui.js | Register SZ nodes, initialize local opt-in, provide shared styles, image preview widget and help dialog |
 | js/dialog.js | Shared dialog stack, headers, module badges, buttons, inputs, anchored placement and local node settings |

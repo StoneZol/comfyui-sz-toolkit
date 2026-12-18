@@ -14,4 +14,6 @@ Check class ID, slot and base link before changing mapping logic. source_overrid
 - __init__.py registers POST /sz_toolkit/anima/sync and GET /sz_toolkit/anima/status. js/anima/adapter.js owns frontend controls. nodes.py → index_path resolves the optional inventory.
 - adapter.py → sync skips unchanged size and nanosecond mtime with a known digest unless verification is requested. SHA-256 can reuse a known detection. Keep unknown and error counts distinct and preserve temporary-file replacement.
 
+[SZ Models](../models/AGENTS.md) shares digests for identical path, size and mtime. A verification pass still rehashes the file.
+ 
 Run root smoke check_stack. For sync changes use temporary safetensors fixtures and check repeated scans, forced verification and changed files. Avoid scanning the user's full library for tests.

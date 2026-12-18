@@ -18,6 +18,6 @@ presets_save.js reuses js/prompt/pc/save_name_picker.js with the LoRA module bad
 
 ## Multi-file Civitai versions
 
-The ? button uses the Toolkit local list. The i button uses Custom Scripts. Toolkit may index just one file per version. GET /sz_toolkit/lora/toolkit_files in routes.py runs toolkit_files.py on a worker thread. It reads cached versions in read-only SQLite, narrows extra file candidates by published basename and verifies SHA-256 with a bounded stat cache. civitai_toolkit_info.js joins by source hash, preserving each local path, hash and cover. Avoid force_refresh on Toolkit as it can trigger network requests and a library scan.
+The ? button opens [SZ Models](../models/AGENTS.md) details after indexing. Before initial indexing it uses the optional Toolkit local list. The i button uses Custom Scripts. Toolkit may index just one file per version. GET /sz_toolkit/lora/toolkit_files in routes.py runs toolkit_files.py on a worker thread. It reads cached versions in read-only SQLite, narrows extra file candidates by published basename and verifies SHA-256 with a bounded stat cache. civitai_toolkit_info.js joins by source hash, preserving each local path, hash and cover. Avoid force_refresh on Toolkit as it can trigger network requests and a library scan.
 
 Run tests/test_toolkit_files.py using the ComfyUI Python interpreter, plus node tests/lora-browser.mjs. Existing list styles live in js/prompt/pc/popup.js and apply to both modules.

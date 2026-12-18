@@ -168,7 +168,7 @@ def check(directory):
     spec.loader.exec_module(pack)
     assert all(r.path.startswith("/sz_toolkit/") for r in routes)
     assert len({(r.method, r.path) for r in routes}) == len(routes)
-    assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "anima", "tools"}
+    assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "anima", "tools", "models"}
     nodes = pack.NODE_CLASS_MAPPINGS
     assert set(nodes) == {
         "SZImageSaver", "SZImageLoader", "SZPromptManager", "SZLoRALoader",

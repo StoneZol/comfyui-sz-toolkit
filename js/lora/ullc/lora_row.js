@@ -346,7 +346,7 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, o
   const infoToolkit = document.createElement("div");
   infoToolkit.className = "szfll-info";
   infoToolkit.textContent = "?";
-  infoToolkit.title = "Like Civitai Toolkit → Local Manager";
+  infoToolkit.title = "SZ Model Manager · details and triggers";
   infoToolkit.onclick = (e) => {
     e.stopPropagation();
     onInfoToolkit?.(entry.lora);

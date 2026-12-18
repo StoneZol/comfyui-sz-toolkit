@@ -10,11 +10,12 @@ Read the relevant row before editing. Paths in this file start at the repository
 | LoRA picker, cache, stack and library | [LoRA](modules/lora/AGENTS.md) | modules/lora/nodes.py | lora/lora_loader.js |
 | Remap, model detection, inventory sync | [Anima](modules/anima/AGENTS.md) | modules/anima/nodes.py | anima/adapter.js |
 | Dimensions, dynamic outputs, field presets | [Tools](modules/tools/AGENTS.md) | modules/tools/nodes.py | tools/size_presets.js and tools/value_presets.js |
+| SZ Models sidebar, scans, covers, triggers, local library | [Models](modules/models/AGENTS.md) | modules/models/__init__.py | models/sidebar.js |
 | Shared paths and database ownership | [Core](core/AGENTS.md) | core/storage.py | — |
 
 ## Boundaries
 
-- Root __init__.py imports six modules, merges class and display mappings and exports ./js. Check each module's __init__.py for import-time route registration. New classes need unique SZ IDs, SZ Toolkit categories and matching frontend registration. Use /sz_toolkit/<module>/ for HTTP.
+- Root __init__.py imports seven modules, merges class and display mappings and exports ./js. Check each module's __init__.py for import-time route registration. New classes need unique SZ IDs, SZ Toolkit categories and matching frontend registration. Use /sz_toolkit/<module>/ for HTTP.
 - Keep standalone sibling projects independent. Similar filenames come from the ports. Check class_type in the API prompt when old and new nodes coexist. Preserve serialized widget names, socket order and existing preset layouts.
 - [DESIGN.md](DESIGN.md) covers architecture and future plans. Image transfer and the global preset hub are deferred. [README.md](README.md) covers installation and usage.
 - For a cross-module change trace only the relevant edge. Prompt composition feeds Saver metadata. Loader reads file metadata. LoRA supplies the stack contract for Anima. Update affected guides when moving an entry point or changing a contract.
@@ -29,6 +30,9 @@ $Python = Join-Path $Comfy '.venv\Scripts\python.exe'
 & $Python -B tests/smoke.py $Comfy
 & $Python -B modules/loader/tests/test_loader.py
 node tests/lora-browser.mjs
+node tests/lora-save.mjs
+node tests/models.mjs
+& $Python -B tests/test_models.py $Comfy
 ~~~
 
 Smoke imports the pack with ComfyUI dependencies. Run loader tests separately because they replace modules in sys.modules. Use the Node test for picker changes. For manual scenarios give the user steps and expected results. The user handles visual checks. Keep the desktop, running ComfyUI and personal libraries untouched unless requested.

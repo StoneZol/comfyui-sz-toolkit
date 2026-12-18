@@ -5,7 +5,7 @@ WEB_DIRECTORY = "./js"
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
 
-for name in ("prompt", "loader", "saver", "lora", "anima", "tools"):
+for name in ("prompt", "loader", "saver", "lora", "anima", "tools", "models"):
     module = import_module(f".modules.{name}", __name__)
     NODE_CLASS_MAPPINGS.update(module.NODE_CLASS_MAPPINGS)
     NODE_DISPLAY_NAME_MAPPINGS.update(module.NODE_DISPLAY_NAME_MAPPINGS)

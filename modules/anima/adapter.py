@@ -92,6 +92,8 @@ def read_index(path):
 
 
 def sync(files, path, progress, verify=False):
+    from ..models.catalog import known_hashes, remember
+    shared = {} if verify else known_hashes()
     old = read_index(path)
     known = {v["sha256"]: v for v in old.values() if "sha256" in v}
     new = {}
@@ -107,11 +109,13 @@ def sync(files, path, progress, verify=False):
                 record = prev
                 counts["skipped"] += 1
             else:
-                digest = hashlib.sha256()
-                with file.open("rb") as stream:
-                    for part in iter(lambda: stream.read(4 << 20), b""):
-                        digest.update(part)
-                sha = digest.hexdigest()
+                sha = shared.get((str(file.resolve()), *sig))
+                if not sha:
+                    digest = hashlib.sha256()
+                    with file.open("rb") as stream:
+                        for part in iter(lambda: stream.read(4 << 20), b""):
+                            digest.update(part)
+                    sha = digest.hexdigest()
                 if sha in known:
                     record = dict(known[sha], stat=sig)
                 else:
@@ -122,6 +126,8 @@ def sync(files, path, progress, verify=False):
                     raise ValueError("File changed during scan")
                 known[sha] = record
                 counts["scanned"] += 1
+            if shared.get((str(file.resolve()), *sig)) != record["sha256"]:
+                remember(file, sig, record["sha256"])
             new[name] = record
             if not record["blocks"]:
                 counts["unknown"] += 1

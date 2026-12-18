@@ -1,5 +1,8 @@
 import { api } from "../../../../scripts/api.js";
 import { getConfig } from "./config.js";
+import { events, list } from "../../models/library.js";
+
+events.addEventListener("change", () => { prefetchCivitaiMeta(true); });
 
 // Civitai Toolkit model info (soft dependency on /civitai_utils/*)
 //
@@ -37,6 +40,7 @@ function _basename(p) {
 function _slim(model) {
     if (!model) return null;
     return {
+        szCatalog: model.szCatalog,
         filename: model.filename,
         model_type: model.model_type,
         civitai_model_name: model.civitai_model_name,
@@ -160,6 +164,13 @@ export async function fetchCivitaiLocalModels(
     if (!force && _fetchPromise) return _fetchPromise;
 
     _fetchPromise = (async () => {
+        const local = await list("loras");
+        if (local.ready) {
+            _civitaiModelsCache = local.models;
+            _civitaiModelsCacheTime = Date.now();
+            _rebuildIndexes(local.models);
+            return local.models;
+        }
         const extra = extraToolkitFiles();
         const res = await api.fetchApi(
             "/civitai_utils/get_local_models",
@@ -478,18 +489,21 @@ export async function openCivitaiToolkitLoraInfo(loraPath) {
         const model = getCachedLoraMeta(loraPath);
         if (!model) {
             alert(
-                `Civitai Toolkit has no info for:\n${loraPath}\n\nMake sure the Toolkit scan finished and this LoRA is indexed.`,
+                `Civitai Toolkit has no info for:\n${loraPath}\n\nOpen SZ Models and run Scan local for LoRAs.`,
             );
             return;
         }
-        createCivitaiModelInfoPopup(displayName, model);
+        if (model.szCatalog) {
+            const { showDetails } = await import("../../models/details.js");
+            showDetails(model);
+        } else createCivitaiModelInfoPopup(displayName, model);
     } catch (e) {
         console.error(
             "[SZLoRALoader] Toolkit info failed:",
             e,
         );
         alert(
-            `Could not open Toolkit info.\nIs Civitai Toolkit installed and loaded?\n\n${e.message || e}`,
+            `Could not open Toolkit info.\nOpen SZ Models and scan your LoRA library.\n\n${e.message || e}`,
         );
     }
 }

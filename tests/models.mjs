@@ -1,0 +1,135 @@
+// Run with Node 24. No real ComfyUI server or browser.
+import {registerHooks} from "node:module";
+import assert from "node:assert/strict";
+import {setImmediate as flush} from "node:timers/promises";
+registerHooks({resolve(id,context,next) {
+  if(id.endsWith("/scripts/app.js")) return {shortCircuit:true,url:"data:text/javascript,export const app=globalThis.app"};
+  if(id.endsWith("/scripts/api.js")) return {shortCircuit:true,url:"data:text/javascript,export const api=globalThis.api"};
+  return next(id,context);
+}});
+class El extends EventTarget {
+  children=[];
+  style={};
+  value="";
+  append(...args) {this.children.push(...args);}
+  replaceChildren(...args) {this.children=args;}
+  setAttribute(){}
+  appendChild(el){this.append(el);}
+  add(o){if(!this.children.length)this.value=o.value; this.append(o);}
+}
+globalThis.document={createElement:()=>new El(),createDocumentFragment:()=>new El(),
+  head:new El(), getElementById:()=>null};
+globalThis.Option=class {constructor(label,value){this.value=value;}};
+let tab, tokenSetting;
+globalThis.app={extensionManager:{registerSidebarTab(t){tab=t;}},registerExtension(ext){tokenSetting=ext.settings[0];ext.setup();}};
+const rows=[{filename:"a\\b\\local.pt",hash:"abc",model_type:"loras",base_model:"Anima",
+  trained_words:["green hair"],tags:["character"],civitai_model_name:"Example",notes:"custom"},
+  {filename:"ab/other.pt",model_type:"loras"}];
+const calls=[];
+globalThis.api={async fetchApi(url,opts){
+  calls.push([url,opts]);
+  if(url.endsWith("/token"))return Response.json({supported:true,saved:Boolean(opts.body && !JSON.parse(opts.body).remove)});
+  if(url.endsWith("/open_folder"))return Response.json({ok:true});
+  if(url.endsWith("/status"))return Response.json({running:false});
+  if(url.startsWith("/sz_toolkit/models/list")) return Response.json({ready:true,models:rows});
+  throw Error(url);
+}};
+const {match,folderLevel,run,bindManagerWheel,request}=await import("../js/models/library.js");
+const {progress}=await import("../js/models/sidebar.js");
+assert.equal(tab.title,"SZ Models");
+assert.deepEqual(tokenSetting.category,["SZ Toolkit","Model Manager","Civitai API token"]);
+const form=tokenSetting.type("token",()=>assert.fail("secret sent to Comfy settings"));
+await flush();
+const [input,save,remove]=form.children[0].children;
+assert.equal(input.type,"password");
+input.value="dummy-setting-value";
+input.dispatchEvent(new Event("input"));
+assert.equal(save.disabled,false);
+save.dispatchEvent(new Event("click"));
+await flush();
+assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{token:"dummy-setting-value"});
+assert.equal(input.value,"");
+assert.equal(remove.disabled,false);
+globalThis.window={confirm:()=>true};
+remove.dispatchEvent(new Event("click"));
+await flush();
+assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{remove:true});
+assert.equal(remove.disabled,true);
+const host=new El();
+tab.render(host);
+await flush();
+assert.ok(calls.some(([url])=>url.includes("kind=loras&live=1")));
+assert.equal(host.children[0].children.at(-1).className,"szm-grid");
+assert.deepEqual(folderLevel(rows,"","","").children,[["a",1],["ab",1]]);
+assert.deepEqual(folderLevel(rows,"a","","").children,[["b",1]]);
+assert.deepEqual(folderLevel(rows,"a/b","","").files,[rows[0]]);
+assert.deepEqual(folderLevel(rows,"a","local","").files,[rows[0]]);
+assert.deepEqual(folderLevel(rows,"","","Anima").children,[["a",1]]);
+const root=host.children[0];
+const grid=root.children.at(-1);
+function wheel(node, deltaY, opts={}) {
+  const event=Object.assign(new Event("wheel",{cancelable:true}),{deltaY,...opts});
+  node.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+Object.assign(grid,{scrollHeight:500,clientHeight:100,scrollTop:0});
+Object.assign(root,{scrollHeight:250,clientHeight:200,scrollTop:0});
+assert(wheel(root,2,{deltaMode:1}));
+assert.equal(grid.scrollTop,32);
+assert(!wheel(root,-10,{ctrlKey:true}));
+assert.equal(grid.scrollTop,32);
+wheel(root,-10);
+assert.equal(grid.scrollTop,22);
+wheel(root,5,{deltaMode:2});
+assert.equal(grid.scrollTop,400);
+wheel(root,80);
+assert.equal(root.scrollTop,50);
+const field={scrollHeight:130,clientHeight:100,scrollTop:0};
+const detail=Object.assign(new El(),{scrollHeight:600,clientHeight:200,scrollTop:0,closest:()=>field});
+bindManagerWheel(detail);
+wheel(detail,50);
+assert.equal(field.scrollTop,30);
+assert.equal(detail.scrollTop,0);
+wheel(detail,50);
+assert.equal(detail.scrollTop,50);
+const click=node=>node.dispatchEvent(new Event("click"));
+const byClass=name=>root.children.find(c=>c.className===name);
+click(grid.children[0]);
+click(grid.children[0]);
+assert.equal(byClass("szm-path").children.at(-1).textContent,"b");
+click(root.children[0].children.at(-1).children.at(-1));
+await flush();
+assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{kind:"loras",folder:"a/b"});
+click(grid.children[0].children[0].children[1]);
+await flush();
+assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{kind:"loras",filename:rows[0].filename});
+click(byClass("szm-path").children[0]);
+assert.equal(grid.children[0].className,"szm-dir");
+click(byClass("szm-types").children[1]);
+await flush();
+assert(calls.at(-1)[0].includes("kind=checkpoints"));
+assert(match(rows[0],"CHAR hair example","a","Anima"));
+assert(!match(rows[1],"","a",""));
+assert(!match(rows[0],"","a","SDXL"));
+assert.match(progress({done:1,total:2,phase:"Scanning",hashed:1}),/1\/2/);
+globalThis.window=Object.assign(new EventTarget(),{confirm:()=>false});
+await run("online","loras");
+assert(!calls.some(([url])=>url.endsWith("/sync")));
+const {fetchCivitaiLoras}=await import("../js/prompt/pc/civitai_toolkit.js");
+assert.equal((await fetchCivitaiLoras()).models[0].notes,"custom");
+const {fetchCivitaiLocalModels,getCachedLoraMeta}=await import("../js/lora/ullc/civitai_toolkit_info.js");
+await fetchCivitaiLocalModels();
+assert.equal(getCachedLoraMeta("a/b/local.pt").hash,"abc");
+assert(calls.every(([url])=>url.startsWith("/sz_toolkit/models/")));
+const originalFetch=api.fetchApi, originalError=console.error;
+const messages=[];
+try {
+  console.error=(...args)=>messages.push(args);
+  api.fetchApi=async()=>new Response("private response",{status:403});
+  await assert.rejects(request("token?private-query",{token:"private value"}));
+  assert.deepEqual(messages,[["[SZ Models] Request failed","token",403]]);
+} finally {
+  api.fetchApi=originalFetch;
+  console.error=originalError;
+}
+console.log("Sidebar, local filters, metadata-only scope and offline node integration passed");

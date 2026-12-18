@@ -124,7 +124,7 @@ const globalToggles = {
   detectConflicts: "Detect positive / negative conflicts",
   highlightTags: "Highlight issues in tag fields",
   skipPairReplaceConfirm: "Skip confirmation when replacing or clearing a pair",
-  civitaiToolkitImport: "Show Civitai Toolkit import",
+  civitaiToolkitImport: "Show trigger import from SZ Models",
   presetsEnabled: "Enable presets",
   templatesEnabled: "Enable templates",
   pairBrowse: "Show prompt pair navigation",
