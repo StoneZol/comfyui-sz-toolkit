@@ -1,4 +1,5 @@
 import { api } from "../../../../scripts/api.js";
+import { getConfig } from "./config.js";
 
 // Civitai Toolkit model info (soft dependency on /civitai_utils/*)
 //
@@ -109,6 +110,40 @@ export function onCivitaiMetaReady(cb) {
     return () => _readyListeners.delete(cb);
 }
 
+async function extraToolkitFiles() {
+    try {
+        const res = await api.fetchApi(getConfig().api_prefix + "/toolkit_files");
+        if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.files)) return data.files;
+        }
+    } catch {
+        // A missing optional index should never hide the regular Toolkit rows.
+    }
+    return [];
+}
+
+function includeExtraFiles(models, files) {
+    if (!files.length) return models;
+    const byHash = new Map(), paths = new Set();
+    for (const model of models) {
+        if (String(model.model_type).toLowerCase() !== "loras") continue;
+        paths.add(_normPath(model.filename));
+        if (model.hash) byHash.set(model.hash.toLowerCase(), model);
+    }
+    const result = models.slice();
+    for (const file of files) {
+        const source = byHash.get(file.source);
+        const path = _normPath(file.filename);
+        if (!source || !path || paths.has(path)) continue;
+        // Only version metadata is shared. Each file keeps its own identity.
+        result.push({...source, filename: file.filename, hash: file.hash,
+            local_cover_path: file.local_cover_path || null});
+        paths.add(path);
+    }
+    return result;
+}
+
 export async function fetchCivitaiLocalModels(
     force = false,
 ) {
@@ -125,6 +160,7 @@ export async function fetchCivitaiLocalModels(
     if (!force && _fetchPromise) return _fetchPromise;
 
     _fetchPromise = (async () => {
+        const extra = extraToolkitFiles();
         const res = await api.fetchApi(
             "/civitai_utils/get_local_models",
         );
@@ -143,9 +179,9 @@ export async function fetchCivitaiLocalModels(
                     "Civitai Toolkit returned no models",
             );
         }
-        _civitaiModelsCache = data.models;
+        _civitaiModelsCache = includeExtraFiles(data.models, await extra);
         _civitaiModelsCacheTime = Date.now();
-        _rebuildIndexes(data.models);
+        _rebuildIndexes(_civitaiModelsCache);
         return _civitaiModelsCache;
     })();
 

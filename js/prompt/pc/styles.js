@@ -1,4 +1,39 @@
 const CSS = `
+.szpc-root .szpc-preview-btn {position:relative; color:#baceff; overflow:visible}
+.szpc-preview-count {
+  position:absolute; top:-5px; right:-5px; min-width:16px; height:16px;
+  padding:0 3px; box-sizing:border-box; border-radius:9px; background:#ffcf63;
+  color:#302608; font:bold 10px/16px sans-serif; pointer-events:none;
+}
+.szpc-preview-count.conflict {background:#ff8383; color:#35151b}
+.szpc-field .szpc-field-label[data-issues]::before {
+  content:attr(data-issues); order:1; margin:0 auto 0 6px; color:#ffd06d;
+}
+.szpc-field .szpc-field-label .sz-tag-mode {order:2}
+.szpc-preview-section {flex:none; min-width:0}
+.szpc-preview-head,.szpc-preview-legend {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0; flex:none;
+}
+.szpc-preview-head strong {font-size:14px; color:#7fcb99}
+.szpc-preview-section.negative strong {color:#ff9797}
+.szpc-preview-head button {margin-left:auto; min-width:78px}
+.szpc-preview-content {
+  white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; line-height:1.75;
+  background:var(--comfy-input-bg,#222); border:1px solid var(--border-color,#444);
+  border-radius:8px; padding:10px 12px; font-size:13px;
+}
+.szpc-preview-content:empty::before {content:"Empty"; opacity:.55}
+.szpc-preview-note {color:#eabd75; line-height:1.5}
+.szpc-preview mark {padding:1px 3px; border-radius:4px; color:inherit}
+.szpc-root .szpc-field .sz-tag[data-issue=duplicate],.szpc-preview mark[data-issue=duplicate] {
+  background:#52421a; border-color:#cca345; color:#ffe596;
+}
+.szpc-root .szpc-field .sz-tag[data-issue=weights],.szpc-preview mark[data-issue=weights] {
+  background:#56301c; border-color:#e68749; color:#ffc592;
+}
+.szpc-root .szpc-field .sz-tag[data-issue=conflict],.szpc-preview mark[data-issue=conflict] {
+  background:#54232e; border-color:#dc647d; color:#ffb6c6;
+}
 .szpc-field .szpc-field-label {display:flex; align-items:center; justify-content:space-between}
 .szpc-field .sz-tag-mode {
   font:inherit; border:1px solid var(--border-color,#555); color:inherit;

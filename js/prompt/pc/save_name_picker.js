@@ -144,6 +144,7 @@ function makeFolder({
 export function openExistingNamePicker({
   anchor,
   title = "Existing",
+  module = "Prompts",
   load,
   currentGroup = "",
   currentName = "",
@@ -151,6 +152,7 @@ export function openExistingNamePicker({
   onClose,
 }) {
   return openPopup({
+    module,
     nested: true,
     anchor,
     title,

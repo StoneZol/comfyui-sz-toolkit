@@ -123,4 +123,32 @@ assert.equal(b.group.positiveMuted,undefined);
 b.mode.fire("click");
 assert.equal(b.area.events.wheel,undefined);
 assert.equal(key("ArrowRight"),false);
+// Simulate native deletion of a selected tag, then another empty Backspace.
+const chain = mount({positive:"first, second, third", positiveTagMode:true});
+const field = chain.panel.children.at(-1);
+function backspace() {
+  field.fire("keydown", {key:"Backspace"});
+}
+function eraseSelection() {
+  assert.ok(field.selected);
+  field.selected = false;
+  field.value = "";
+  field.fire("input");
+}
+for (const name of ["third", "second", "first"]) {
+  backspace();
+  assert.equal(field.value, name);
+  eraseSelection();
+}
+backspace();
+assert.equal(chain.group.positive, "");
+assert.deepEqual(chain.panel.children, [field]);
+field.value = "a, b, c";
+field.fire("input");
+chain.panel.children[1].children[1].fire("click");
+eraseSelection();
+backspace();
+assert.equal(field.value, "a");
+field.fire("keydown", {key:"Escape"});
+assert.equal(chain.group.positive, "a, c");
 console.log("Tag editor checks passed");

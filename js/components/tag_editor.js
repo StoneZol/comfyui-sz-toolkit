@@ -40,7 +40,7 @@ export function snapshot(tags) {
   return {value: active.join(", "), muted};
 }
 
-export function adjustWeight(text, delta) {
+export function splitWeight(text) {
   const match = /^\(([\s\S]+):([+-]?(?:\d+\.?\d*|\.\d+))\)$/.exec(text);
   // Only unwrap a single outer weight, never two adjacent weighted spans.
   let depth = 0, explicit = Boolean(match);
@@ -53,8 +53,12 @@ export function adjustWeight(text, delta) {
     }
   }
   explicit = explicit && depth === 1;
-  const base = explicit ? match[1] : text;
-  const weight = Math.round(((explicit ? Number(match[2]) : 1) + delta) * 1e6) / 1e6;
+  return explicit ? {base: match[1], weight: Number(match[2])} : {base: text, weight: 1};
+}
+
+export function adjustWeight(text, delta) {
+  const {base, weight: current} = splitWeight(text);
+  const weight = Math.round((current + delta) * 1e6) / 1e6;
   if (!Number.isFinite(weight)) return text;
   return weight === 1 && ranges(base).length === 1 ? base : "(" + base + ":" + weight + ")";
 }
@@ -274,9 +278,14 @@ export function attachTagEditor({area, label, wrap, group, key, autocomplete, no
       e.stopPropagation();
       commit(e.key === "Escape");
       input.focus();
-    } else if (e.key === "Backspace" && !input.value && editing < 0 && tags.length) {
+    } else if (e.key === "Backspace" && !input.value && tags.length) {
       e.preventDefault();
-      edit(tags.length - 1);
+      e.stopPropagation();
+      // Commit the erased tag before selecting its left neighbour.
+      const previous = (editing < 0 ? tags.length : editing) - 1;
+      if (editing >= 0) commit();
+      if (previous >= 0) edit(previous);
+      else input.focus();
     }
   });
   input.addEventListener("blur", () => commit());

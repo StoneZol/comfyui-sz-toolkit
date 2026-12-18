@@ -1,4 +1,5 @@
-import { listCategories, savePreset, skipDisabledOnSave } from "./presets_api.js";
+import { openExistingNamePicker } from "../../prompt/pc/save_name_picker.js";
+import { listCategories, listPresets, savePreset, updatePreset, skipDisabledOnSave } from "./presets_api.js";
 import { prepareEntriesForSave } from "./presets_enrich.js";
 import { openConfirmPopup, openPopup } from "./presets_popup.js";
 import {
@@ -28,6 +29,15 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       title.type = "text";
       title.placeholder = "preset name or path/name";
       if (loaded?.title) title.value = loaded.title;
+
+      const nameRow = document.createElement("div");
+      nameRow.className = "szullc-preset-folder-row";
+      const existing = document.createElement("button");
+      existing.type = "button";
+      existing.className = "szullc-preset-btn";
+      existing.textContent = "Existing";
+      existing.title = "Choose a LoRA preset to overwrite";
+      nameRow.append(title, existing);
 
       const folderRow = document.createElement("div");
       folderRow.className = "szullc-preset-folder-row";
@@ -90,10 +100,14 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       confirm.textContent = "Save";
 
       let overwrite = false;
+      let selectedId = null;
+      let notesEdited = false;
+      desc.addEventListener("input", () => { notesEdited = true; });
       let categories = [];
       let pickerBusy = false;
 
       function resetOverwrite() {
+        selectedId = null;
         if (!overwrite) return;
         overwrite = false;
         confirm.textContent = "Save";
@@ -109,6 +123,35 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
         confirm.classList.add("danger");
         confirm.classList.remove("primary");
       }
+
+      existing.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const current = splitShelfName(folder.value, title.value);
+        openExistingNamePicker({
+          module: "LoRA",
+          anchor: existing,
+          title: "Existing LoRA presets",
+          currentName: current.name,
+          currentGroup: current.folder,
+          load: async () => {
+            const result = await listPresets();
+            if (!result.ok) throw new Error(result.error || "Failed to load LoRA presets");
+            return (result.presets || []).map(preset => ({
+              id: preset.id,
+              name: preset.title,
+              group: preset.category || UNCATEGORISED,
+              description: preset.description || "",
+            }));
+          },
+          onPick(item) {
+            selectedId = item.id;
+            title.value = item.name;
+            folder.value = item.group;
+            if (!notesEdited) desc.value = item.description;
+            armOverwrite(`Will overwrite ${item.group}/${item.name}`);
+          },
+        });
+      });
 
       title.addEventListener("input", resetOverwrite);
       folder.addEventListener("input", resetOverwrite);
@@ -149,7 +192,11 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
           title.focus();
           return;
         }
-        confirm.disabled = true;
+        const id = selectedId;
+        const replace = overwrite;
+        const description = desc.value.trim();
+        const controls = [confirm, existing, chooseBtn, title, folder, desc];
+        for (const control of controls) control.disabled = true;
         errorEl.textContent = overwrite ? "Overwriting…" : "Saving…";
         try {
           const prepared = await prepareEntriesForSave(entries, {
@@ -157,26 +204,20 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
           });
           if (!prepared.length) {
             errorEl.textContent = "Nothing to save — all LoRAs are disabled";
-            confirm.disabled = false;
             return;
           }
-          const result = await savePreset({
-            category,
-            title: name,
-            description: desc.value.trim(),
-            entries: prepared,
-            overwrite,
-          });
-          if (result.conflicts && !overwrite) {
+          // PATCH only the chosen record. Never use its saved entries as input.
+          const result = id != null
+            ? await updatePreset({id, entries: prepared, description})
+            : await savePreset({category, title: name, description, entries: prepared, overwrite: replace});
+          if (result.conflicts && !replace) {
             armOverwrite(
               `Already exists in ${category}: ${name}. Click Overwrite to replace.`,
             );
-            confirm.disabled = false;
             return;
           }
           if (!result.ok) {
             errorEl.textContent = result.error || "Save failed";
-            confirm.disabled = false;
             return;
           }
           onSaved?.({
@@ -187,7 +228,8 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
           close();
         } catch (err) {
           errorEl.textContent = String(err?.message || err);
-          confirm.disabled = false;
+        } finally {
+          for (const control of controls) control.disabled = false;
         }
       }
 
@@ -197,7 +239,7 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       });
 
       actions.append(cancel, confirm);
-      body.append(title, folderRow, desc, hint, errorEl, actions);
+      body.append(nameRow, folderRow, desc, hint, errorEl, actions);
 
       listCategories()
         .then((res) => {

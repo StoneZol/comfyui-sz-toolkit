@@ -24,3 +24,11 @@ js/components/tag_editor.js attaches to each regular field in group_card.js. sty
 Keep positive and negative as active strings for shadow widgets, library exports, Python execution and Saver. Workflow-only positiveTagMode / negativeTagMode flags select the editor. positiveMuted / negativeMuted contain disabled {index, text} records in full-list order. Disabled text is visible in workflow metadata. Clearing or replacing a pair resets muted records. Append and duplication preserve them. Check prompt_craft.js when changing these paths.
 
 Run node tests/tag-editor.mjs from root. It uses a DOM stand-in. Ask the user to verify hover arrows versus canvas shortcuts, inline autocomplete, drag between cards with and without Ctrl, and reload in ComfyUI.
+
+## Preview and duplicate detection
+
+js/prompt/pc/analysis.js uses craftOutput for copy text and indexes normalized active fields using ranges and splitWeight from the tag editor. Count each repeated key once per side and each cross-side conflict once. Red takes priority over orange (different weights) and yellow (duplicates). External socket values are only available during execution.
+
+preview.js owns the eye button, shared dialog and per-node timer. prompt_craft.js schedules on persist and card rebuild and disposes on removal. Each label is scoped to its card. Never mutate groups to render diagnostics. Settings in prefs.js control duplicate detection, conflict detection and field highlights.
+
+Run node tests/prompt-preview.mjs and node tests/tag-editor.mjs from root. Check the real clipboard, hover hints and badge colors manually with the user.

@@ -40,6 +40,14 @@ globalThis.requestAnimationFrame = queueMicrotask;
 globalThis.fetch = async () => Response.json({ api_prefix: "/test", log_prefix: "test" });
 const trees = [], metadata = [];
 globalThis.mockApi = { fetchApi: url => new Promise(resolve => {
+  if (url.endsWith("/toolkit_files")) {
+    resolve(Response.json({files:[
+      {source:"abc", hash:"def", filename:"art/alternate", local_cover_path:"alt.png"},
+      {source:"abc", hash:"ghi", filename:"art/a"},
+      {source:"unknown", hash:"xyz", filename:"art/not-indexed"},
+    ]}));
+    return;
+  }
   (url.endsWith("/tree") ? trees : metadata).push(resolve);
 }) };
 let now = 1000000;
@@ -67,12 +75,18 @@ assert.equal(metadata.length, 1);
 popup.find("szfll-entry").onclick();
 const search = popup.find("szfll-search");
 search.value = "pending";
-metadata[0](Response.json({status:"ok", models:[{filename:"art/a",model_type:"loras",base_model:"Anima"}]}));
+metadata[0](Response.json({status:"ok", models:[{filename:"art/a",model_type:"loras",base_model:"Anima",hash:"ABC",local_cover_path:"a.png",trained_words:["test"]}]}));
 await flush();
 assert.equal(popup.find("szfll-search"), search);
 assert.equal(search.value, "pending");
 assert.equal(popup.find("szfll-base-model").textContent, "Anima");
 assert.equal(getCachedLoraMeta("missing"), null);
+assert.equal(getCachedLoraMeta("art/a").hash,"ABC");
+assert.equal(getCachedLoraMeta("art/not-indexed"),null);
+const extra = getCachedLoraMeta("art/alternate");
+assert.equal(extra.hash,"def");
+assert.equal(extra.local_cover_path,"alt.png");
+assert.deepEqual(extra.trained_words,["test"]);
 popup.find("szfll-entry").onclick();
 assert.equal(selected, "art/a");
 

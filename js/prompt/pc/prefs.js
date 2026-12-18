@@ -12,6 +12,9 @@ const DEFAULTS = {
   searchInPrompts: false,
   /** Suggest segments from saved pairs / autocomplete dict. */
   promptAutocomplete: false,
+  detectDuplicates: true,
+  detectConflicts: true,
+  highlightTags: true,
   /** Last Library manager tab: presets | prompts | templates | suggest */
   managerTab: "presets",
   /** Skip Load-pair replace + Clear-pair confirms. */
@@ -117,6 +120,9 @@ export async function ensureUiPrefs() {
 
 const globalToggles = {
   promptAutocomplete: "Enable prompt autocomplete",
+  detectDuplicates: "Detect duplicate prompt tags",
+  detectConflicts: "Detect positive / negative conflicts",
+  highlightTags: "Highlight issues in tag fields",
   skipPairReplaceConfirm: "Skip confirmation when replacing or clearing a pair",
   civitaiToolkitImport: "Show Civitai Toolkit import",
   presetsEnabled: "Enable presets",

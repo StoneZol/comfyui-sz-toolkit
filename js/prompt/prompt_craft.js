@@ -1,3 +1,4 @@
+import { createPromptPreview } from "./pc/preview.js";
 import { promptSettings } from "./pc/prefs.js";
 import { registerNode, toolbarButton } from "../ui.js";
 import { app } from "../../../scripts/app.js";
@@ -412,10 +413,12 @@ registerNode(config.node_class, {
 
             const managerBtn = toolbarButton("library", "Manage prompt library");
             const settingsBtn = toolbarButton("settings", "Prompt Manager settings");
+            const preview = createPromptPreview({node, cards, getGroups: () => groups});
             const addRow = document.createElement("div");
             addRow.className = "szpc-header-row";
             addRow.append(
                 addBtn,
+                preview.button,
                 managerBtn,
                 settingsBtn,
                 clearAllBtn,
@@ -815,6 +818,7 @@ registerNode(config.node_class, {
             }
 
             function persist() {
+                preview.schedule();
                 if (!dataWidget) return;
                 const safeGroups = groups.map(
                     serializeGroupForPersist,
@@ -1161,6 +1165,7 @@ registerNode(config.node_class, {
             }
 
             function renderCards() {
+                preview.schedule();
                 groupsWrap.replaceChildren();
                 cards.clear();
                 if (groups.length === 0) {
@@ -2598,6 +2603,7 @@ registerNode(config.node_class, {
             );
             const onRemoved = node.onRemoved;
             node.onRemoved = function () {
+                preview.dispose();
                 window.removeEventListener(
                     UI_PREFS_EVENT,
                     onUiPrefsChanged,

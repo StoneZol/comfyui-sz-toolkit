@@ -1448,15 +1448,34 @@ const CSS = `
   max-height: none;
 }
 
-.szpc-existing-list {
-  gap: 6px;
-  max-height: min(60vh, 420px);
-  overflow-x: auto;
+.sz-dialog-backdrop .sz-dialog-body:has(> .szpc-existing-list) {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.szpc-pick-list.szpc-existing-list {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(60vh, 480px);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-right: 4px;
 }
 
 .szpc-existing-list .szpc-preset-folder {
-  min-width: 400px;
+  min-width: 0;
+  flex: none;
+  margin-bottom: 6px;
+}
+
+.szpc-existing-list .szpc-preset-folder-head,
+.szpc-existing-list .szpc-preset-folder-body {
+  flex: none;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .szpc-existing-list .szpc-preset-folder-body {
@@ -1464,8 +1483,10 @@ const CSS = `
 }
 
 .szpc-existing-list .szpc-pick-item {
+  display: block;
+  flex: none;
   width: 100%;
-  min-width: 400px;
+  min-width: 0;
   box-sizing: border-box;
   height: auto;
   min-height: 28px;
@@ -1478,7 +1499,7 @@ const CSS = `
 }
 
 .szpc-existing-list .szpc-preset-folder-body > .szpc-pick-item {
-  margin-left: 2px;
+  margin-left: 0;
 }
 
 .szpc-existing-list .szpc-preset-folder-name {
