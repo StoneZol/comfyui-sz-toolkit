@@ -1,4 +1,4 @@
-"""SZ Model Manager sidebar endpoints. No graph nodes."""
+"""SZ Model Manager endpoints and model loader nodes."""
 import asyncio
 import json
 import re
@@ -10,11 +10,10 @@ from aiohttp import web
 from server import PromptServer
 
 from . import catalog, sync, covers, token_store
+from .loaders import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 
 routes = PromptServer.instance.routes
 PREFIX = "/sz_toolkit/models"
-NODE_CLASS_MAPPINGS = {}
-NODE_DISPLAY_NAME_MAPPINGS = {}
 
 
 def check(condition, message):
@@ -201,7 +200,7 @@ async def start(request):
         folder, name = data.get("folder",""), data.get("filename","")
         check(isinstance(folder,str) and isinstance(name,str), "Invalid scope")
         if kind == "all":
-            check(action in ("smart","import") and not folder and not name, "Invalid library job")
+            check(action in ("smart","import","verify") and not folder and not name, "Invalid library job")
         else:
             check(kind in catalog.KINDS, "Invalid type")
         if not sync.start(action,kind,folder,name):

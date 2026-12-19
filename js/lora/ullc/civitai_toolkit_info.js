@@ -1,26 +1,15 @@
-import { api } from "../../../../scripts/api.js";
-import { getConfig } from "./config.js";
 import { events, list } from "../../models/library.js";
 
 events.addEventListener("change", () => { prefetchCivitaiMeta(true); });
 
-// Civitai Toolkit model info (soft dependency on /civitai_utils/*)
-//
-// Performance notes:
-// - One shared in-flight fetch (no N parallel /get_local_models from N rows).
-// - After fetch, build path/basename → model maps for O(1) lookup.
-// - Slim display fields also live in a long-lived Map so re-renders /
-//   new rows can paint names + cover URLs synchronously.
-
+// SZ Models is the only runtime source of LoRA metadata.
 let _civitaiModelsCache = null;
 let _civitaiModelsCacheTime = 0;
 let _fetchPromise = null;
-const CIVITAI_MODELS_CACHE_MS = 5 * 60 * 1000; // 5 min — Toolkit index rarely changes mid-session
+const CIVITAI_MODELS_CACHE_MS = 5 * 60 * 1000; // 5 min — SZ Models index rarely changes mid-session
 
 /** @type {Map<string, object>} full/relative path → model */
 let _metaByPath = new Map();
-/** @type {Map<string, object>} basename → model (ambiguous fallback) */
-let _metaByBasename = new Map();
 /** @type {Set<() => void>} listeners notified when the index is rebuilt */
 const _readyListeners = new Set();
 
@@ -30,13 +19,6 @@ function _normPath(p) {
         .toLowerCase();
 }
 
-function _basename(p) {
-    const n = _normPath(p);
-    const i = n.lastIndexOf("/");
-    return i >= 0 ? n.slice(i + 1) : n;
-}
-
-/** Keep only fields we need for UI paint (+ enough for Toolkit popup). */
 function _slim(model) {
     if (!model) return null;
     return {
@@ -56,24 +38,8 @@ function _slim(model) {
     };
 }
 
-function _indexKey(full, slim) {
-    _metaByPath.set(full, slim);
-    // Index every path suffix so absolute Toolkit paths still match
-    // workflow-relative keys like "characters/foo.safetensors".
-    const parts = full.split("/");
-    for (let i = 1; i < parts.length; i++) {
-        const suffix = parts.slice(i).join("/");
-        if (suffix && !_metaByPath.has(suffix))
-            _metaByPath.set(suffix, slim);
-    }
-    const base = _basename(full);
-    if (!_metaByBasename.has(base))
-        _metaByBasename.set(base, slim);
-}
-
 function _rebuildIndexes(models) {
     _metaByPath = new Map();
-    _metaByBasename = new Map();
     if (!Array.isArray(models)) return;
 
     const loras = models.filter(
@@ -87,7 +53,7 @@ function _rebuildIndexes(models) {
         const slim = _slim(m);
         const full = _normPath(m.filename);
         if (!full) continue;
-        _indexKey(full, slim);
+        _metaByPath.set(full, slim);
     }
 
     for (const cb of _readyListeners) {
@@ -100,7 +66,7 @@ function _rebuildIndexes(models) {
 }
 
 /**
- * Subscribe to index rebuilds (node re-renders when Toolkit meta lands).
+ * Subscribe to index rebuilds (node re-renders when SZ Models meta lands).
  * Returns an unsubscribe function.
  */
 export function onCivitaiMetaReady(cb) {
@@ -112,40 +78,6 @@ export function onCivitaiMetaReady(cb) {
         });
     }
     return () => _readyListeners.delete(cb);
-}
-
-async function extraToolkitFiles() {
-    try {
-        const res = await api.fetchApi(getConfig().api_prefix + "/toolkit_files");
-        if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data.files)) return data.files;
-        }
-    } catch {
-        // A missing optional index should never hide the regular Toolkit rows.
-    }
-    return [];
-}
-
-function includeExtraFiles(models, files) {
-    if (!files.length) return models;
-    const byHash = new Map(), paths = new Set();
-    for (const model of models) {
-        if (String(model.model_type).toLowerCase() !== "loras") continue;
-        paths.add(_normPath(model.filename));
-        if (model.hash) byHash.set(model.hash.toLowerCase(), model);
-    }
-    const result = models.slice();
-    for (const file of files) {
-        const source = byHash.get(file.source);
-        const path = _normPath(file.filename);
-        if (!source || !path || paths.has(path)) continue;
-        // Only version metadata is shared. Each file keeps its own identity.
-        result.push({...source, filename: file.filename, hash: file.hash,
-            local_cover_path: file.local_cover_path || null});
-        paths.add(path);
-    }
-    return result;
 }
 
 export async function fetchCivitaiLocalModels(
@@ -164,33 +96,8 @@ export async function fetchCivitaiLocalModels(
     if (!force && _fetchPromise) return _fetchPromise;
 
     _fetchPromise = (async () => {
-        const local = await list("loras");
-        if (local.ready) {
-            _civitaiModelsCache = local.models;
-            _civitaiModelsCacheTime = Date.now();
-            _rebuildIndexes(local.models);
-            return local.models;
-        }
-        const extra = extraToolkitFiles();
-        const res = await api.fetchApi(
-            "/civitai_utils/get_local_models",
-        );
-        if (!res.ok) {
-            throw new Error(
-                `Civitai Toolkit API HTTP ${res.status}`,
-            );
-        }
-        const data = await res.json();
-        if (
-            data.status !== "ok" ||
-            !Array.isArray(data.models)
-        ) {
-            throw new Error(
-                data.message ||
-                    "Civitai Toolkit returned no models",
-            );
-        }
-        _civitaiModelsCache = includeExtraFiles(data.models, await extra);
+        const local = await list("loras", null, true);
+        _civitaiModelsCache = local.models;
         _civitaiModelsCacheTime = Date.now();
         _rebuildIndexes(_civitaiModelsCache);
         return _civitaiModelsCache;
@@ -212,15 +119,14 @@ export function getCachedCivitaiModels() {
     return _civitaiModelsCache;
 }
 
-// _indexKey already indexes suffixes and basenames. A miss must stay O(1)
-// even when many local LoRAs have no Toolkit entry.
+// Exact relative paths prevent collisions between identically named LoRAs.
 export function getCachedLoraMeta(loraPath) {
     if (!loraPath || !_metaByPath.size) return null;
     const target = _normPath(loraPath);
-    return _metaByPath.get(target) ?? _metaByBasename.get(_basename(target)) ?? null;
+    return _metaByPath.get(target) ?? null;
 }
 
-/** Soft lookup — returns null if Toolkit missing / not indexed. */
+/** Soft lookup — returns null if SZ Models missing / not indexed. */
 export async function getCivitaiLoraMeta(loraPath) {
     if (!loraPath) return null;
     const cached = getCachedLoraMeta(loraPath);
@@ -235,7 +141,7 @@ export async function getCivitaiLoraMeta(loraPath) {
 
 /**
  * Display fields persisted on each stack entry inside loras_data so the
- * node can paint Civitai names/covers on load without waiting for Toolkit.
+ * node can paint Civitai names/covers on load without waiting for SZ Models.
  * Python ignores unknown keys.
  */
 export function displayFieldsFromMeta(meta) {
@@ -263,13 +169,13 @@ export function displayFieldsFromEntry(entry) {
         civitaiName: String(
             entry?.civitaiName || "",
         ).trim(),
-        coverPath: String(entry?.coverPath || "").trim(),
+        coverPath: String(entry?.coverPath || "").startsWith("/sz_toolkit/models/cover/") ? entry.coverPath : "",
         baseModel: String(entry?.baseModel || "").trim(),
     };
 }
 
 /**
- * Write Toolkit display fields onto entry if they differ.
+ * Write SZ Models display fields onto entry if they differ.
  * Returns true when entry was mutated (caller should persist).
  */
 export function syncEntryDisplayFromMeta(entry, meta) {
@@ -293,7 +199,7 @@ export function syncEntryDisplayFromMeta(entry, meta) {
     return changed;
 }
 
-/** Drop persisted Toolkit display fields (e.g. after replacing the file). */
+/** Drop persisted SZ Models display fields (e.g. after replacing the file). */
 export function clearEntryDisplay(entry) {
     if (!entry) return;
     delete entry.civitaiName;
@@ -327,183 +233,18 @@ export function seedEntryDisplay(entry) {
     return syncEntryDisplayFromMeta(entry, meta);
 }
 
-export function createCivitaiModelInfoPopup(title, model) {
-    const existing = document.querySelector(
-        ".szullc-civitai-popup",
-    );
-    if (existing) existing.remove();
-
-    const popup = document.createElement("div");
-    popup.className = "szullc-civitai-popup";
-    const data = model;
-
-    const copyToClipboard = (text, targetElement) => {
-        navigator.clipboard
-            .writeText(text)
-            .then(() => {
-                const originalText =
-                    targetElement.innerHTML;
-                targetElement.innerHTML = "Copied!";
-                targetElement.classList.add("copied");
-                setTimeout(() => {
-                    targetElement.innerHTML = originalText;
-                    targetElement.classList.remove(
-                        "copied",
-                    );
-                }, 1500);
-            })
-            .catch((err) =>
-                console.error(
-                    "[SZLoRALoader] copy failed:",
-                    err,
-                ),
-            );
-    };
-
-    const parseHtml = (htmlString) =>
-        new DOMParser().parseFromString(
-            htmlString,
-            "text/html",
-        ).body.innerHTML;
-
-    const versionDescriptionHTML = data.version_description
-        ? parseHtml(data.version_description)
-        : "";
-    const modelDescriptionHTML = data.model_description
-        ? parseHtml(data.model_description)
-        : "<em>No description available.</em>";
-
-    const triggersHTML =
-        data.trained_words && data.trained_words.length > 0
-            ? data.trained_words
-                  .map(
-                      (tag) =>
-                          `<code class="trigger-word" title="Click to copy">${tag}</code>`,
-                  )
-                  .join("")
-            : "<em>None specified</em>";
-
-    const copyAllTriggersBtn =
-        data.trained_words && data.trained_words.length > 0
-            ? `<button class="copy-all-btn" data-text="${data.trained_words.join(", ")}">Copy All</button>`
-            : "";
-
-    const tagsHTML =
-        data.tags && data.tags.length > 0
-            ? `<div class="detail-tags">${data.tags.map((tag) => `<span class="detail-tag">${tag}</span>`).join("")}</div>`
-            : "<em>No tags found.</em>";
-
-    const ratingText =
-        data.civitai_stats?.rating !== undefined
-            ? `${data.civitai_stats.rating.toFixed(1)} (${data.civitai_stats.ratingCount})`
-            : `👍 ${data.civitai_stats?.thumbsUpCount || 0}`;
-
-    popup.innerHTML = `
-    <div class="popup-content">
-      <div class="popup-header">
-        <h2>${title}</h2>
-        <span class="popup-close" title="Close">&times;</span>
-      </div>
-      <div class="popup-body">
-        <div class="info-grid">
-          <div class="info-item"><strong>Civitai Name:</strong> <span>${data.civitai_model_name || "N/A"}</span></div>
-          <div class="info-item"><strong>Version:</strong> <span>${data.version_name || "N/A"}</span></div>
-          <div class="info-item"><strong>Base Model:</strong> <span>${data.base_model || "N/A"}</span></div>
-          <div class="info-item"><strong>Downloads:</strong> <span>${data.civitai_stats?.downloadCount || 0}</span></div>
-          <div class="info-item"><strong>Rating:</strong> <span>${ratingText}</span></div>
-        </div>
-        <div class="info-section">
-          <h4>Tags</h4>
-          ${tagsHTML}
-        </div>
-        <div class="info-section">
-          <div class="section-header">
-            <h4>Trigger Words</h4>
-            ${copyAllTriggersBtn}
-          </div>
-          <div class="triggers-container">${triggersHTML}</div>
-        </div>
-        ${
-            versionDescriptionHTML
-                ? `<div class="info-section">
-                <h4>Version Description</h4>
-                <div class="model-description-content version-desc">${versionDescriptionHTML}</div>
-              </div>`
-                : ""
-        }
-        <div class="info-section">
-          <details class="description-details" open>
-            <summary>Model Description</summary>
-            <div class="model-description-content">${modelDescriptionHTML}</div>
-          </details>
-        </div>
-        <div class="info-section hash-section">
-          <strong>Hash:</strong>
-          <code class="hash-code">${data.hash || "N/A"}</code>
-          <button class="copy-btn" data-text="${data.hash || ""}">Copy</button>
-        </div>
-      </div>
-    </div>`;
-
-    document.body.appendChild(popup);
-
-    const close = () => popup.remove();
-    popup.querySelector(".popup-close").onclick = close;
-    popup.onclick = (e) => {
-        if (e.target === popup) close();
-    };
-
-    popup
-        .querySelectorAll(".trigger-word")
-        .forEach((el) => {
-            el.onclick = () =>
-                copyToClipboard(el.textContent, el);
-        });
-    const copyAllBtn = popup.querySelector(".copy-all-btn");
-    if (copyAllBtn) {
-        copyAllBtn.onclick = (e) =>
-            copyToClipboard(
-                e.target.dataset.text,
-                e.target,
-            );
-    }
-    const copyHashBtn = popup.querySelector(
-        ".hash-section .copy-btn",
-    );
-    if (copyHashBtn) {
-        copyHashBtn.onclick = (e) =>
-            copyToClipboard(
-                e.target.dataset.text,
-                e.target,
-            );
-    }
-}
-
-export async function openCivitaiToolkitLoraInfo(loraPath) {
-    const displayName =
-        String(loraPath || "")
-            .split(/[/\\]/)
-            .pop() || loraPath;
+export async function openLoraDetails(loraPath) {
     try {
         await fetchCivitaiLocalModels();
-        const model = getCachedLoraMeta(loraPath);
+        let model = getCachedLoraMeta(loraPath);
         if (!model) {
-            alert(
-                `Civitai Toolkit has no info for:\n${loraPath}\n\nOpen SZ Models and run Scan local for LoRAs.`,
-            );
-            return;
+            await fetchCivitaiLocalModels(true);
+            model = getCachedLoraMeta(loraPath);
         }
-        if (model.szCatalog) {
-            const { showDetails } = await import("../../models/details.js");
-            showDetails(model);
-        } else createCivitaiModelInfoPopup(displayName, model);
+        if (!model) throw Error("File not found in SZ Models: " + loraPath);
+        const { openFileDetails } = await import("../../models/details.js");
+        await openFileDetails(model);
     } catch (e) {
-        console.error(
-            "[SZLoRALoader] Toolkit info failed:",
-            e,
-        );
-        alert(
-            `Could not open Toolkit info.\nOpen SZ Models and scan your LoRA library.\n\n${e.message || e}`,
-        );
+        alert("Could not open SZ Models details. " + e.message);
     }
 }

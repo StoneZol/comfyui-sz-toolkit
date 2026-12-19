@@ -8,7 +8,7 @@ import { bindPreviewHover } from "./preview_tip.js";
 // Node widget
 // ---------------------------------------------------------------------------
 
-export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, onInfoFull, showClipStrength, onDragStart, onDragOver, onDrop, onDragEnd, onPriorityChange, currentPriority }) {
+export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, showClipStrength, onDragStart, onDragOver, onDrop, onDragEnd, onPriorityChange, currentPriority }) {
   const row = document.createElement("div");
   row.className = rowClassName(entry);
   // Row itself isn't draggable - only the dedicated drag handle icon
@@ -352,15 +352,6 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, o
     onInfoToolkit?.(entry.lora);
   };
 
-  const infoFull = document.createElement("div");
-  infoFull.className = "szfll-info szfll-info-full";
-  infoFull.textContent = "i";
-  infoFull.title = "Like default LoraLoader → View Lora info";
-  infoFull.onclick = (e) => {
-    e.stopPropagation();
-    onInfoFull?.(entry.lora);
-  };
-
   const replace = document.createElement("div");
   replace.className = "szfll-replace";
   replace.innerHTML = REPLACE_ICON_SVG;
@@ -385,7 +376,6 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, o
   row.appendChild(modelStrength);
   if (clipStrength) row.appendChild(clipStrength);
   row.appendChild(infoToolkit);
-  row.appendChild(infoFull);
   row.appendChild(replace);
   row.appendChild(remove);
 

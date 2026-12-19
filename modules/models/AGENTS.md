@@ -1,12 +1,12 @@
 # SZ Model Manager
 
-Read [root checks](../../AGENTS.md). This module registers a sidebar and HTTP routes, no graph class.
+Read [root checks](../../AGENTS.md). This module registers four loaders, a sidebar and HTTP routes.
 
 - __init__.py owns /sz_toolkit/models under list, status, sync, edit and cover. catalog.py owns SQLite. files are ComfyUI registry locations, assets use SHA-256, versions link to models. One version can include multiple hashes. A renamed file retains its notes and explicit triggers. An empty custom list intentionally clears synced triggers. Null restores defaults.
 - sync.py uses folder_paths.get_filename_list and get_full_path. Never derive paths from API filenames. Scan, verify and import are offline. Read the old Civitai Helper database in SQLite mode=ro. Import leaves overrides intact. Reuse matching Anima signatures and verify changed files. Only reconcile vanished files in completed scopes.
 - Online metadata actions run on explicit request for indexed local files. Recheck path, size and mtime before using a cached digest. Send hashes only to the version endpoint. No weights, installation or download URLs. Never forward the optional environment token to media hosts.
 - covers.py checks allowed media hosts, byte limits, dimensions and animation before encoding static thumbnails. Never modify originals. Derived PNGs and catalog.sqlite live under user/sz-toolkit/catalog. Keep manual covers across refreshes.
-- js/models/sidebar.js registers SZ Models. library.js handles API, filters, progress and events. details.js is also the LoRA row ? dialog. styles.js scopes UI. Prompt Manager and LoRA Loader read local LoRA records and invalidate on change. Standalone Toolkit remains a compatibility fallback before indexing.
+- js/models/sidebar.js registers SZ Models. library.js handles API, filters, progress and events. details.js is also the LoRA row ? dialog. styles.js scopes UI. Prompt Manager and LoRA Loader read local LoRA records and invalidate on change. Only the explicit Import from Toolkit job resolves the legacy SQLite database.
 - Run tests/test_models.py with the ComfyUI root and node tests/models.mjs as shown in the root guide. Use temporary folders and stub requests. The user checks ComfyUI visuals.
 
 - Folder navigation uses folderLevel in js/models/library.js with a per-tab current path. Scope includes descendants. The open_folder route resolves paths from the ComfyUI registry. Test with mocks, never launch the user's file manager as a test.
@@ -20,3 +20,7 @@ Read [root checks](../../AGENTS.md). This module registers a sidebar and HTTP ro
 - removal.py handles explicit permanent deletion from the local details dialog. Only the indexed model itself is removed after a short-lived preview ticket and hash verification under the job lock. Keep sidecars, duplicates and shared metadata. Test only with temporary fixtures.
 - Sidebar operations are smart (default, local scan then pending Civitai lookups) and import (offline Toolkit database plus scan). Keep scan for opening individual unindexed cards and refresh for explicit single-file updates. Never start the online phase after cancellation.
 - Both sidebar jobs send kind=all without folder or filename. Scan all catalog.KINDS with shared hash cache and file progress, then deduplicate pending lookups by SHA across categories. Single-card actions keep their specific kind and filename.
+
+- loaders.py subclasses the four native loaders. Keep native input names, return order and execution. js/models/loaders.js uses registerNode, compact single-selection rows, lazy local catalog reads and the shared details dialog. The hidden native filename combo remains serialized. Keep type, device and precision available. The folder button opens the chooser. The filename and decorative question mark share one details action. The selector uses openModelBrowser from js/lora/ullc/lora_browser.js and the shared hover tip. Run node tests/model-loaders.mjs and tests/smoke.py. The future preset contract lives in DESIGN.md.
+- Training Tags uses .szm-training on the nested dialog body. Keep filter and controls fixed and pass the tag cloud to bindManagerWheel as the sole scroll target. Test both boundaries and filtering with node tests/models.mjs.
+- Only detail responses with a SHA may include compatibility. Anima owns detection and routing. No placeholders for other families. Keep the card optional and preserve the ordinary library list without header reads.

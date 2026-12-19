@@ -20,8 +20,8 @@ class El extends EventTarget {
 globalThis.document={createElement:()=>new El(),createDocumentFragment:()=>new El(),
   head:new El(), getElementById:()=>null};
 globalThis.Option=class {constructor(label,value){this.value=value;}};
-let tab, tokenSetting;
-globalThis.app={extensionManager:{registerSidebarTab(t){tab=t;}},registerExtension(ext){tokenSetting=ext.settings[0];ext.setup();}};
+let tab, tokenSetting, verifySetting;
+globalThis.app={extensionManager:{registerSidebarTab(t){tab=t;}},registerExtension(ext){[tokenSetting,verifySetting]=ext.settings;ext.setup();}};
 const rows=[{filename:"a\\b\\local.pt",hash:"abc",model_type:"loras",base_model:"Anima",
   trained_words:["green hair"],tags:["character"],civitai_model_name:"Example",notes:"custom"},
   {filename:"ab/other.pt",model_type:"loras"}];
@@ -32,7 +32,7 @@ globalThis.api={async fetchApi(url,opts){
   if(url.endsWith("/open_folder"))return Response.json({ok:true});
   if(url.endsWith("/sync"))return Response.json({running:true});
   if(url.endsWith("/status"))return Response.json({running:false});
-  if(url.startsWith("/sz_toolkit/models/list")) return Response.json({ready:true,models:rows});
+  if(url.startsWith("/sz_toolkit/models/list")) return Response.json({ready:false,models:rows});
   throw Error(url);
 }};
 const {match,folderLevel,run,bindManagerWheel,request}=await import("../js/models/library.js");
@@ -160,6 +160,10 @@ jobs.children[0].value="import";
 click(jobs.children[1]);
 await flush();
 assert.deepEqual(JSON.parse(calls.findLast(([url])=>url.endsWith("/sync"))[1].body),{action:"import",kind:"all"});
+const maintenance=verifySetting.type();
+click(maintenance.children[0]);
+await flush();
+assert.deepEqual(JSON.parse(calls.findLast(([url])=>url.endsWith("/sync"))[1].body),{action:"verify",kind:"all"});
 const {fetchCivitaiLoras}=await import("../js/prompt/pc/civitai_toolkit.js");
 assert.equal((await fetchCivitaiLoras()).models[0].notes,"custom");
 const {fetchCivitaiLocalModels,getCachedLoraMeta}=await import("../js/lora/ullc/civitai_toolkit_info.js");
@@ -177,16 +181,36 @@ try {
   api.fetchApi=originalFetch;
   console.error=originalError;
 }
-const {tagPicker,formattedDescription,triggerGroups}=await import("../js/models/details.js");
+const {tagPicker,formattedDescription,triggerGroups,compatibilityBlock}=await import("../js/models/details.js");
+assert.equal(compatibilityBlock({}),null);
+assert.equal(compatibilityBlock({compatibility:{architecture:"SDXL"}}),null);
+const compat=compatibilityBlock({model_type:"loras",compatibility:{architecture:"Anima",blocks:28,native:28,targets:[40,52]}});
+assert.equal(compat.children[0].textContent,"Anima Adapter");
+assert.equal(compat.children[1].children.length,2);
+assert.equal(compat.children[1].children[0].children[1].textContent,"28");
+assert.equal(compat.children[1].children.at(-1).children[1].textContent,"40, 52");
 const picker=new El();
+picker.classList={add(name){picker.className=name;}};
 let copied;
 Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{copied=text;}}});
 tagPicker(picker,[["blue eyes",8],["coat",3],["hat",1]]);
 const [filter,controls,cloud]=picker.children;
+assert.equal(picker.className,"szm-training");
+Object.assign(cloud,{scrollTop:0,scrollHeight:400,clientHeight:100});
+Object.assign(picker,{scrollTop:0,scrollHeight:600,clientHeight:200});
+assert(wheel(picker,60));
+assert.equal(cloud.scrollTop,60);
+wheel(picker,400);
+wheel(picker,40);
+assert.equal(cloud.scrollTop,300);
+assert.equal(picker.scrollTop,0);
+wheel(picker,-20);
+assert.equal(cloud.scrollTop,280);
 assert(controls.children[1].disabled);
 click(cloud.children[1]);
 filter.value="eyes";
 filter.oninput();
+assert.equal(cloud.scrollTop,0);
 assert.equal(cloud.children.length,1);
 click(cloud.children[0]);
 click(controls.children[1]);

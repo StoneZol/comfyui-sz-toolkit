@@ -10,7 +10,7 @@ Read the relevant row before editing. Paths in this file start at the repository
 | LoRA picker, cache, stack and library | [LoRA](modules/lora/AGENTS.md) | modules/lora/nodes.py | lora/lora_loader.js |
 | Remap, model detection, inventory sync | [Anima](modules/anima/AGENTS.md) | modules/anima/nodes.py | anima/adapter.js |
 | Dimensions, dynamic outputs, field presets | [Tools](modules/tools/AGENTS.md) | modules/tools/nodes.py | tools/size_presets.js and tools/value_presets.js |
-| SZ Models sidebar, scans, covers, triggers, local library | [Models](modules/models/AGENTS.md) | modules/models/__init__.py | models/sidebar.js |
+| SZ model loader nodes, sidebar, scans, covers, triggers, local library | [Models](modules/models/AGENTS.md) | modules/models/__init__.py | models/sidebar.js |
 | Shared paths and database ownership | [Core](core/AGENTS.md) | core/storage.py | — |
 
 ## Boundaries
@@ -32,6 +32,7 @@ $Python = Join-Path $Comfy '.venv\Scripts\python.exe'
 node tests/lora-browser.mjs
 node tests/lora-save.mjs
 node tests/models.mjs
+node tests/model-loaders.mjs
 & $Python -B tests/test_models.py $Comfy
 ~~~
 

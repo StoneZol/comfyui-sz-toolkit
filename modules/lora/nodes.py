@@ -1,7 +1,7 @@
 """
 SZ LoRA Loader for ComfyUI
 ------------------------------------------
-Fork of Ultimate Lora Loader with per-row Civitai Toolkit info support.
+Fork of Ultimate Lora Loader with local SZ Models details.
 
 Identity is shared with the frontend through js/lora/ullc/config.json.
 """
@@ -164,7 +164,26 @@ class SZLoRALoader:
     RETURN_TYPES = ("MODEL", "CLIP")
     RETURN_NAMES = ("MODEL", "CLIP")
     FUNCTION = "load_loras"
-    CATEGORY = "SZ Toolkit"
+    CATEGORY = "SZ Toolkit/Loaders"
+
+    @classmethod
+    def IS_CHANGED(cls, loras_data="[]", **kwargs):
+        # Comfy does not provide DYNPROMPT to IS_CHANGED on the downstream adapter.
+        try:
+            entries = stack_entries(loras_data)
+        except (ValueError, TypeError):
+            return ""
+        files = []
+        for entry in entries:
+            if not isinstance(entry, dict) or not entry.get("enabled", True) or not entry.get("lora"):
+                continue
+            path = folder_paths.get_full_path("loras", entry["lora"])
+            try:
+                stat = Path(path).stat() if path else None
+            except OSError:
+                stat = None
+            files.append((path, stat.st_size, stat.st_mtime_ns) if stat else None)
+        return str(files)
 
     def load_loras(self, model, loras_data, clip=None):
         try:

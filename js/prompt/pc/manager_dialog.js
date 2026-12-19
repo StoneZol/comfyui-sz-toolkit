@@ -628,8 +628,8 @@ function makeCivitaiBtn(onClick) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "szpc-popup-btn szpc-mgr-civitai-btn";
-  btn.title = "Import triggers from Civitai Toolkit";
-  btn.innerHTML = `<span>Civitai</span>`;
+  btn.title = "Import triggers from SZ Models";
+  btn.innerHTML = `<span>SZ Models</span>`;
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
     onClick?.(btn);

@@ -24,9 +24,10 @@ export function progress(s) {
   if(!s.phase) return "";
   const parts=[s.phase + " · " + s.done + "/" + s.total];
   for (const [k,v] of Object.entries({imported:"imported",hashed:"hashed",reused:"cached",
-    matched:"matched",missing:"unmatched",covers:"covers",no_cover:"no preview",errors:"errors"})) {
+    inspected:"headers",inspection_errors:"header errors",matched:"matched",missing:"unmatched",covers:"covers",no_cover:"no preview",errors:"errors"})) {
     if(s[k]) parts.push(s[k]+" "+v);
   }
+  if(s.map_error) parts.push("Invalid Anima maps");
   return parts.join(" · ") + (s.error ? " · "+s.error : "");
 }
 
@@ -329,6 +330,25 @@ app.registerExtension({
     category:["SZ Toolkit","Model Manager","Civitai API token"],
     defaultValue:"",
     type:tokenControl,
+  },{
+    id:"SZToolkit.ModelManager.Verify",
+    name:"Verify model hashes",
+    category:["SZ Toolkit","Model Manager","Verify model hashes"],
+    defaultValue:"",
+    type() {
+      const area=el("div","szm-detail");
+      const note=el("div","szm-status");
+      const verify=button("Verify all SHA-256",async()=>{
+        if(!window.confirm("Recalculate SHA-256 for all model folders locally? This can take a long time. Use Stop in SZ Models to cancel.")) return;
+        verify.disabled=true;
+        note.textContent="Verifying… See SZ Models for progress.";
+        try { note.textContent=progress(await run("verify","all")); }
+        catch(e) { note.textContent=e.message; }
+        finally { verify.disabled=false; }
+      });
+      area.append(verify,note);
+      return area;
+    },
   }],
   setup() {
     app.extensionManager.registerSidebarTab({

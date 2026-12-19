@@ -39,9 +39,14 @@ def connect():
             yield db
 
 
-def remember(path, sig, sha):
+def local_for_path(path):
+    """Reuse header data only while the registered path and file generation match."""
+    stat = path.stat()
     with connect() as db:
-        db.execute("INSERT OR REPLACE INTO digests VALUES(?,?,?,?)", (str(path.resolve()), *sig, sha))
+        row = db.execute("""SELECT a.local FROM digests d JOIN assets a ON d.sha=a.sha
+            WHERE d.path=? AND d.size=? AND d.mtime=?""",
+            (str(path.resolve()), stat.st_size, stat.st_mtime_ns)).fetchone()
+    return json.loads(row["local"]) if row else {}
 
 
 def known_hashes():
@@ -112,7 +117,7 @@ def description_html(text):
 def listing(kind, sha=None, live=False):
     with connect() as db:
         ready = bool(db.execute("SELECT 1 FROM scanned WHERE kind=?", (kind,)).fetchone())
-        query = """SELECT f.kind,f.name,f.sha,f.size,a.cover,a.origin,a.notes,a.custom_words,a.local,
+        query = """SELECT f.kind,f.name,f.sha,f.size,f.path,f.mtime,a.cover,a.origin,a.notes,a.custom_words,a.local,
             v.id AS vid,v.model AS mid,v.name AS version,v.base,v.words,v.description AS info,v.stats,
             m.title,m.tags,m.description FROM files f JOIN assets a ON f.sha=a.sha
             LEFT JOIN versions v ON v.id=a.version LEFT JOIN models m ON m.id=v.model
@@ -138,6 +143,14 @@ def listing(kind, sha=None, live=False):
                             version_description=r["info"] or "", civitai_stats=json.loads(r["stats"] or "{}"))
                 item["descriptions"] = {key: description_html(item[key + "_description"])
                                         for key in ("model", "version") if item[key + "_description"]}
+                if kind in ("loras", "checkpoints", "diffusion_models"):
+                    from ..anima.adapter import compatibility
+                    import folder_paths
+                    current = folder_paths.get_full_path(kind, r["name"])
+                    if current and str(Path(current).resolve()) == r["path"]:
+                        info = compatibility(kind, Path(current), sha, r["size"], r["mtime"], item["base_model"], local.get("anima"))
+                        if info:
+                            item["compatibility"] = info
             result.append(item)
     if live and not sha:
         # The sidebar is a view of ComfyUI's current registry, including new files.

@@ -19,6 +19,18 @@ import {
  * within the subtree rooted at the current breadcrumb path.
  */
 export function openLoraBrowser(x, y, onSelect) {
+    return openModelBrowser(x, y, onSelect, {
+        label: "loras",
+        cachedTree: getCachedLoraTree,
+        fetchTree: fetchLoraTree,
+        cachedModels: getCachedCivitaiModels,
+        fetchModels: prefetchCivitaiMeta,
+        metadata: getCachedLoraMeta,
+    });
+}
+
+// One single-selection popup. Each loader supplies its own files and metadata.
+export function openModelBrowser(x, y, onSelect, source) {
     const overlay = document.createElement("div");
     overlay.className = "szfll-popup-overlay";
 
@@ -31,8 +43,8 @@ export function openLoraBrowser(x, y, onSelect) {
     // position, clamped to viewport
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    popup.style.left = Math.min(x, vw - 620) + "px";
-    popup.style.top = Math.min(y, vh - 440) + "px";
+    popup.style.left = Math.max(4, Math.min(x, vw - 620)) + "px";
+    popup.style.top = Math.max(4, Math.min(y, vh - 440)) + "px";
 
     const close = () => {
         if (searchTimer) clearTimeout(searchTimer);
@@ -128,9 +140,9 @@ export function openLoraBrowser(x, y, onSelect) {
     let searchQuery = "";
     let searchTimer = null;
     const SEARCH_DEBOUNCE_MS = 200;
-    let tree = getCachedLoraTree();
+    let tree = source.cachedTree();
     let activeList = null;
-    const initialMeta = getCachedCivitaiModels();
+    const initialMeta = source.cachedModels?.();
 
     // Show the last good listing immediately, even when its TTL has expired.
     if (tree) {
@@ -138,11 +150,11 @@ export function openLoraBrowser(x, y, onSelect) {
     } else {
         const loading = document.createElement("div");
         loading.className = "szfll-empty";
-        loading.textContent = "Loading LoRAs...";
+        loading.textContent = "Loading " + source.label + "…";
         popup.appendChild(loading);
     }
 
-    fetchLoraTree().then((fresh) => {
+    source.fetchTree().then((fresh) => {
         if (!overlay.isConnected) return;
         const first = !tree;
         if (fresh !== tree) {
@@ -151,7 +163,7 @@ export function openLoraBrowser(x, y, onSelect) {
             else refreshList();
         }
         // The Toolkit endpoint can scan all model types. Never gate browsing on it.
-        prefetchCivitaiMeta().then((models) => {
+        source.fetchModels?.().then((models) => {
             if (models && models !== initialMeta && overlay.isConnected) refreshList();
         });
     });
@@ -291,7 +303,7 @@ export function openLoraBrowser(x, y, onSelect) {
                 matchesQuery(
                     q,
                     { file, full, relFromRoot },
-                    getCachedLoraMeta(full),
+                    source.metadata(full),
                 )
             ) {
                 keptFiles.push(file);
@@ -419,7 +431,7 @@ export function openLoraBrowser(x, y, onSelect) {
         icon.className = "szfll-entry-icon";
         icon.textContent = "🔹";
 
-        const meta = getCachedLoraMeta(full);
+        const meta = source.metadata(full);
         const civitaiName = (
             meta?.civitai_model_name || ""
         ).trim();
@@ -514,7 +526,7 @@ export function openLoraBrowser(x, y, onSelect) {
         rootCrumb.className =
             "szfll-crumb" +
             (path.length === 0 ? " current" : "");
-        rootCrumb.textContent = "loras";
+        rootCrumb.textContent = source.label;
         if (path.length > 0) rootCrumb.tabIndex = 0;
         rootCrumb.onclick = () => {
             goToPath([]);
@@ -616,7 +628,7 @@ export function openLoraBrowser(x, y, onSelect) {
         if (subfolders.length === 0 && files.length === 0) {
             const empty = document.createElement("div");
             empty.className = "szfll-empty";
-            empty.textContent = "No LoRAs here";
+            empty.textContent = "No files here";
             list.appendChild(empty);
             return list;
         }

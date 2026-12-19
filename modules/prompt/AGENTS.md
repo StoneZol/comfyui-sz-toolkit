@@ -19,7 +19,7 @@ Run root smoke checks check_autocomplete and check_encoder_metadata. For changes
 
 ## Local model library
 
-civitai_toolkit.js reads [SZ Models](../models/AGENTS.md) after the first LoRA scan and keeps the optional Toolkit fallback before that. civitai_load.js loads descriptions on demand. Check trigger overrides, notes, tags and change notifications with node tests/models.mjs.
+civitai_toolkit.js reads [SZ Models](../models/AGENTS.md) directly, including before the first full scan. Retain the civitaiToolkitImport preference key for existing profiles. civitai_load.js loads descriptions on demand. Check trigger overrides, notes, tags and change notifications with node tests/models.mjs.
 
 ## Tag editor
 

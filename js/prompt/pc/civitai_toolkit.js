@@ -1,4 +1,4 @@
-/** Soft dependency on ComfyUI-Civitai-Toolkit (`/civitai_utils/*`). */
+/** Local SZ Models catalog and trigger helpers. */
 
 import { events, list } from "../../models/library.js";
 let cache = null;
@@ -22,7 +22,7 @@ const MAX_TAGS = 48;
 const MAX_TAG_CHARS = 48;
 
 /**
- * Toolkit stores each parsed trigger group as one array entry
+ * SZ Models stores each parsed trigger group as one array entry
  * (often already comma-separated inside the string).
  * Caps length/count so malformed LoRAs cannot blow up the UI.
  */
@@ -60,7 +60,7 @@ export function parseTriggerGroups(trainedWords) {
   return out;
 }
 
-/** Normalized Civitai tags from Toolkit model payload. */
+/** Normalized Civitai tags from SZ Models model payload. */
 export function modelTags(model) {
   const raw = model?.tags;
   if (!Array.isArray(raw)) return [];
@@ -80,7 +80,7 @@ export function modelTags(model) {
 }
 
 /**
- * Folder tree from Toolkit `filename` paths (same mental model as the LoRA loader).
+ * Folder tree from SZ Models `filename` paths (same mental model as the LoRA loader).
  * Node shape: { __files__: string[], __models__: { [file]: model }, [folder]: node }
  */
 export function buildLoraFolderTree(models) {
@@ -161,7 +161,7 @@ function htmlToPlainText(html) {
   }
 }
 
-/** Toolkit description text (version + model). */
+/** SZ Models description text (version + model). */
 export function modelDescriptionText(model) {
   const version = htmlToPlainText(model?.version_description);
   let body = htmlToPlainText(model?.model_description);
@@ -173,7 +173,7 @@ export function modelDescriptionText(model) {
 }
 
 /**
- * Build a Civitai page URL if Toolkit already exposed IDs on the model object.
+ * Build a Civitai page URL if SZ Models already exposed IDs on the model object.
  */
 export function modelCivitaiUrlFromFields(model) {
   const modelId =
@@ -184,30 +184,6 @@ export function modelCivitaiUrlFromFields(model) {
   let url = `https://civitai.com/models/${modelId}`;
   if (versionId) url += `?modelVersionId=${versionId}`;
   return url;
-}
-
-/**
- * On-demand Civitai page URL for one LoRA hash (Toolkit SQLite lookup).
- * Does not scan the library or call Civitai — one local DB read.
- */
-export async function fetchCivitaiPageUrl(hash) {
-  const h = String(hash || "").trim();
-  if (!h) return { ok: false, url: "", error: "Missing hash" };
-  try {
-    const qs = new URLSearchParams({ hash: h });
-    const res = await fetch(`/sz_toolkit/prompt/civitai_url?${qs}`);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok || !data?.url) {
-      return {
-        ok: false,
-        url: "",
-        error: data?.error || `HTTP ${res.status}`,
-      };
-    }
-    return { ok: true, url: String(data.url), modelId: data.model_id, versionId: data.version_id };
-  } catch (err) {
-    return { ok: false, url: "", error: err?.message || "Request failed" };
-  }
 }
 
 /**
@@ -243,51 +219,16 @@ export async function fetchCivitaiLoras(force = false) {
   const now = Date.now();
   if (!force && cache && now - cacheTime < CACHE_MS) return { ok: true, models: cache };
 
-  let res;
   try {
     const local = await list("loras");
-    if (local.ready) {
-      cache = local.models;
-      cacheTime = now;
-      return {ok:true,models:cache};
-    }
-    res = await fetch("/civitai_utils/get_local_models");
+    if (!local.models.length && !local.ready)
+      return {ok:false,error:"Open SZ Models and run Smart Sync or Import from Toolkit."};
+    cache = local.models;
+    cacheTime = now;
+    return {ok:true,models:cache};
   } catch (err) {
-    return {
-      ok: false,
-      error:
-        err?.message ||
-        "Civitai Toolkit unreachable. Is ComfyUI-Civitai-Toolkit installed?",
-    };
+    return {ok:false,error:err?.message || "SZ Models unavailable"};
   }
-
-  if (!res.ok) {
-    return {
-      ok: false,
-      error: `Open SZ Models and run Scan local for LoRAs.`,
-    };
-  }
-
-  let data = {};
-  try {
-    data = await res.json();
-  } catch {
-    return { ok: false, error: "Civitai Toolkit returned invalid JSON" };
-  }
-
-  if (data.status !== "ok" || !Array.isArray(data.models)) {
-    return {
-      ok: false,
-      error: data.message || "Civitai Toolkit returned no models",
-    };
-  }
-
-  const loras = data.models.filter(
-    (m) => String(m.model_type || "").toLowerCase() === "loras",
-  );
-  cache = loras.length ? loras : data.models;
-  cacheTime = now;
-  return { ok: true, models: cache };
 }
 
 export function modelMatchesQuery(model, query) {

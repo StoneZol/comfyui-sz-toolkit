@@ -4,13 +4,12 @@ import { loadConfig } from "./ullc/config.js";
 import { injectStyles } from "./ullc/styles.js";
 import {
   clearEntryDisplay,
-  openCivitaiToolkitLoraInfo,
+  openLoraDetails,
   onCivitaiMetaReady,
   prefetchCivitaiMeta,
   seedEntryDisplay,
   syncEntriesDisplayFromCache,
 } from "./ullc/civitai_toolkit_info.js";
-import { openPysssssLoraInfo } from "./ullc/pysssss_info.js";
 import { fetchLoraTree, healMissingLoraPaths } from "./ullc/lora_tree.js";
 import { openLoraBrowser } from "./ullc/lora_browser.js";
 import { makeRow } from "./ullc/lora_row.js";
@@ -204,14 +203,8 @@ registerNode(config.node_class, {
       deleteAllSlot.className = "szfll-header-remove-slot";
       deleteAllSlot.innerHTML = TRASH_ICON_SVG;
 
-      const infoHeaderPair = document.createElement("div");
-      infoHeaderPair.className = "szfll-header-info-pair";
-      const infoHeaderSlotA = document.createElement("div");
-      infoHeaderSlotA.className = "szfll-header-info-slot";
-      const infoHeaderSlotB = document.createElement("div");
-      infoHeaderSlotB.className = "szfll-header-info-slot";
-      infoHeaderPair.appendChild(infoHeaderSlotA);
-      infoHeaderPair.appendChild(infoHeaderSlotB);
+      const infoHeaderSlot = document.createElement("div");
+      infoHeaderSlot.className = "szfll-header-info-slot";
 
       headerRow.appendChild(dragHandleSpacer);
       headerRow.appendChild(priorityLabel);
@@ -222,7 +215,7 @@ registerNode(config.node_class, {
       headerRow.appendChild(nameLabel);
       headerRow.appendChild(strengthLabel);
       headerRow.appendChild(clipStrengthLabel);
-      headerRow.appendChild(infoHeaderPair);
+      headerRow.appendChild(infoHeaderSlot);
       const replaceHeaderSlot = document.createElement("div");
       replaceHeaderSlot.className = "szfll-header-replace-slot";
       headerRow.appendChild(replaceHeaderSlot);
@@ -389,10 +382,7 @@ registerNode(config.node_class, {
               resizeNode();
             },
             onInfoToolkit: (loraPath) => {
-              openCivitaiToolkitLoraInfo(loraPath);
-            },
-            onInfoFull: (loraPath) => {
-              openPysssssLoraInfo(loraPath, node);
+              openLoraDetails(loraPath);
             },
             showClipStrength,
             currentPriority: idx + 1,
@@ -827,7 +817,7 @@ registerNode(config.node_class, {
       render();
       syncWidth();
 
-      // Background: when Toolkit index is ready/refreshed, update persisted
+      // Background: when SZ Models index is ready/refreshed, update persisted
       // display fields only if something changed — then one re-render.
       // Subsequent Comfy loads paint instantly from loras_data (no flicker).
       const unsubMeta = onCivitaiMetaReady(() => {
@@ -837,7 +827,7 @@ registerNode(config.node_class, {
         }
       });
 
-      // Warm Toolkit index once (shared promise + path map).
+      // Warm SZ Models index once (shared promise + path map).
       prefetchCivitaiMeta();
 
       refreshTreeAndHeal();

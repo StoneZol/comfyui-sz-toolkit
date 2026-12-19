@@ -3,7 +3,6 @@ import { injectPopupStyles } from "./popup.js";
 import {
   buildLoraFolderTree,
   fetchCivitaiLoras,
-  fetchCivitaiPageUrl,
   fetchLoraSidecarNotes,
   flattenLoraTree,
   getTreeNodeAtPath,
@@ -186,12 +185,6 @@ function openModelInfoOverlay(model, { onApply, onDone } = {}) {
   const directUrl = modelCivitaiUrlFromFields(model);
   if (directUrl) {
     setCivitaiLink(directUrl);
-  } else if (model?.hash && !model.szCatalog) {
-    fetchCivitaiPageUrl(model.hash).then((result) => {
-      if (!linkLine.isConnected) return;
-      if (result.ok && result.url) setCivitaiLink(result.url);
-      else linkLine.textContent = "Civitai · none";
-    });
   } else {
     linkLine.textContent = "Civitai · none";
   }
@@ -480,7 +473,7 @@ function openModelInfoOverlay(model, { onApply, onDone } = {}) {
 }
 
 /**
- * Browse / search Toolkit LoRAs. Click title → Info (triggers + Append / Replace).
+ * Browse / search SZ Models LoRAs. Click title → Info (triggers + Append / Replace).
  * Closes only via X.
  */
 export async function openCivitaiLoadPopup({ onApply } = {}) {
@@ -557,7 +550,7 @@ export async function openCivitaiLoadPopup({ onApply } = {}) {
 
   async function openInfo(model) {
     hideCoverTip();
-    if (model.szCatalog) {
+    if (model.hash) {
       const {list} = await import("../../models/library.js");
       const data = await list("loras", model.hash).catch(() => null);
       if (!overlay.isConnected) return;
@@ -728,7 +721,7 @@ export async function openCivitaiLoadPopup({ onApply } = {}) {
     scroll.replaceChildren();
 
     if (!loaded.ok) {
-      status.textContent = loaded.error || "Toolkit unavailable";
+      status.textContent = loaded.error || "SZ Models unavailable";
       return;
     }
 

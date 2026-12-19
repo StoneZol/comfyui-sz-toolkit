@@ -18,7 +18,7 @@ from PIL import Image
 sys.path.insert(0,sys.argv[1])
 import folder_paths
 
-for name, sub in [("sz","."),("sz.modules","modules"),("sz.modules.models","modules/models")]:
+for name, sub in [("sz","."),("sz.modules","modules"),("sz.modules.models","modules/models"),("sz.modules.anima","modules/anima")]:
     obj=types.ModuleType(name)
     obj.__path__=[str(Path(__file__).resolve().parents[1] / sub)]
     sys.modules[name]=obj
@@ -295,11 +295,44 @@ with tempfile.TemporaryDirectory() as temp:
         for category in catalog.KINDS:
             listing=catalog.listing(category)
             assert listing["ready"] and [r["filename"] for r in listing["models"]]==library.get(category,[])
-        with patch.dict(sys.modules,{"sz.modules.prompt.routes":types.SimpleNamespace(_find_toolkit_db=lambda:root/"old.db")}), \
-             patch.object(folder_paths,"base_path",str(root)), \
-             patch.object(catalog,"import_toolkit",return_value=(5,0)) as imported:
+        legacy=root/"custom_nodes"/"renamed"/"data"/"civitai_helper.db"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_bytes((root/"old.db").read_bytes())
+        with patch.object(folder_paths,"base_path",str(root)), \
+             patch.object(catalog,"import_toolkit",wraps=catalog.import_toolkit) as imported:
             global_job("import")
-            imported.assert_called_once()
+            imported.assert_called_once_with(legacy)
             assert sync.status["done"]==sync.status["total"]==3
             assert sync.status["reused"]==3 and len(calls)==1
+    # A model's name or a familiar block count alone must never expose Anima compatibility.
+    def inspect_file(kind, name, keys, base=""):
+        path=root/name
+        names.append(name)
+        save_file({k:np.ones(1) for k in keys},str(path),metadata={"ss_base_model_version":base})
+        sync.scan(kind,filename=name)
+        digest=hashlib.sha256(path.read_bytes()).hexdigest()
+        assert all("compatibility" not in m for m in catalog.listing(kind)["models"])
+        return catalog.listing(kind,digest)["models"][0].get("compatibility")
+    blocks=[f"blocks.{i}.lora_up.weight" for i in range(28)]
+    assert not inspect_file("loras","anima.safetensors",blocks,"AnimateDiff")
+    assert not inspect_file("loras","other.safetensors",blocks,"SDXL")
+    assert not inspect_file("vae","decoder.safetensors",blocks,"Anima")
+    result=inspect_file("loras","character.safetensors",blocks,"Anima")
+    assert result["native"]==28 and result["targets"]==[40,52]
+    character=root/"character.safetensors"
+    digest=hashlib.sha256(character.read_bytes()).hexdigest()
+    with catalog.connect() as conn:
+        conn.execute("UPDATE assets SET local=? WHERE sha=?", ('{"base":"Anima"}',digest))
+    with patch.object(sync,"safe_open",wraps=sync.safe_open) as opened:
+        sync.scan("loras",filename=character.name)
+        sync.scan("loras",filename=character.name)
+        assert opened.call_count==1 and catalog.local_for_path(character)["anima"]["blocks"]==28
+    with patch("sz.modules.anima.adapter._inspect_header",side_effect=AssertionError("header reread")):
+        assert catalog.listing("loras",digest)["models"][0]["compatibility"]["native"]==28
+    assert inspect_file("loras","partial.safetensors",blocks[1:],"Anima")["native"] is None
+    keys=[f"model.diffusion_model.blocks.{i}.mlp.layer1.weight" for i in range(40)]
+    assert not inspect_file("diffusion_models","cosmos.safetensors",keys)
+    keys.append("model.diffusion_model.llm_adapter.blocks.0.cross_attn.q_proj.weight")
+    result=inspect_file("checkpoints","base.safetensors",keys)
+    assert result["native"]==40 and result["sources"]==[28] and not result["targets"]
 print("Catalog, SHA identity, scope, static PNG and offline import checks passed")

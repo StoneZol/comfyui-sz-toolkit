@@ -14,7 +14,7 @@ from .store import get, source_of
 
 
 class SZImageLoader:
-    CATEGORY = "SZ Toolkit"
+    CATEGORY = "SZ Toolkit/Loaders"
     FUNCTION = "load_image"
     RETURN_TYPES = ("IMAGE", "MASK", "DICT")
     RETURN_NAMES = ("image", "mask", "metadata")

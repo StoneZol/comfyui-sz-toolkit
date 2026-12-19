@@ -17,3 +17,4 @@ Check class ID, slot and base link before changing mapping logic. source_overrid
 [SZ Models](../models/AGENTS.md) shares digests for identical path, size and mtime. A verification pass still rehashes the file.
  
 Run root smoke check_stack. For sync changes use temporary safetensors fixtures and check repeated scans, forced verification and changed files. Avoid scanning the user's full library for tests.
+- compatibility in adapter.py checks Anima metadata or the paired ComfyUI checkpoint keys on demand. Header results are cached in memory by file identity. Forward routes use installed manifests. LoRAs report target layouts, base models report supported incoming LoRA layouts. Never infer family from block count alone.

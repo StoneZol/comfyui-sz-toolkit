@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-One ComfyUI package registers seven node types in six graph modules plus a sidebar module. A workflow can use any subset. Legacy IDs stay with the standalone packages. No aliases, automatic graph rewrites or access to the original library directories.
+One ComfyUI package registers eleven node types across seven modules, including the SZ Models sidebar. A workflow can use any subset. Legacy IDs stay with the standalone packages. No aliases, automatic graph rewrites or access to the original library directories.
 
 | Boundary | Responsibility |
 | --- | --- |
@@ -11,7 +11,7 @@ One ComfyUI package registers seven node types in six graph modules plus a sideb
 | modules/lora | LoRA stack schema, model and CLIP loading, saved stack library |
 | modules/anima | Anima block maps, optional file inventory, adapter execution |
 | modules/tools | Size and value nodes with one shared preset database |
-| modules/models, js/models | Local catalog, explicit metadata refresh, static PNG cache, shared sidebar and details |
+| modules/models, js/models | Native loader subclasses, local catalog, explicit metadata refresh, static PNG cache, shared sidebar and details |
 | core/storage.py | Resolve persistent data under the configured ComfyUI user directory |
 | js/ui.js | Register SZ nodes, initialize local opt-in, provide shared styles, image preview widget and help dialog |
 | js/dialog.js | Shared dialog stack, headers, module badges, buttons, inputs, anchored placement and local node settings |
@@ -50,3 +50,19 @@ Acceptance test: use two images with different prompts and two Prompt Managers, 
 ## Deferred global presets
 
 A future SZ Preset Hub could capture named states across selected SZ nodes. Revisit after testing image transfer. This release adds no hub, preset bus or cross-node import button.
+
+### Loader preset contract v1
+
+The four SZ model loader instances expose `node.szPreset.capture()` and `await node.szPreset.apply(state)`. State contains version 1, SZ node id, model kind, relative filename, optional indexed hash and settings (CLIP type/device or diffusion weight_dtype). Native widget values remain the workflow and execution contract. Metadata, previews and credentials are excluded.
+
+Apply requires explicit local sz_receive_metadata opt-in. Prefer the verified path and hash combination, allow a unique hash match after a rename, or require the original relative path if no hash was available. Skip missing, ambiguous or connected inputs. A future hub must group successful changes for undo. Nothing imports automatically.
+
+## Proposed Anima integration with SZ Models
+
+The Anima-only Model Details section currently reads file headers on demand and uses installed maps for forward compatibility. Other families show no section. The following sync integration remains a proposal. The existing adapter still owns its inventory and sync controls.
+
+- Run a local inspection stage in the existing library worker for Smart Sync and offline import, before Civitai requests. Reuse the digest and read only safetensors headers for LoRAs, checkpoints and diffusion models. Avoid a second library walk, concurrent hashing and loading tensors onto the GPU.
+- Keep catalog storage generic. Cache an inspector result per SHA-256, inspector ID and detector revision. The Anima module owns detection and mapping rules. Store the observed block layout and distinguish unknown, unsupported and failed inspections. A compatible count alone does not establish a model family. Do not infer a checkpoint release from it.
+- Validate installed map manifests once and cache routes by source layout, target layout and manifest revision. Rebuild routes on map changes without rehashing files. Report inspection failures separately from network failures. Stop cooperatively with the parent job.
+- At execution use the actual connected Anima model as target. Prefer a verified row override, then a current catalog result matching the file signature, then detection from loaded weights. Skip translation for equal layouts, retain explicit opt-in for lossy reverse mappings and reject unresolved sources. Remap only enabled LoRAs in memory. Do not write converted weights.
+- Retire Sync Library and the JSON inventory after parity tests. Preserve explicit hash verification as a maintenance action in SZ Models. Avoid invalidating generation on unrelated catalog edits. Track relevant file signatures and map revisions instead of the database timestamp.

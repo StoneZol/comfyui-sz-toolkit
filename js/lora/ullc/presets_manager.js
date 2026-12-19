@@ -2,10 +2,9 @@ import { CHEVRON_ICON_SVG, EDIT_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
 import { openLoraBrowser } from "./lora_browser.js";
 import {
   clearEntryDisplay,
-  openCivitaiToolkitLoraInfo,
+  openLoraDetails,
   seedEntryDisplay,
 } from "./civitai_toolkit_info.js";
-import { openPysssssLoraInfo } from "./pysssss_info.js";
 import { makeRow } from "./lora_row.js";
 import { isLoraMissing } from "./lora_tree.js";
 import { addOrBumpEntry, replaceEntryAt } from "./lora_stack.js";
@@ -96,10 +95,7 @@ function openEditPresetDialog(preset, { onSaved } = {}) {
         <div class="szfll-header-label name-label">Name</div>
         <div class="szfll-header-label strength-label">Model</div>
         <div class="szfll-header-label strength-label">Clip</div>
-        <div class="szfll-header-info-pair">
-          <div class="szfll-header-info-slot"></div>
-          <div class="szfll-header-info-slot"></div>
-        </div>
+        <div class="szfll-header-info-slot"></div>
         <div class="szfll-header-replace-slot"></div>
         <div class="szfll-header-remove-slot"></div>
       `;
@@ -143,8 +139,7 @@ function openEditPresetDialog(preset, { onSaved } = {}) {
               missingFlags = working.map((e) => isLoraMissing(e.lora));
               paintList();
             },
-            onInfoToolkit: (loraPath) => openCivitaiToolkitLoraInfo(loraPath),
-            onInfoFull: (loraPath) => openPysssssLoraInfo(loraPath, null),
+            onInfoToolkit: (loraPath) => openLoraDetails(loraPath),
             onPriorityChange: (rawPriority) => {
               const target = Math.max(0, Math.min(working.length - 1, rawPriority - 1));
               if (target === idx) {

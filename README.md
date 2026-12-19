@@ -12,7 +12,7 @@ Type badges, folders, search and base filters only affect the view. Use the fold
 3. **Smart Sync** and **Refresh info** on an individual card prompt before sending hashes to Civitai. On Windows, use **Settings → SZ Toolkit → Model Manager → Civitai API token** from localhost to save, replace or remove an optional key. The server stores it using Windows DPAPI for the current OS account. The saved token takes priority over CIVITAI_API_TOKEN. Removing it restores the environment fallback. Saving a token does not test its validity. The key is shared by sync jobs on this server and is never sent to thumbnail hosts. No weight download endpoint is used.
 4. Run **Smart Sync** again after moving or adding files. **Stop** requests cancellation between files or hash chunks.
 
-Only the catalog, notes and derived PNG thumbnails live under the ComfyUI user directory in sz-toolkit/catalog/. Original images stay intact. Animated and unreadable preview candidates are skipped. The previous Toolkit integration remains available before the first LoRA scan.
+Only the catalog, notes and derived PNG thumbnails live under the ComfyUI user directory in sz-toolkit/catalog/. Original images stay intact. Animated and unreadable preview candidates are skipped. Prompt Manager and LoRA Loader read SZ Models directly. The old database is only used for explicit offline import.
 
 See [third-party notices](THIRD_PARTY_NOTICES.md) for the original Ultimate Lora Loader, the StoneZol fork and Civitai Toolkit, including their MIT notices.
 
@@ -25,6 +25,10 @@ Install this directory under ComfyUI's custom_nodes, restart the server and relo
 | SZ Prompt Manager | SZPromptManager | Compose text from groups, external inputs, pairs, presets and templates. Keep separate str_pos and str_neg outputs. |
 | SZ Image Loader | SZImageLoader | Load into RAM or input storage. Output IMAGE, MASK and raw metadata as DICT. |
 | SZ Image Saver | SZImageSaver | Save to output or preview in iterate mode and promote selected results to Assets. |
+| SZ Checkpoint Loader | SZCheckpointLoader | Load a checkpoint with MODEL, CLIP and VAE outputs. |
+| SZ CLIP Loader | SZCLIPLoader | Load a text encoder with native type and device options. |
+| SZ VAE Loader | SZVAELoader | Load a VAE or a built-in ComfyUI VAE option. |
+| SZ Diffusion Model Loader | SZDiffusionModelLoader | Load a diffusion model with native weight precision options. |
 | SZ LoRA Loader | SZLoRALoader | Ordered LoRA stack, optional CLIP, SZ Models details and saved stacks. |
 | SZ Anima Smart Adapter | SZAnimaSmartAdapter | Remap a connected SZ LoRA Loader stack to Anima in memory. |
 | SZ Size Presets | SZSizePresets | Save, select and swap width and height. |
@@ -73,3 +77,7 @@ Stop ComfyUI and back up existing files before copying. Use the same SQLite prec
 | User directory anima-smart-adapter/index.json | sz-toolkit/anima/index.json |
 
 The index is optional. Sync library skips unchanged size and modification time. Verify all SHA-256 checks all files. Sync is manual. No model files are rewritten.
+
+## Model selectors
+
+Add a node from **SZ Toolkit → Loaders**. Use the folder button on the left to browse and search. Hover over the image badge for a preview. Click the model name or **?** for details and descriptions. Run **Smart Sync** in SZ Models to populate names, previews and descriptions. The details action can index a single file locally and open its shared card. Missing metadata does not prevent generation. The original ComfyUI loaders are unchanged.

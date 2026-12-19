@@ -5,15 +5,21 @@ import comfy.sd
 import comfy.utils
 import folder_paths
 
-from ...core.storage import data_dir
 from ..lora.nodes import CONFIG as LORA_CONFIG, stack_entries
-from .adapter import MAPS, detect, mappings, read_index, signature, translate
+from .adapter import current_profile, detect, map_revision, mappings, signature, translate
 
 LOG = logging.getLogger("SZAnimaSmartAdapter")
 
 
-def index_path():
-    return Path(data_dir("anima")) / "index.json"
+def cached_blocks(path):
+    from ..models.catalog import local_for_path
+    try:
+        profile = local_for_path(path).get("anima")
+        if current_profile(profile):
+            return profile.get("blocks")
+    except Exception as exc:
+        LOG.warning("SZ Models lookup unavailable (%s). Inspecting loaded LoRA.", type(exc).__name__)
+    return None
 
 
 def stack(link, dynprompt, unique_id):
@@ -51,10 +57,7 @@ class SmartAdapter:
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
-        files = sorted(MAPS.glob("*.json"))
-        if index_path().exists():
-            files.append(index_path())
-        return str([(str(p), signature(p)) for p in files])
+        return str(map_revision())
 
     def apply(self, base_model, lora_model, experimental_reverse, source_overrides, dynprompt, unique_id):
         model = base_model.model
@@ -71,16 +74,11 @@ class SmartAdapter:
                 if row < 1 or count not in graph:
                     raise ValueError(f"Invalid LoRA row or block count: {pair}")
                 overrides[row] = count
-        index = read_index(index_path())
         lines = [f"Anima | {target} blocks"]
         result = base_model
         for row, path, strength in stack(lora_model, dynprompt, unique_id):
-            rec = index.get(str(path), {})
             sd = comfy.utils.load_torch_file(str(path), safe_load=True)
-            source = overrides.get(row)
-            if not source and rec.get("stat") == signature(path):
-                source = rec.get("blocks")
-            source = source or detect(sd, graph)
+            source = overrides.get(row) or cached_blocks(path) or detect(sd, graph)
             if source not in graph:
                 raise ValueError(f"Row {row} ({path.name}): ambiguous source. Set source_overrides e.g. {row}=28 if verified.")
             mapped, lost, removed = translate(sd, source, target, graph, experimental_reverse)

@@ -51,11 +51,25 @@ def check_stack(pack, nodes, root):
     }
     dyn = SimpleNamespace(get_node=graph.get)
     anima = pack.modules.anima
-    index = anima.nodes.index_path()
-    for expected in ("scanned", "skipped"):
-        counts = anima.adapter.sync([path], index, lambda *_: None)
-        assert counts[expected] == 1 and counts["unknown"] == counts["errors"] == 0
+    from sz_toolkit.modules.models import sync, catalog
+    sync.status.update(hashed=0, reused=0, errors=0, covers=0, inspected=0)
+    with patch.object(folder_paths, "get_full_path", return_value=str(path)), \
+         patch.object(folder_paths, "get_filename_list", return_value=[path.name]):
+        sync.scan("loras")
+        sync.scan("loras")
+        assert sync.status["hashed"] == sync.status["reused"] == sync.status["inspected"] == 1
+        assert anima.nodes.cached_blocks(path) == 28
+        assert not (catalog.root().parent / "anima/index.json").exists()
+        sync.scan("loras", verify=True)
+        assert sync.status["hashed"] == 2 and sync.status["inspected"] == 1
     maps = anima.adapter.mappings()
+    assert anima.adapter.translate(weights, 28, 28, maps)[0] is weights
+    try:
+        anima.adapter.translate(weights, 40, 28, maps)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Reverse translation without opt-in")
     for target in (28, 40, 52):
         mapped, lost, removed = anima.adapter.translate(weights, 28, target, maps)
         assert lost == removed == 0 and len(mapped) == 28
@@ -71,10 +85,17 @@ def check_stack(pack, nodes, root):
         nodes["SZLoRALoader"]().load_loras(base, raw, clip=object())
         assert apply.call_count == 1 and apply.call_args.args[3:] == (0.75, 0.5)
         apply.reset_mock()
-        result = nodes["SZAnimaSmartAdapter"]().apply(base, ["2", 0], False, "", dyn, "3")
+        with patch.object(anima.nodes, "detect", side_effect=AssertionError("cache miss")):
+            result = nodes["SZAnimaSmartAdapter"]().apply(base, ["2", 0], False, "", dyn, "3")
         assert apply.call_count == 1 and apply.call_args.args[3:] == (0.75, 0.0)
         assert apply.call_args.args[2].keys() == anima.adapter.translate(weights, 28, 40, maps)[0].keys()
         assert "28->40" in result["result"][1] and "#2" in result["result"][1]
+        previous = nodes["SZLoRALoader"].IS_CHANGED(raw)
+        save_file({f"blocks.{i}.lora_up.weight": torch.ones(1) for i in range(40)}, str(path))
+        assert nodes["SZLoRALoader"].IS_CHANGED(raw) != previous
+        assert anima.nodes.cached_blocks(path) is None
+        fallback = nodes["SZAnimaSmartAdapter"]().apply(base, ["2", 0], False, "", dyn, "3")
+        assert "40->40" in fallback["result"][1]
 
 
 def check_encoder_metadata(pack, nodes, image):
@@ -168,14 +189,23 @@ def check(directory):
     spec.loader.exec_module(pack)
     assert all(r.path.startswith("/sz_toolkit/") for r in routes)
     assert len({(r.method, r.path) for r in routes}) == len(routes)
-    assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "anima", "tools", "models"}
+    assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "tools", "models"}
     nodes = pack.NODE_CLASS_MAPPINGS
     assert set(nodes) == {
         "SZImageSaver", "SZImageLoader", "SZPromptManager", "SZLoRALoader",
         "SZAnimaSmartAdapter", "SZSizePresets", "SZValuePresets",
+        "SZCheckpointLoader", "SZCLIPLoader", "SZVAELoader", "SZDiffusionModelLoader",
     }
     for node in nodes.values():
         assert node.INPUT_TYPES() and node.CATEGORY.split("/")[0] == "SZ Toolkit"
+    import nodes as native
+    for name, base in [("SZCheckpointLoader", native.CheckpointLoaderSimple),
+                       ("SZCLIPLoader", native.CLIPLoader), ("SZVAELoader", native.VAELoader),
+                       ("SZDiffusionModelLoader", native.UNETLoader)]:
+        loader = nodes[name]
+        assert loader is not base and loader.INPUT_TYPES() == base.INPUT_TYPES()
+        assert loader.RETURN_TYPES == base.RETURN_TYPES
+        assert getattr(loader, loader.FUNCTION) is getattr(base, base.FUNCTION)
     check_stack(pack, nodes, Path(directory))
     db = pack.modules.prompt.routes.db
     check_autocomplete(db.autocomplete)

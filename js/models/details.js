@@ -91,7 +91,9 @@ export function tagPicker(body,tags) {
     update();
   }
   search.oninput=paint;
+  body.classList.add("szm-training");
   body.append(search,actions,cloud);
+  bindManagerWheel(body,cloud);
   paint();
 }
 
@@ -99,7 +101,6 @@ function showTags(kind,sha,filename) {
   openDialog({module:"Models",title:"Training tags",width:720,nested:true,
     render(body) {
       body.classList.add("szm-detail");
-      bindManagerWheel(body);
       const status=el("div","szm-muted","Reading training metadata…");
       body.append(status);
       request("training_tags?"+new URLSearchParams({kind,sha,filename})).then(({tags})=>{
@@ -175,6 +176,35 @@ function confirmRemoval(model,card) {
   });
 }
 
+export function compatibilityBlock(model) {
+  const info=model.compatibility;
+  if(info?.architecture!=="Anima") return null;
+  const isLora=model.model_type==="loras";
+  const box=el("section","szm-compat");
+  box.append(el("strong","","Anima Adapter"));
+  const grid=el("dl","");
+  function add(label,value) {
+    const cell=el("div","");
+    cell.append(el("dt","",label),el("dd","",String(value)));
+    grid.append(cell);
+  }
+  add("Native blocks",info.blocks??"Unknown");
+  const routes=isLora?info.targets:info.sources;
+  add(isLora?"Remap to":"LoRA input blocks",info.native ? (routes.length?routes.join(", "):"—") : "Unavailable");
+  box.append(grid);
+  return box;
+}
+
+export async function openFileDetails(row) {
+  if(row.hash) return showDetails(row);
+  const {model_type:kind,filename}=row;
+  const result=await run("scan",kind,{filename});
+  if(result?.error) throw Error(result.error);
+  const indexed=(await list(kind,null,true)).models.find(m=>m.filename===filename);
+  if(!indexed?.hash) throw Error("File not indexed. Run Smart Sync in SZ Models.");
+  return showDetails(indexed);
+}
+
 export function showDetails(row) {
   styles();
   openDialog({module:"Models", title:"Model details", width:690, nested:true,
@@ -200,6 +230,11 @@ export function showDetails(row) {
           el("span","szm-pill szm-model-base",m.base_model || "Unknown base"));
         meta.append(heading,path,
           el("div","",[m.version_name,(m.size/1048576).toFixed(1)+" MiB"].filter(Boolean).join(" · ")));
+        const hash=el("div","szm-hash");
+        const digest=el("code","szm-muted",sha);
+        digest.title=sha;
+        hash.append(el("span","szm-muted","SHA-256"),digest,copy(sha));
+        meta.append(hash);
         if (m.model_id) {
           const link = el("a","","Open on Civitai ↗");
           link.href="https://civitai.com/models/"+m.model_id+"?modelVersionId="+m.version_id;
@@ -291,13 +326,11 @@ export function showDetails(row) {
         },"primary");
         const bar=el("div","szm-bar");
         bar.append(save,button("Delete file…",()=>confirmRemoval(m,card),"szm-danger"));
-        const hash=el("div","szm-bar");
-        hash.append(el("code","szm-muted",sha),copy(sha));
-        body.replaceChildren(hero,status,groups,local,el("strong","","Notes"),notes,bar);
+        const compatibility=compatibilityBlock(m);
+        body.replaceChildren(hero,status,...(compatibility?[compatibility]:[]),groups,local,el("strong","","Notes"),notes,bar);
         status.textContent="";
         if(m.tags.length) body.append(el("div","szm-muted",m.tags.join(" · ")));
         descriptions(body,m.descriptions);
-        body.append(hash);
       }).catch(e=>status.textContent=e.message);
     }
   });

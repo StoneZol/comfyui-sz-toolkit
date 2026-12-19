@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 import threading
 import time
@@ -19,18 +20,27 @@ status = {"running": False}
 log = logging.getLogger("SZ.Models")
 
 
-def local_info(path):
+def local_info(path, inspect=False):
     if path.suffix.lower() != ".safetensors":
         return {}
     try:
         with safe_open(path, framework="numpy") as sf:
             meta = sf.metadata() or {}
-    except Exception:
+            keys = set(sf.keys()) if inspect else None
+    except Exception as exc:
+        if inspect:
+            status["inspection_errors"] = status.get("inspection_errors", 0) + 1
+            log.warning("[SZ Models] Cannot inspect %r (%s)", path.name, type(exc).__name__)
         return {}
-    return {"title": meta.get("modelspec.title") or meta.get("ss_output_name") or "",
+    local = {"title": meta.get("modelspec.title") or meta.get("ss_output_name") or "",
             "base": meta.get("ss_base_model_version") or meta.get("modelspec.architecture") or "",
             "description": meta.get("modelspec.description") or "",
             "words": catalog.words(meta.get("modelspec.trigger_phrase"))}
+    if inspect:
+        from ..anima.adapter import inspect_header
+        local["anima"] = inspect_header(keys, meta)
+        status["inspected"] = status.get("inspected", 0) + 1
+    return local
 
 
 def training_tags(kind, sha, filename):
@@ -94,10 +104,16 @@ def scan_file(kind, name, known, verify):
         known[(absolute,*sig)] = sha
     else:
         status["reused"] += 1
+    from ..anima.adapter import INSPECT_KINDS, current_profile
+    inspect = kind in INSPECT_KINDS and path.suffix.lower() == ".safetensors"
     with catalog.connect() as db:
         row = db.execute("SELECT local,origin,cover FROM assets WHERE sha=?", (sha,)).fetchone()
-        if not row or row["local"] == "{}":
-            local = json.dumps(local_info(path))
+        previous = json.loads(row["local"]) if row else {}
+        if not previous or (inspect and not current_profile(previous.get("anima"))):
+            info = local_info(path, inspect)
+            if signature(path) != sig:
+                raise OSError("Changed during header inspection")
+            local = json.dumps({**previous, **info})
             db.execute("""INSERT INTO assets(sha,local) VALUES(?,?)
                 ON CONFLICT(sha) DO UPDATE SET local=excluded.local""", (sha, local))
         db.execute("INSERT OR REPLACE INTO digests VALUES(?,?,?,?)", (absolute,*sig,sha))
@@ -137,6 +153,13 @@ def scan(kind, folder="", filename="", verify=False):
             return
         batches[category] = {name for name in folder_paths.get_filename_list(category)
                              if scoped(name, folder, filename)}
+    from ..anima.adapter import INSPECT_KINDS, prepare_routes
+    if any(batches.get(category) for category in INSPECT_KINDS):
+        try:
+            prepare_routes()
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            status["map_error"] = True
+            log.warning("[SZ Models] Invalid Anima block maps (%s)", type(exc).__name__)
     known = catalog.known_hashes()
     # Reuse the pre-catalog adapter index only for unchanged, registered files.
     legacy = catalog.root().parent / "anima" / "index.json"
@@ -289,18 +312,25 @@ async def online(kind, folder, filename, refresh, pending=False):
             report_progress(i+1)
 
 
+def toolkit_database():
+    """Only explicit offline import may look for the legacy database."""
+    root = Path(folder_paths.base_path) / "custom_nodes"
+    default = root / "civitai-toolkit/data/civitai_helper.db"
+    if default.is_file():
+        return default
+    for directory, folders, files in os.walk(root):
+        folders[:] = [f for f in folders if f not in {"node_modules", ".git", "__pycache__", "web", "js", "dist"}]
+        if "civitai_helper.db" in files and Path(directory).name == "data":
+            return Path(directory) / "civitai_helper.db"
+    raise RuntimeError("Civitai Toolkit database not found. Use Smart Sync instead.")
+
+
 def worker(action, kind, folder, filename):
     started = time.monotonic()
     try:
         log.info("[SZ Models] Starting %s on %s, scope=%r", action, kind, filename or folder or "*")
         if action == "import":
-            from ..prompt.routes import _find_toolkit_db
-            db = Path(folder_paths.base_path) / "custom_nodes/civitai-toolkit/data/civitai_helper.db"
-            if not db.is_file():
-                fallback = _find_toolkit_db()
-                if not fallback:
-                    raise RuntimeError("Civitai Toolkit database not found. Use Smart Sync instead.")
-                db = Path(fallback)
+            db = toolkit_database()
             status.update(phase="Importing local metadata")
             count, errors = catalog.import_toolkit(db)
             status.update(imported=count, errors=errors)
@@ -316,7 +346,7 @@ def worker(action, kind, folder, filename):
         status.update(phase="Failed", error=str(exc))
     finally:
         counts = " ".join(f"{key}={status.get(key, 0)}" for key in
-                          ("imported", "hashed", "reused", "matched", "missing", "covers", "no_cover", "errors"))
+                          ("imported", "hashed", "reused", "inspected", "inspection_errors", "matched", "missing", "covers", "no_cover", "errors"))
         log.info("[SZ Models] %s %s %d/%d in %.1fs | %s", action, status["phase"],
                  status["done"], status["total"], time.monotonic() - started, counts)
         status.update(current="", running=False)
@@ -329,6 +359,6 @@ def start(action, kind, folder, filename):
     cancel.clear()
     status.clear()
     status.update(running=True, phase="Starting", kind=kind, current="", total=0, done=0,
-                  hashed=0, reused=0, covers=0, matched=0, missing=0, errors=0, no_cover=0)
+                  hashed=0, reused=0, inspected=0, inspection_errors=0, covers=0, matched=0, missing=0, errors=0, no_cover=0)
     threading.Thread(target=worker, args=(action,kind,folder,filename), daemon=True).start()
     return True

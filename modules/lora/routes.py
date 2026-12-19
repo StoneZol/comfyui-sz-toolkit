@@ -1,13 +1,11 @@
 """HTTP routes for the LoRA presets library."""
 
-import asyncio
 
 from aiohttp import web
 from server import PromptServer
 
 from . import db
 from .nodes import CONFIG
-from .toolkit_files import extra_files
 
 PRESETS_ROUTE = f"{CONFIG['api_prefix']}/presets"
 CATEGORIES_ROUTE = f"{CONFIG['api_prefix']}/categories"
@@ -150,16 +148,6 @@ async def patch_prefs(request):
 # path hosts GET+POST+PATCH+DELETE. Checking per-call would skip every method
 # after the first and leave list/load as HTTP 404.
 _existing = {getattr(route, "path", None) for route in PromptServer.instance.routes}
-
-FILES_ROUTE = f"{CONFIG['api_prefix']}/toolkit_files"
-
-
-async def toolkit_files(request):
-    return web.json_response({"files": await asyncio.to_thread(extra_files)})
-
-
-if FILES_ROUTE not in _existing:
-    PromptServer.instance.routes.get(FILES_ROUTE)(toolkit_files)
 
 if PRESETS_ROUTE not in _existing:
     PromptServer.instance.routes.post(PRESETS_ROUTE)(save_preset)
