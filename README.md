@@ -14,7 +14,7 @@ Type badges, folders, search and base filters only affect the view. Use the fold
 
 Only the catalog, notes and derived PNG thumbnails live under the ComfyUI user directory in sz-toolkit/catalog/. Original images stay intact. Animated and unreadable preview candidates are skipped. Prompt Manager and LoRA Loader read SZ Models directly. The old database is only used for explicit offline import.
 
-See [third-party notices](THIRD_PARTY_NOTICES.md) for the original Ultimate Lora Loader, the StoneZol fork and Civitai Toolkit, including their MIT notices.
+See [third-party notices](THIRD_PARTY_NOTICES.md) for the MIT notices for Ultimate Lora Loader and Civitai Toolkit.
 
 ## Nodes
 

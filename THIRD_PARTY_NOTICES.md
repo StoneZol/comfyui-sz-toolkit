@@ -28,12 +28,11 @@ SOFTWARE.
 
 ## Ultimate Lora Loader
 
-SZ LoRA Loader is based on [Ultimate Lora Loader by WaitWut](https://github.com/WaitWut/comfyui-ultimate-lora-loader) through [StoneZol’s Civitai Toolkit fork](https://github.com/StoneZol/comfyui-ultimate-lora-loader-civitai-toolkit-supported). The following notice is also included in the [LoRA module license](modules/lora/LICENSE).
+SZ LoRA Loader is based on [Ultimate Lora Loader by WaitWut](https://github.com/WaitWut/comfyui-ultimate-lora-loader). The following notice is also included in the [LoRA module license](modules/lora/LICENSE).
 
 MIT License
 
 Copyright (c) 2026 WaitWut
-Copyright (c) 2026 StoneZol
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
