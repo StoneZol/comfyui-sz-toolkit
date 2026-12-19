@@ -6,6 +6,10 @@
 - js/lora/lora_loader.js installs the node. In js/lora/ullc/ inspect lora_stack.js and lora_row.js for serialization and controls. For library changes follow presets_manager.js and presets_load.js or presets_save.js through presets_data.js and presets_api.js.
 - Slow Add LoRA popup → lora_browser.js for rendering, lora_tree.js for cached tree and missing-file checks, SZ Models for metadata. Keep warm results visible during refresh. Avoid blocking first paint on optional metadata or losing good cached results after a failed request.
 
+## Linked LoRAs
+
+lora_loader.js registers the stack with js/core/dependencies.js and publishes changes through js/core/connections.js. js/core/lora_links.js owns reconciliation and restoration. Keep szLink in workflow serialization but omit it from standalone LoRA stack presets. ullc/lora_row.js and styles.js show ownership. Weight priority is silent. Run node tests/linked-loras.mjs for release, restoration and weight priority.
+
 ## Contract with Anima
 
 loras_data accepts an array or an object containing entries. Preserve row positions including disabled rows, paths, enabled flags and separate model/CLIP strengths. MODEL is output 0 and CLIP is output 1. Output 2 is LORA_STACK (SZ_LORA_STACK) with loader_id and entries. Keep old output indexes stable when restoring workflows. Prompt Manager uses the same serialized entries for interactive trigger selection. [Anima](../anima/AGENTS.md) imports stack_entries and CONFIG directly and reads the serialized stack. Keep remapping in that module. IS_CHANGED tracks enabled LoRA file signatures for replacements under the same name.

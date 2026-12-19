@@ -73,6 +73,7 @@ export async function deleteLayoutFolder(name) {
 const PRESETS_URL = "/sz_toolkit/prompt/presets";
 
 export async function savePreset({
+  linkedLoras,
   category,
   title,
   description = "",
@@ -83,7 +84,7 @@ export async function savePreset({
   const res = await fetch(PRESETS_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ category, title, description, positive, negative, overwrite }),
+    body: JSON.stringify({ category, title, description, positive, negative, linkedLoras, overwrite }),
   });
   return readJson(res);
 }
@@ -97,6 +98,7 @@ export async function listPresets({ category = "", recursive = false } = {}) {
 }
 
 export async function updatePreset({
+  linkedLoras,
   id,
   title,
   description,
@@ -108,7 +110,7 @@ export async function updatePreset({
   const res = await fetch(PRESETS_URL, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id, title, description, category, positive, negative, overwrite }),
+    body: JSON.stringify({ id, title, description, category, positive, negative, linkedLoras, overwrite }),
   });
   return readJson(res);
 }

@@ -448,14 +448,14 @@ const CSS = `
 }
 
 /* The entire pair scrolls as one unit, including long inline edits. */
-:is([data-testid="node-widget"], .lg-node-widget) .szpc-field .sz-tag-panel {
+:is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair) .szpc-field .sz-tag-panel {
   max-height: none;
   overflow: visible;
   resize: none;
 }
 
 @supports (field-sizing: content) {
-  :is([data-testid="node-widget"], .lg-node-widget) .szpc-field :is(.szpc-textarea, .sz-tag-input) {
+  :is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair) .szpc-field :is(.szpc-textarea, .sz-tag-input) {
     field-sizing: content;
     height: auto !important;
     max-height: none;
@@ -463,7 +463,7 @@ const CSS = `
     resize: none;
     overflow-wrap: anywhere;
   }
-  :is([data-testid="node-widget"], .lg-node-widget) .szpc-field .szpc-textarea {
+  :is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair) .szpc-field .szpc-textarea {
     box-sizing: border-box;
     width: 100%;
   }
@@ -628,6 +628,12 @@ const CSS = `
 .szpc-toggle.on .szpc-toggle-knob {
   left: 16px;
 }
+
+.szpc-group.szpc-linked {
+  border-color: #51bb89;
+  background: color-mix(in srgb, var(--comfy-menu-bg, #1e1e1e) 80%, #286c50);
+}
+.szpc-group.szpc-linked .szpc-loaded-label {color:#87dbac}
 
 .szpc-group.is-off {
   opacity: 0.45;

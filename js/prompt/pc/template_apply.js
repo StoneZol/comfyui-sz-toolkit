@@ -10,6 +10,7 @@ function slotHasContent(slot) {
 
 function loadedMeta(slotOrGroup) {
   return {
+    linkedLoras: slotOrGroup?.linkedLoras || [],
     loadedTitle: (slotOrGroup?.loadedTitle || "").trim(),
     loadedCategory: (slotOrGroup?.loadedCategory || "").trim(),
     loadedDescription: (slotOrGroup?.loadedDescription || "").trim(),
@@ -53,6 +54,7 @@ function applySlotContent(target, slot) {
   if (slotHasText(slot.positive)) target.positive = slot.positive;
   if (slotHasText(slot.negative)) target.negative = slot.negative;
   if (slotHasText(slot.positive) || slotHasText(slot.negative)) {
+    target.linkedLoras = slot.linkedLoras || [];
     target.loadedTitle = slot.loadedTitle || "";
     target.loadedCategory = slot.loadedCategory || "";
     target.loadedDescription = slot.loadedDescription || "";

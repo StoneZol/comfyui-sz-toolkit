@@ -1,5 +1,6 @@
 import { fetchLoraTree, getCachedLoraTree } from "./lora_tree.js";
 import {
+    displayFieldsFromEntry,
     getCachedCivitaiModels,
     getCachedLoraMeta,
     prefetchCivitaiMeta,
@@ -29,6 +30,89 @@ export function openLoraBrowser(x, y, onSelect) {
     });
 }
 
+// The chooser and the saved pair show the same cover, base, title and file.
+export function modelIdentity(full, meta, pathHint = "") {
+    const file = full.replaceAll("\\", "/").split("/").pop();
+    const civitaiName = (
+        meta?.civitai_model_name || ""
+    ).trim();
+    const coverUrl = meta?.local_cover_path || null;
+    const previewBtn = createPreviewButton(coverUrl);
+
+    const baseModel = document.createElement("div");
+    baseModel.className = "szfll-base-model";
+    const bm = (meta?.base_model || "").trim();
+    if (bm) {
+        baseModel.textContent = bm;
+        baseModel.title = bm;
+    } else {
+        baseModel.classList.add("empty");
+        baseModel.textContent = "—";
+    }
+
+    const labelWrap = document.createElement("div");
+    labelWrap.className = "szfll-entry-label-wrap";
+
+    // In search hits, show folder structure first so you see where it lives.
+    if (pathHint) {
+        const pathLine = document.createElement("span");
+        pathLine.className = "szfll-entry-path";
+        pathLine.textContent =
+            "📁 " + pathHint.split("/").join(" / ");
+        pathLine.title = pathHint;
+        labelWrap.appendChild(pathLine);
+    }
+
+    const label = document.createElement("span");
+    label.className = "szfll-entry-label";
+    if (
+        civitaiName &&
+        civitaiName.toLowerCase() !== file.toLowerCase()
+    ) {
+        label.textContent = civitaiName;
+        const sub = document.createElement("span");
+        sub.className = "szfll-entry-label-sub";
+        sub.textContent = file;
+        labelWrap.appendChild(label);
+        labelWrap.appendChild(sub);
+    } else {
+        label.textContent = file;
+        labelWrap.appendChild(label);
+    }
+
+    const tipLines = [];
+    if (pathHint) tipLines.push(pathHint);
+    if (civitaiName) tipLines.push(civitaiName);
+    tipLines.push(full);
+    labelWrap.title = tipLines.join("\n");
+    return [previewBtn, baseModel, labelWrap];
+}
+
+export function activeMetadata(model, row) {
+    if (!row) return model;
+    const saved = displayFieldsFromEntry(row);
+    return {
+        ...model,
+        civitai_model_name: model?.civitai_model_name || saved.civitaiName,
+        local_cover_path: model?.local_cover_path || saved.coverPath,
+        base_model: model?.base_model || saved.baseModel,
+    };
+}
+
+export function openActiveLoras(x, y, stacks, onSelect) {
+    return openModelBrowser(x, y, onSelect, {
+        label: "Active LoRAs",
+        grouped: true,
+        cachedTree: () => stacks,
+        fetchTree: async () => stacks,
+        cachedModels: getCachedCivitaiModels,
+        fetchModels: prefetchCivitaiMeta,
+        metadata(full, row) {
+            return activeMetadata(getCachedLoraMeta(full), row);
+        },
+    });
+}
+
 // One single-selection popup. Each loader supplies its own files and metadata.
 export function openModelBrowser(x, y, onSelect, source) {
     const overlay = document.createElement("div");
@@ -46,9 +130,11 @@ export function openModelBrowser(x, y, onSelect, source) {
     popup.style.left = Math.max(4, Math.min(x, vw - 620)) + "px";
     popup.style.top = Math.max(4, Math.min(y, vh - 440)) + "px";
 
+    // Capture Escape before the parent prompt editor's document listener.
+    const keys = window.addEventListener ? window : document;
     const close = () => {
         if (searchTimer) clearTimeout(searchTimer);
-        document.removeEventListener(
+        keys.removeEventListener(
             "keydown",
             onPopupKeyDown,
             true,
@@ -114,7 +200,7 @@ export function openModelBrowser(x, y, onSelect, source) {
         e.stopPropagation();
         cycleFocus(e.shiftKey);
     }
-    document.addEventListener(
+    keys.addEventListener(
         "keydown",
         onPopupKeyDown,
         true,
@@ -419,7 +505,7 @@ export function openModelBrowser(x, y, onSelect, source) {
 
     function appendFileEntry(
         list,
-        { file, full, pathHint, depth = 0 },
+        { full, pathHint, depth = 0, active, meta },
     ) {
         const entry = document.createElement("div");
         entry.className = "szfll-entry";
@@ -431,67 +517,20 @@ export function openModelBrowser(x, y, onSelect, source) {
         icon.className = "szfll-entry-icon";
         icon.textContent = "🔹";
 
-        const meta = source.metadata(full);
-        const civitaiName = (
-            meta?.civitai_model_name || ""
-        ).trim();
-        const coverUrl = meta?.local_cover_path || null;
-        const previewBtn = createPreviewButton(coverUrl);
-
-        const baseModel = document.createElement("div");
-        baseModel.className = "szfll-base-model";
-        const bm = (meta?.base_model || "").trim();
-        if (bm) {
-            baseModel.textContent = bm;
-            baseModel.title = bm;
-        } else {
-            baseModel.classList.add("empty");
-            baseModel.textContent = "—";
-        }
-
-        const labelWrap = document.createElement("div");
-        labelWrap.className = "szfll-entry-label-wrap";
-
-        // In search hits, show folder structure first so you see where it lives.
-        if (pathHint) {
-            const pathLine = document.createElement("span");
-            pathLine.className = "szfll-entry-path";
-            pathLine.textContent =
-                "📁 " + pathHint.split("/").join(" / ");
-            pathLine.title = pathHint;
-            labelWrap.appendChild(pathLine);
-        }
-
-        const label = document.createElement("span");
-        label.className = "szfll-entry-label";
-        if (
-            civitaiName &&
-            civitaiName.toLowerCase() !== file.toLowerCase()
-        ) {
-            label.textContent = civitaiName;
-            const sub = document.createElement("span");
-            sub.className = "szfll-entry-label-sub";
-            sub.textContent = file;
-            labelWrap.appendChild(label);
-            labelWrap.appendChild(sub);
-        } else {
-            label.textContent = file;
-            labelWrap.appendChild(label);
-        }
-
-        const tipLines = [];
-        if (pathHint) tipLines.push(pathHint);
-        if (civitaiName) tipLines.push(civitaiName);
-        tipLines.push(full);
-        labelWrap.title = tipLines.join("\n");
-
         entry.appendChild(icon);
-        entry.appendChild(previewBtn);
-        entry.appendChild(baseModel);
-        entry.appendChild(labelWrap);
+        entry.append(...modelIdentity(full, meta || source.metadata(full), pathHint));
+        if (active) {
+            for (const [label, key] of [["M", "strengthModel"], ["C", "strengthClip"]]) {
+                const badge = document.createElement("span");
+                badge.className = "szfll-entry-strength";
+                badge.title = key === "strengthModel" ? "MODEL" : "CLIP";
+                badge.textContent = label + " " + (active[key] ?? active.strength ?? 1);
+                entry.appendChild(badge);
+            }
+        }
 
         entry.onclick = () => {
-            onSelect(full);
+            onSelect(active ?? full);
             close();
         };
 
@@ -561,7 +600,7 @@ export function openModelBrowser(x, y, onSelect, source) {
         const search = document.createElement("input");
         search.type = "search";
         search.className = "szfll-search";
-        search.placeholder = q
+        search.placeholder = source.grouped ? "Search active LoRAs…" : q
             ? `Search in ${scopeLabel}…`
             : `Search in ${scopeLabel} (name · folder/sub/file)…`;
         search.value = searchQuery;
@@ -595,6 +634,38 @@ export function openModelBrowser(x, y, onSelect, source) {
 
         const list = document.createElement("div");
         list.className = "szfll-popup-list";
+        list.addEventListener("scroll", hidePreviewTip, {passive:true});
+
+        if (source.grouped) {
+            let count = 0;
+            for (const stack of node) {
+                const title = stack.title + " #" + stack.id;
+                let first = true;
+                for (const active of stack.entries) {
+                    const full = active.lora;
+                    const file = full.replaceAll("\\", "/").split("/").pop();
+                    const meta = source.metadata(full, active);
+                    if (q && !title.toLowerCase().includes(q) &&
+                        !matchesQuery(q, {file, full, relFromRoot:full}, meta)) continue;
+                    if (first) {
+                        const head = document.createElement("div");
+                        head.className = "szfll-search-group";
+                        head.textContent = title;
+                        list.appendChild(head);
+                        first = false;
+                    }
+                    appendFileEntry(list, {full, active, meta});
+                    count++;
+                }
+            }
+            if (!count) {
+                const empty = document.createElement("div");
+                empty.className = "szfll-empty";
+                empty.textContent = q ? "No matches" : "No active LoRAs";
+                list.appendChild(empty);
+            }
+            return list;
+        }
 
         if (q) {
             // Keep folder nesting: prune subtree to matches, then render as a tree.

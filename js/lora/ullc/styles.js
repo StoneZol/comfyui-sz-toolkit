@@ -28,6 +28,7 @@ const CSS = `    .szfll-container {
       border-color: #6d5aa8;
     }
 
+    .szfll-row.linked-prompt { background:#203a32; border-color:#51bb89; }
     /* Missing on disk - wins over enabled-highlight's background/border so a
        broken row reads as broken whether it's toggled on or off. */
     .szfll-row.missing,
@@ -476,10 +477,10 @@ const CSS = `    .szfll-container {
     .szfll-popup {
       position: fixed;
       z-index: 13001;
-      min-width: 400px;
+      min-width: min(400px, calc(100vw - 24px));
       max-width: 600px;
       width: min(600px, calc(100vw - 24px));
-      max-height: 420px;
+      max-height: min(420px, calc(100vh - 16px));
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -579,6 +580,11 @@ const CSS = `    .szfll-container {
       outline: 1px solid #6d5aa8;
       outline-offset: -1px;
       background: #34343a;
+    }
+    .szfll-entry-strength {
+      flex:none; min-width:44px; padding:3px 5px; border-radius:5px;
+      background:#ffffff0b; color:#c8ccda; font-size:11px; text-align:center;
+      font-variant-numeric:tabular-nums;
     }
     .szfll-entry-icon {
       flex: 0 0 16px;

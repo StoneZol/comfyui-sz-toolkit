@@ -111,6 +111,7 @@ function makeFolder({
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "szpc-pick-item";
+    if (item.linkedLoras?.length) btn.classList.add("szpc-linked");
     fillWithQueryHighlight(btn, item.name, query);
     if (
       groupLabel(item.group).toLowerCase() === selectedGroup &&

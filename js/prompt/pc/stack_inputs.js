@@ -1,7 +1,7 @@
-import { parseLorasData } from "../../lora/ullc/presets_data.js";
+import { isStack, notifyConnections } from "../../core/connections.js";
+export { connectedStacks } from "../../core/connections.js";
 
 const TYPE = "SZ_LORA_STACK";
-const isStack = input => input.type === TYPE && /^lora_stack(?:_\d+)?$/.test(input.name);
 
 export function bindStackInputs(node) {
   let queued = false;
@@ -20,6 +20,7 @@ export function bindStackInputs(node) {
         node.addInput(name(), TYPE, { shape: 7 });
       }
       queued = false;
+      notifyConnections(node);
     });
   }
   for (const key of ["onConnectionsChange", "onConfigure"]) {
@@ -33,30 +34,7 @@ export function bindStackInputs(node) {
   refresh();
 }
 
-export function connectedStacks(node) {
-  const groups = [];
-  const seen = new Set();
-  node?.inputs?.forEach((input, slot) => {
-    if (!isStack(input) || input.link == null) return;
-    let source = node.getInputNode(slot);
-    const visited = new Set();
-    while (source?.type === "Reroute" && !visited.has(source)) {
-      visited.add(source);
-      source = source.getInputNode(0);
-    }
-    if (!source || (source.comfyClass ?? source.type) !== "SZLoRALoader" ||
-        seen.has(source) || source.mode === 2 || source.mode === 4) return;
-    seen.add(source);
-    const raw = source.widgets?.find(w => w.name === "loras_data")?.value;
-    const { entries } = parseLorasData(raw);
-    const clip = source.inputs?.some(s => s.name === "clip" && s.link != null);
-    const active = entries.filter(e => e?.lora && e.enabled !== false &&
-      (Number(e.strengthModel ?? e.strength ?? 1) !== 0 ||
-       (clip && Number(e.strengthClip ?? e.strength ?? 1) !== 0)));
-    groups.push({ id: source.id, title: source.title || "SZ LoRA Loader", entries: active });
-  });
-  return groups;
-}
+
 
 export function resolveStacks(groups, models) {
   const path = name => name.replaceAll("\\", "/");

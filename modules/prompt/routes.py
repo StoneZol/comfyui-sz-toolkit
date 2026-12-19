@@ -95,6 +95,7 @@ async def save_preset(request):
             payload.get("description") or "",
             payload.get("positive") or "",
             payload.get("negative") or "",
+            linked_loras=payload.get("linkedLoras"),
             overwrite=bool(payload.get("overwrite")),
         )
     except Exception as exc:
@@ -197,6 +198,7 @@ async def update_preset(request):
             category=payload["category"] if "category" in payload else None,
             positive=payload["positive"] if "positive" in payload else None,
             negative=payload["negative"] if "negative" in payload else None,
+            linked_loras=payload.get("linkedLoras"),
             overwrite=bool(payload.get("overwrite")),
         )
     except Exception as exc:

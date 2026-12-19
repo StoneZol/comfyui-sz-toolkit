@@ -217,7 +217,7 @@ function blobToDataUrl(blob) {
 }
 
 /**
- * Save/Edit UI: small thumb + Paste / Clear.
+ * Save/Edit UI: in-frame preview source menu.
  * Holds pending blob until uploadAfterSave(id).
  * `kind: "template"` uploads to template_preview routes.
  */
@@ -228,6 +228,7 @@ export function mountPreviewEditor(
     widthCap = true,
     kind = "pair",
     statusReady = "",
+    covers = null,
   } = {},
 ) {
   const isTemplate = kind === "template";
@@ -243,34 +244,36 @@ export function mountPreviewEditor(
   const thumb = document.createElement("div");
   thumb.className = "szpc-pair-preview-thumb is-empty";
 
-  const emptyLabel = document.createElement("span");
-  emptyLabel.textContent = "No preview";
-
+  function button(label) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "szpc-popup-btn";
+    btn.textContent = label;
+    return btn;
+  }
   const img = document.createElement("img");
-  img.alt = "preview";
+  img.alt = "Preview";
   img.hidden = true;
-  thumb.append(emptyLabel, img);
-
+  const trigger = button("+ Add preview");
+  trigger.classList.add("szpc-preview-trigger");
+  trigger.setAttribute("aria-expanded", "false");
   const actions = document.createElement("div");
   actions.className = "szpc-pair-preview-edit-actions";
-
-  const pasteBtn = document.createElement("button");
-  pasteBtn.type = "button";
-  pasteBtn.className = "szpc-popup-btn";
-  pasteBtn.textContent = "Paste preview";
-  pasteBtn.title = "Paste image from clipboard";
-
-  const clearBtn = document.createElement("button");
-  clearBtn.type = "button";
-  clearBtn.className = "szpc-popup-btn";
-  clearBtn.textContent = "Clear";
+  actions.hidden = true;
+  const pasteBtn = button("Paste");
+  const chooseBtn = button("Choose…");
+  const loraBtn = button("From added LoRA");
+  const clearBtn = button("Clear");
   clearBtn.hidden = true;
-
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/*";
+  file.hidden = true;
   const status = document.createElement("div");
   status.className = "szpc-pair-preview-edit-status";
-
-  actions.append(pasteBtn, clearBtn);
-  root.append(thumb, actions, status);
+  status.setAttribute("role", "status");
+  thumb.append(img, trigger, actions);
+  root.append(thumb, file, status);
   host.appendChild(root);
 
   let pendingBlob = null;
@@ -288,7 +291,7 @@ export function mountPreviewEditor(
       if (next.startsWith("blob:")) objectUrl = next;
       img.onload = () => {
         img.hidden = false;
-        emptyLabel.hidden = true;
+        trigger.textContent = "Change preview";
         thumb.classList.remove("is-empty");
         clearBtn.hidden = false;
       };
@@ -299,7 +302,7 @@ export function mountPreviewEditor(
         }
         img.removeAttribute("src");
         img.hidden = true;
-        emptyLabel.hidden = false;
+        trigger.textContent = "+ Add preview";
         thumb.classList.add("is-empty");
         clearBtn.hidden = true;
       };
@@ -312,7 +315,7 @@ export function mountPreviewEditor(
       img.onerror = null;
       img.removeAttribute("src");
       img.hidden = true;
-      emptyLabel.hidden = false;
+      trigger.textContent = "+ Add preview";
       thumb.classList.add("is-empty");
       clearBtn.hidden = true;
     }
@@ -321,57 +324,121 @@ export function mountPreviewEditor(
   if (initialUrl) paint(initialUrl);
   else paint("");
 
-  async function ingestBlob(blob) {
-    status.textContent = "";
-    const compressed = await compressPreviewBlob(blob);
-    pendingBlob = compressed;
-    clearExisting = false;
-    paint(URL.createObjectURL(compressed));
+  let revision = 0;
+  function closeMenu() {
+    actions.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
   }
+  function openMenu() {
+    if (!actions.hidden) return;
+    actions.replaceChildren(pasteBtn, chooseBtn);
+    if (covers) actions.append(loraBtn);
+    actions.append(clearBtn);
+    actions.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+  }
+  trigger.onmouseenter = openMenu;
+  trigger.onclick = () => { openMenu(); pasteBtn.focus({preventScroll:true}); };
+  thumb.onmouseleave = closeMenu;
+  thumb.onfocusout = e => {
+    if (e.relatedTarget && !thumb.contains(e.relatedTarget)) closeMenu();
+  };
 
-  pasteBtn.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    pasteBtn.disabled = true;
-    status.textContent = "Reading clipboard…";
+  let processing = null;
+  function ingest(source) {
+    const job = prepare(source);
+    processing = job;
+    return job.finally(() => {
+      if (processing === job) processing = null;
+    });
+  }
+  async function prepare(source) {
+    const ticket = ++revision;
+    closeMenu();
+    status.textContent = "Preparing preview…";
     try {
-      const blob = await readClipboardImageBlob();
-      await ingestBlob(blob);
+      const compressed = await compressPreviewBlob(await source());
+      if (ticket !== revision) return;
+      pendingBlob = compressed;
+      clearExisting = false;
+      paint(URL.createObjectURL(compressed));
       status.textContent = readyText;
     } catch (err) {
-      status.textContent = err?.message || "Paste failed";
-    } finally {
-      pasteBtn.disabled = false;
+      if (ticket === revision) status.textContent = err?.message || "Preview failed";
+      return {ok:false, error:status.textContent};
     }
-  });
-
-  clearBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
+  }
+  pasteBtn.onclick = () => ingest(readClipboardImageBlob);
+  chooseBtn.onclick = () => { closeMenu(); file.click(); };
+  file.onchange = () => {
+    const image = file.files?.[0];
+    file.value = "";
+    if (image) ingest(() => image);
+  };
+  function useCover(cover) {
+    return ingest(async () => {
+      const response = await fetch(cover.url, {mode:"same-origin"});
+      if (!response.ok) throw new Error("Cannot load LoRA cover");
+      return response.blob();
+    });
+  }
+  loraBtn.onclick = async () => {
+    const ticket = ++revision;
+    try {
+      const items = await covers();
+      if (ticket !== revision || actions.hidden) return;
+      if (!items.length) {
+        closeMenu();
+        status.textContent = "Link a LoRA with a cover first.";
+        return;
+      }
+      if (items.length === 1) return useCover(items[0]);
+      const back = button("‹ Back");
+      back.onclick = () => { closeMenu(); trigger.click(); };
+      actions.replaceChildren(back);
+      for (const item of items) {
+        const row = button("");
+        row.classList.add("szpc-preview-source");
+        row.title = item.file;
+        const icon = document.createElement("img");
+        icon.src = item.url;
+        icon.alt = "";
+        const name = document.createElement("span");
+        name.textContent = item.name;
+        row.append(icon, name);
+        row.onclick = () => useCover(item);
+        actions.append(row);
+      }
+      back.focus({preventScroll:true});
+    } catch {
+      status.textContent = "Cannot load linked covers";
+    }
+  };
+  clearBtn.onclick = () => {
+    ++revision;
+    processing = null;
+    closeMenu();
     pendingBlob = null;
     clearExisting = Boolean(initialUrl);
     paint("");
     status.textContent = clearExisting ? "Preview will be removed on save" : "";
-  });
-
-  root.addEventListener("paste", async (e) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    for (const item of items) {
+  };
+  root.addEventListener("paste", e => {
+    for (const item of e.clipboardData?.items || []) {
       if (!item.type?.startsWith("image/")) continue;
       e.preventDefault();
       e.stopPropagation();
-      try {
-        await ingestBlob(item.getAsFile());
-        status.textContent = readyText;
-      } catch (err) {
-        status.textContent = err?.message || "Paste failed";
-      }
+      ingest(() => item.getAsFile());
       return;
     }
   });
-
   return {
     root,
     async uploadAfterSave(entityId) {
+      if (processing) {
+        const failure = await processing;
+        if (failure) return failure;
+      }
       const id = Number(entityId || 0);
       if (!id) return { ok: true };
       if (pendingBlob) {
@@ -384,7 +451,7 @@ export function mountPreviewEditor(
       return { ok: true };
     },
     hasPending() {
-      return Boolean(pendingBlob) || clearExisting;
+      return Boolean(processing || pendingBlob) || clearExisting;
     },
   };
 }

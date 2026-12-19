@@ -1,4 +1,4 @@
-import { attachTagEditor } from "../../components/tag_editor.js";
+import { makeField } from "./pair_field.js";
 import { CHEVRON_ICON_SVG, CLOSE_ICON_SVG, ERASER_ICON_SVG, COPY_ICON_SVG, GRIP_ICON_SVG, LOAD_ICON_SVG, RESET_ICON_SVG, SAVE_ICON_SVG, TEXT_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
 import { openConfirmPopup } from "./popup.js";
 import { bindInfoTip, hidePromptTip } from "./preview_tip.js";
@@ -9,7 +9,6 @@ import {
   makePairPreviewBtn,
   writeLoadedPreviewMeta,
 } from "./pair_preview.js";
-import { bindPromptAutocomplete } from "./autocomplete.js";
 import { EXTERNAL_TITLE, isExternalGroup } from "./external.js";
 import { confirmClearPair } from "./pair_load.js";
 import { getUiPref } from "./prefs.js";
@@ -18,65 +17,6 @@ import { baseShelfName } from "./titles.js";
 
 function isEnabled(group) {
   return group.enabled !== false;
-}
-
-const TEXTAREA_MIN_HEIGHT = 72;
-const TEXTAREA_MAX_HEIGHT = 800;
-
-function heightKeyFor(fieldKey) {
-  return fieldKey === "positive" ? "heightPositive" : "heightNegative";
-}
-
-function clampTextareaHeight(raw) {
-  const h = Math.round(Number(raw));
-  if (!Number.isFinite(h)) return 0;
-  if (h < TEXTAREA_MIN_HEIGHT || h > TEXTAREA_MAX_HEIGHT) return 0;
-  return h;
-}
-
-function makeField(group, key, labelText, { onChange, onPrompt }) {
-  const wrap = document.createElement("div");
-  wrap.className = "szpc-field";
-
-  const label = document.createElement("div");
-  label.className = `szpc-field-label szpc-field-label-${key}`;
-  label.textContent = labelText;
-
-  const area = document.createElement("textarea");
-  area.className = "szpc-textarea";
-  area.placeholder = labelText;
-  area.value = group[key] || "";
-  area.addEventListener("pointerdown", (e) => e.stopPropagation());
-  function notify() {
-    group[key] = area.value;
-    onPrompt?.(key, area.value);
-    onChange?.();
-  }
-  bindPromptAutocomplete(area, key);
-
-  const heightKey = heightKeyFor(key);
-  const saved = clampTextareaHeight(group[heightKey]);
-  if (saved) area.style.height = `${saved}px`;
-
-  // Persist only after a user resize (pointerup). ResizeObserver was rewriting
-  // heights on Comfy restart / fillDom reflow and wiping saved sizes.
-  function commitHeight() {
-    // Auto-sized Vue fields must not overwrite saved manual canvas heights.
-    if (area.closest("[data-testid='node-widget'], .lg-node-widget") &&
-        CSS.supports("field-sizing", "content")) return;
-    const h = clampTextareaHeight(area.getBoundingClientRect().height);
-    if (!h || group[heightKey] === h) return;
-    group[heightKey] = h;
-    onChange?.();
-  }
-  area.addEventListener("pointerup", commitHeight);
-  area.addEventListener("mouseup", commitHeight);
-
-  wrap.append(label, area);
-  const replace = attachTagEditor({
-    area, label, wrap, group, key, notify, autocomplete: bindPromptAutocomplete,
-  });
-  return { wrap, area, replace };
 }
 
 export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, onRename, onReorder, onDrop, onSavePair, onLoadPair, onCivitaiLoad, onReloadLoaded, onDuplicate, onBrowsePair, onBrowseCount }) {
@@ -365,7 +305,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
     const clearLoadedBtn = document.createElement("button");
     clearLoadedBtn.type = "button";
     clearLoadedBtn.className = "szpc-loaded-clear";
-    clearLoadedBtn.title = "Detach loaded name";
+    clearLoadedBtn.title = "Detach pair and release its linked LoRAs";
     clearLoadedBtn.innerHTML = CLOSE_ICON_SVG;
     clearLoadedBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -448,6 +388,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       const name = (group.loadedTitle || "").trim();
       const notes = (group.loadedDescription || "").trim();
       const loaded = Boolean(name);
+      card.classList.toggle("szpc-linked", loaded && !!group.linkedLoras?.length);
       browseNav.hidden = true;
       startBtn.hidden = loaded;
       loadedInfo.hidden = !loaded;
@@ -470,6 +411,9 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
         baseShelfName(group.title),
       );
       loadedLabel.title = shelf ? `Loaded: ${shelf} / ${name}` : `Loaded: ${name}`;
+      if (group.linkedLoras?.length) {
+        loadedLabel.title += "\nLinked LoRAs\n" + group.linkedLoras.map(l => l.lora).join("\n");
+      }
       previewBtn.hidden = !Boolean(loadedPreviewSrc(group));
       notesBtn.hidden = !notes;
       refreshCount(name);

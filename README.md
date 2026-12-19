@@ -62,6 +62,17 @@ Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager.
 - Click a name to select trigger groups, then **Append** or **Replace** the positive text. **+** appends a single group immediately. **?** opens Model Details.
 - If the button is hidden, enable **Show Triggers button for LoRA stacks and SZ Models** in Prompt Manager settings.
 
+## Linked LoRAs
+
+1. Connect the loader's **LORA_STACK** to the Prompt Manager. With multiple active loaders, choose **Linked LoRAs target** in the manager's gear menu.
+2. In **Save pair** or the library's pair editor, use **Linked LoRAs → + Add** to browse files or **Active LoRAs** to pick a loader row with both weights. Hover the image icon in either picker or the linked list to preview the cover. Selecting the same active row again resets its linked weights. Edit positive and negative in Text or Tags mode before saving. Only enabled tags go to the library. Saving updates the current pair. Closing the draft discards edits.
+3. Load or browse to the pair. Green rows are managed by the pair. An already enabled manual row keeps its position and weights. Hover for the owners. Manual weights take precedence, followed by the first requesting pair in graph order.
+4. Disable or detach the pair to release it. A shared row stays until the last owner releases it. Automatically added rows disappear. Previously disabled rows return to their old position and strengths.
+
+**Settings → SZ Toolkit → Prompt Manager → Apply linked LoRAs from prompt pairs** controls automatic stack management. Links are optional. Missing files produce a warning. A catalog hash can recover moved files after Smart Sync. Without a hash, keep the same relative path.
+
+Use **Load** to bind a pair. **Append** from another saved pair mixes text and clears the previous pair binding. Inserting trigger words into a linked pair keeps the binding. The frontend writes the resulting stack into the workflow. Headless API calls use the supplied stack as saved.
+
 ## Anima wiring
 
 Find **SZ LoRA Loader** under Loaders, **SZ Anima Smart Adapter** under Anima and both preset nodes under Tools.

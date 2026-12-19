@@ -15,6 +15,9 @@ import { openAddGroupPopup } from "./add_group.js";
 import { EXTERNAL_GROUP_ID, EXTERNAL_TITLE, displaySlotName, isExternalSlotName } from "./external.js";
 import { bindInfoTip, hidePromptTip } from "./preview_tip.js";
 import { confirmClearPair, confirmReplacePair, openLoadPairPopup } from "./pair_load.js";
+import { hidePreviewTip } from "../../lora/ullc/preview_tip.js";
+import { pairDraft, previewWithNotes } from "./pair_field.js";
+import { linkEditor } from "./linked_loras.js";
 import { openSavePairPopup } from "./pair_save.js";
 import { openExistingNamePicker } from "./save_name_picker.js";
 import {
@@ -354,6 +357,7 @@ function folderExpanded(name, { query, openMap }) {
 function makeItemRow(item, { name, meta, previewUrl, query = "", onEdit, onDuplicate, onDelete }) {
   const row = document.createElement("div");
   row.className = "szpc-mgr-item";
+  if (item.linkedLoras?.length) row.classList.add("szpc-linked");
 
   const info = document.createElement("div");
   info.className = "szpc-mgr-item-info";
@@ -612,12 +616,13 @@ function makePromptField(labelText, kind, value) {
   return { wrap, area };
 }
 
-function applyCivitaiToArea(area, anchor, promptNode) {
+function applyCivitaiToArea(area, anchor, promptNode, replace) {
   openCivitaiLoadPopup({ anchor, node: promptNode,
     onApply: (text, mode) => {
       if (!area) return;
       if (mode === "replace") area.value = text;
       else area.value = joinFields([area.value, text]);
+      replace?.(area.value, mode !== "replace");
       area.dispatchEvent(new Event("input", { bubbles: true }));
       area.focus();
     },
@@ -704,8 +709,10 @@ function openEditPromptPopup({ promptNode, preset, categories, onSaved }) {
     nested: true,
     centered: true,
     title: "Edit prompt",
-    width: 440,
+    onClose: hidePreviewTip,
+    width: 620,
     render(body, { close }) {
+      body.classList.add("szpc-save-pair");
       const title = document.createElement("input");
       title.className = "szpc-popup-input";
       title.type = "text";
@@ -735,18 +742,19 @@ function openEditPromptPopup({ promptNode, preset, categories, onSaved }) {
       desc.value = preset.description || "";
 
       const previewHost = document.createElement("div");
+      const links = linkEditor(promptNode, preset.linkedLoras);
       const previewEditor = mountPreviewEditor(previewHost, {
+        covers: links.covers,
         initialUrl: preset.hasPreview ? presetPreviewUrl(preset, "edit") : "",
       });
 
-      const pos = makePromptField("positive", "positive", preset.positive);
-      const neg = makePromptField("negative", "negative", preset.negative);
+      const [pos, neg] = pairDraft(preset).fields;
 
       const promptTools = document.createElement("div");
       promptTools.className = "szpc-mgr-prompt-tools";
       if (getUiPref("civitaiToolkitImport")) {
         promptTools.appendChild(
-          makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode)),
+          makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode, pos.replace)),
         );
       }
 
@@ -815,7 +823,9 @@ function openEditPromptPopup({ promptNode, preset, categories, onSaved }) {
         }
         confirm.disabled = true;
         try {
+          if (links.snapshot().length) await links.ready;
           const result = await updatePreset({
+            linkedLoras: links.snapshot(),
             id: preset.id,
             title: nextTitle,
             description: desc.value.trim(),
@@ -886,12 +896,12 @@ function openEditPromptPopup({ promptNode, preset, categories, onSaved }) {
 
       const fixed = document.createElement("div");
       fixed.className = "szpc-popup-fixed";
-      fixed.append(nameRow, categoryRow, desc, previewHost);
+      fixed.append(nameRow, categoryRow);
 
       const scroll = document.createElement("div");
       scroll.className = "szpc-popup-scroll";
       if (promptTools.childNodes.length) scroll.appendChild(promptTools);
-      scroll.append(pos.wrap, neg.wrap);
+      scroll.append(pos.wrap, neg.wrap, links.root, previewWithNotes(previewHost, desc));
 
       const footer = document.createElement("div");
       footer.className = "szpc-popup-footer";
@@ -966,7 +976,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
         collapsed: false,
         loadedTitle: (slot.loadedTitle || "").trim(),
         loadedCategory: (slot.loadedCategory || "").trim(),
-        loadedDescription: (slot.loadedDescription || "").trim(),
+        loadedDescription: (slot.loadedDescription || "").trim(), linkedLoras: slot.loadedTitle ? slot.linkedLoras || [] : [],
       }));
 
       function slotTitleError(name, exceptIndex) {
@@ -1054,7 +1064,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
               collapsed: false,
               loadedTitle: (slot.loadedTitle || "").trim(),
               loadedCategory: (slot.loadedCategory || "").trim(),
-              loadedDescription: (slot.loadedDescription || "").trim(),
+              loadedDescription: (slot.loadedDescription || "").trim(), linkedLoras: slot.loadedTitle ? slot.linkedLoras || [] : [],
             });
             paintSlots();
           });
@@ -1121,6 +1131,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
           savePairBtn.addEventListener("click", (e) => {
             e.stopPropagation();
             openSavePairPopup({
+              promptNode,
               nested: true,
               anchor: savePairBtn,
               group: slot,
@@ -1146,6 +1157,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
                 const apply = () => {
                   slot.positive = preset.positive || "";
                   slot.negative = preset.negative || "";
+                  slot.linkedLoras = preset.linkedLoras || [];
                   slot.loadedTitle = (preset.title || "").trim();
                   slot.loadedCategory = (preset.category || "").trim();
                   slot.loadedDescription = (preset.description || "").trim();
@@ -1164,6 +1176,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
               onAppend: (preset) => {
                 slot.positive = joinFields([slot.positive, preset.positive]);
                 slot.negative = joinFields([slot.negative, preset.negative]);
+                slot.linkedLoras = [];
                 slot.loadedTitle = "";
                 slot.loadedCategory = "";
                 slot.loadedDescription = "";
@@ -1187,6 +1200,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
               onConfirm: () => {
                 slot.positive = "";
                 slot.negative = "";
+                slot.linkedLoras = [];
                 slot.loadedTitle = "";
                 slot.loadedCategory = "";
                 slot.loadedDescription = "";
@@ -1208,7 +1222,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
 
           if (getUiPref("civitaiToolkitImport")) {
             toolbar.appendChild(
-              makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode)),
+              makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode, pos.replace)),
             );
           }
 
@@ -1252,6 +1266,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
             clearBtn.addEventListener("click", (e) => {
               e.stopPropagation();
               hidePromptTip();
+              slot.linkedLoras = [];
               slot.loadedTitle = "";
               slot.loadedCategory = "";
               slot.loadedDescription = "";
@@ -1348,7 +1363,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
             enabled: slot.enabled !== false,
             loadedTitle: (slot.loadedTitle || "").trim(),
             loadedCategory: (slot.loadedCategory || "").trim(),
-            loadedDescription: (slot.loadedDescription || "").trim(),
+            loadedDescription: (slot.loadedDescription || "").trim(), linkedLoras: slot.loadedTitle ? slot.linkedLoras || [] : [],
           }))
           .filter((slot) => slot.title && slotHasPrompt(slot));
         if (!nextName) {
@@ -1943,6 +1958,7 @@ function paintPromptsTab(listEl, { promptNode, presets, categories, showEmpty, i
                 preset.title || "Untitled",
               );
               const result = await savePreset({
+                linkedLoras: preset.linkedLoras || [],
                 category: preset.category || categoryName,
                 title: name,
                 description: preset.description || "",

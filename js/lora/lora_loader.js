@@ -1,16 +1,20 @@
+import { registerLinks } from "../core/dependencies.js";
+import { notifyConnections } from "../core/connections.js";
+import { reconcile } from "../core/lora_links.js";
 import { registerNode, toolbarButton } from "../ui.js";
 import { app } from "../../../scripts/app.js";
 import { loadConfig } from "./ullc/config.js";
 import { injectStyles } from "./ullc/styles.js";
 import {
   clearEntryDisplay,
+  getCachedCivitaiModels,
   openLoraDetails,
   onCivitaiMetaReady,
   prefetchCivitaiMeta,
   seedEntryDisplay,
   syncEntriesDisplayFromCache,
 } from "./ullc/civitai_toolkit_info.js";
-import { fetchLoraTree, healMissingLoraPaths } from "./ullc/lora_tree.js";
+import { fetchLoraTree, healMissingLoraPaths, isLoraMissing } from "./ullc/lora_tree.js";
 import { openLoraBrowser } from "./ullc/lora_browser.js";
 import { makeRow } from "./ullc/lora_row.js";
 import {
@@ -340,9 +344,11 @@ registerNode(config.node_class, {
         resizeNode();
       }
 
+      let refreshLinks;
       function persist() {
         if (dataWidget) {
           dataWidget.value = serializeLorasData(entries, loadedPreset);
+          notifyConnections(node);
         }
         node.setDirtyCanvas(true, true);
       }
@@ -636,7 +642,8 @@ registerNode(config.node_class, {
       // (unique basename match). Shared by create and workflow configure.
       function refreshTreeAndHeal() {
         return fetchLoraTree().then(() => {
-          const healed = healMissingLoraPaths(entries);
+          const healed = healMissingLoraPaths(entries.filter(e => !e.szLink));
+          refreshLinks?.();
           if (healed.length) {
             for (const entry of healed) {
               clearEntryDisplay(entry);
@@ -696,6 +703,7 @@ registerNode(config.node_class, {
           seedEntryDisplay(entry);
           entries.push(entry);
         }
+        refreshLinks?.();
         // Replace rebinds to the loaded preset; Merge keeps the current bind.
         if (meta.mode === "replace") setLoaded(meta.loaded || null);
         persist();
@@ -822,7 +830,22 @@ registerNode(config.node_class, {
       // Background: when SZ Models index is ready/refreshed, update persisted
       // display fields only if something changed — then one re-render.
       // Subsequent Comfy loads paint instantly from loras_data (no flicker).
+      refreshLinks = registerLinks(node, {
+        models: getCachedCivitaiModels,
+        exists: path => !isLoraMissing(path),
+        apply(requests) {
+          if (!requests.length && !entries.some(e => e.szLink)) return;
+          const next = reconcile(entries, requests);
+          for (const entry of next) if (entry.szLink) seedEntryDisplay(entry);
+          if (JSON.stringify(next) === JSON.stringify(entries)) return;
+          entries = next;
+          persist();
+          render();
+          resizeNode();
+        },
+      });
       const unsubMeta = onCivitaiMetaReady(() => {
+        refreshLinks();
         if (syncEntriesDisplayFromCache(entries)) {
           persist();
           render();

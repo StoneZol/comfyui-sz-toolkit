@@ -1,3 +1,6 @@
+import { hidePreviewTip } from "../../lora/ullc/preview_tip.js";
+import { pairDraft, previewWithNotes } from "./pair_field.js";
+import { linkEditor } from "./linked_loras.js";
 import { openConfirmPopup, openPopup } from "./popup.js";
 import { listCategories, listPresets, savePreset } from "./api.js";
 import { baseShelfName } from "./titles.js";
@@ -14,10 +17,8 @@ import {
   wrapShelfInput,
 } from "./shelf_paths.js";
 
-export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
+export function openSavePairPopup({ anchor, promptNode, group, onSaved, nested = false }) {
   const defaultCategory = baseShelfName(group?.title);
-  const positive = group?.positive || "";
-  const negative = group?.negative || "";
   const loadedTitle = (group?.loadedTitle || "").trim();
   const loadedCategory = (group?.loadedCategory || "").trim();
   const loadedDescription = (group?.loadedDescription || "").trim();
@@ -35,25 +36,16 @@ export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
     return;
   }
 
-  if (!positive.trim() && !negative.trim()) {
-    openConfirmPopup({
-      nested,
-      anchor,
-      title: "Save pair",
-      message: "Write a prompt first.",
-      confirmLabel: "OK",
-      showCancel: false,
-      danger: false,
-    });
-    return;
-  }
-
   return openPopup({
     nested,
     anchor,
     title: "Save pair",
-    width: 420,
+    width: 620,
+    onClose: hidePreviewTip,
     render(body, { close }) {
+      body.classList.add("szpc-save-pair");
+      const draft = pairDraft(group);
+      const links = linkEditor(promptNode, group.linkedLoras);
       const title = document.createElement("input");
       title.className = "szpc-popup-input";
       title.type = "text";
@@ -112,6 +104,7 @@ export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
 
       const previewHost = document.createElement("div");
       let previewEditor = mountPreviewEditor(previewHost, {
+        covers: links.covers,
         initialUrl:
           group?.loadedHasPreview && group?.loadedPresetId
             ? presetPreviewUrl(group.loadedPresetId, "1")
@@ -153,6 +146,7 @@ export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
               id: preset.id,
               name: preset.title || "",
               group: preset.category || "",
+              linkedLoras: preset.linkedLoras,
               description: preset.description || "",
               hasPreview: Boolean(preset.hasPreview),
             }));
@@ -161,12 +155,14 @@ export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
             title.value = item.name;
             category.value = item.group;
             existingPresetId = Number(item.id || 0);
+            links.existing(item.linkedLoras);
             if (!desc.value.trim()) desc.value = item.description || "";
             title.classList.remove("invalid");
             category.classList.remove("invalid");
             armOverwrite(`Will overwrite in ${item.group}: ${item.name}`);
             previewHost.replaceChildren();
             previewEditor = mountPreviewEditor(previewHost, {
+              covers: links.covers,
               initialUrl: item.hasPreview && existingPresetId
                 ? presetPreviewUrl(existingPresetId, String(Date.now()))
                 : "",
@@ -219,9 +215,18 @@ export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
           category.focus();
           return;
         }
+        const saved = draft.snapshot();
+        const { positive, negative } = saved;
+        if (!positive.trim() && !negative.trim()) {
+          errorEl.textContent = "Write a prompt first";
+          return;
+        }
         confirm.disabled = true;
         try {
+          if (links.snapshot().length) await links.ready;
+          const linkedLoras = links.snapshot();
           const result = await savePreset({
+            linkedLoras,
             category: shelf,
             title: name,
             description: desc.value.trim(),
@@ -247,6 +252,8 @@ export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
             }
             hasPreview = Boolean(previewResult.hasPreview);
           }
+          Object.assign(group, saved);
+          group.linkedLoras = linkedLoras;
           group.loadedTitle = name;
           group.loadedCategory = shelf;
           group.loadedDescription = desc.value.trim();
@@ -294,7 +301,16 @@ export function openSavePairPopup({ anchor, group, onSaved, nested = false }) {
       });
 
       actions.appendChild(confirm);
-      body.append(nameRow, categoryRow, desc, previewHost, errorEl, actions);
+      const fixed = document.createElement("div");
+      fixed.className = "szpc-popup-fixed";
+      fixed.append(nameRow, categoryRow);
+      const scroll = document.createElement("div");
+      scroll.className = "szpc-popup-scroll";
+      scroll.append(...draft.fields.map(field => field.wrap), links.root, previewWithNotes(previewHost, desc));
+      const footer = document.createElement("div");
+      footer.className = "szpc-popup-footer";
+      footer.append(errorEl, actions);
+      body.append(fixed, scroll, footer);
       requestAnimationFrame(() => title.focus());
 
       listCategories()

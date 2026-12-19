@@ -220,7 +220,14 @@ def check(directory):
     db = pack.modules.prompt.routes.db
     check_autocomplete(db.autocomplete)
     assert db.save_preset("test", "example", positive="apple")["ok"]
-    assert db.list_presets("test")["presets"][0]["positive"] == "apple"
+    original = db.list_presets("test")["presets"][0]
+    assert original["positive"] == "apple" and original["linkedLoras"] == []
+    links = [{"lora": "a/example.safetensors", "hash": "a"*64, "strengthModel": 0.75, "strengthClip": 0.0}]
+    assert db.save_preset("test", "example", positive="apple", overwrite=True, linked_loras=links)["ok"]
+    assert db.update_preset(original["id"], description="note")["ok"]
+    assert db.list_presets("test", recursive=True)["presets"][0]["linkedLoras"] == links
+    assert db.update_preset(original["id"], linked_loras=[])["ok"]
+    assert db.list_presets()["presets"][0]["linkedLoras"] == []
     assert pack.modules.saver.ais.api.list_patterns() == []
     extra = {"workflow": {"nodes": []}}
     prompt = {"1": {"class_type": "SZPromptManager", "inputs": {}}}

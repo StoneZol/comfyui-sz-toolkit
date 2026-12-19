@@ -4,6 +4,7 @@ Read the [root guide](../AGENTS.md) and the matching module guide before editing
 
 | JS subtree | Companion guide |
 | --- | --- |
+| core/ | [Connections and linked LoRAs](../DESIGN.md#explicit-connections-and-linked-loras) |
 | prompt/ | [prompt](../modules/prompt/AGENTS.md) |
 | loader/ | [loader](../modules/loader/AGENTS.md) |
 | saver/ | [saver](../modules/saver/AGENTS.md) |

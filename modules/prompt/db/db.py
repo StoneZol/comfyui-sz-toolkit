@@ -5,6 +5,7 @@ from __future__ import annotations
 from ....core.storage import data_dir
 
 import json
+import math
 import os
 import re
 import sqlite3
@@ -248,6 +249,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_presets_category_id ON presets(category_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_templates_folder_id ON templates(folder_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_templates_name ON templates(name)")
+    if "linked_loras" not in _table_columns(conn, "presets"):
+        conn.execute("ALTER TABLE presets ADD COLUMN linked_loras TEXT NOT NULL DEFAULT '[]'")
     if _table_columns(conn, "presets") and "preview_path" not in _table_columns(conn, "presets"):
         conn.execute(
             "ALTER TABLE presets ADD COLUMN preview_path TEXT NOT NULL DEFAULT ''"
@@ -718,6 +721,35 @@ def _preset_has_preview(rel: str) -> bool:
     return bool(path and os.path.isfile(path))
 
 
+def _linked_loras(items):
+    if not isinstance(items, list):
+        raise ValueError("Expected a list of linked LoRAs")
+    links = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid linked LoRA")
+        name = str(item.get("lora") or "").replace("\\", "/")
+        if not name or ":" in name or any(part in ("", ".", "..") for part in name.split("/")):
+            raise ValueError("Expected a relative LoRA path")
+        digest = str(item.get("hash") or "").lower()
+        if digest and (len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+            raise ValueError("Invalid LoRA SHA-256")
+        link = {"lora": name, "hash": digest}
+        for key in ("strengthModel", "strengthClip"):
+            weight = float(item.get(key, 1))
+            if not math.isfinite(weight):
+                raise ValueError("Invalid LoRA strength")
+            link[key] = weight
+        links.append(link)
+    return links
+
+
+def _write_links(conn, preset_id, items):
+    if items is not None:
+        conn.execute("UPDATE presets SET linked_loras=? WHERE id=?",
+                     (json.dumps(_linked_loras(items), ensure_ascii=False), preset_id))
+
+
 def _preset_row(row: sqlite3.Row) -> Dict:
     keys = row.keys()
     preview = ""
@@ -730,6 +762,7 @@ def _preset_row(row: sqlite3.Row) -> Dict:
         "positive": row["positive"] or "",
         "negative": row["negative"] or "",
         "category": row["category"] or "",
+        "linkedLoras": json.loads(row["linked_loras"] or "[]"),
         "previewPath": preview,
         "hasPreview": _preset_has_preview(preview),
     }
@@ -742,6 +775,7 @@ def save_preset(
     positive: str = "",
     negative: str = "",
     overwrite: bool = False,
+    linked_loras=None,
 ) -> Dict:
     shelf, name = _split_path_name(category, title)
     pos = positive or ""
@@ -789,6 +823,7 @@ def save_preset(
                     (category_id, name, note, pos, neg),
                 )
                 preset_id = int(cur.lastrowid)
+            _write_links(conn, preset_id, linked_loras)
             preview_row = conn.execute(
                 "SELECT preview_path FROM presets WHERE id = ?",
                 (preset_id,),
@@ -829,6 +864,7 @@ def list_presets(category: str = "", recursive: bool = False) -> Dict:
                         presets.description,
                         presets.positive,
                         presets.negative,
+                        presets.linked_loras,
                         presets.preview_path,
                         categories.name AS category
                     FROM presets
@@ -846,6 +882,7 @@ def list_presets(category: str = "", recursive: bool = False) -> Dict:
                         presets.description,
                         presets.positive,
                         presets.negative,
+                        presets.linked_loras,
                         presets.preview_path,
                         categories.name AS category
                     FROM presets
@@ -864,6 +901,7 @@ def list_presets(category: str = "", recursive: bool = False) -> Dict:
                         presets.description,
                         presets.positive,
                         presets.negative,
+                        presets.linked_loras,
                         presets.preview_path,
                         categories.name AS category
                     FROM presets
@@ -1186,6 +1224,7 @@ def _parse_template_slots(raw) -> List[Dict]:
                 "loadedTitle": loaded_title,
                 "loadedCategory": loaded_category,
                 "loadedDescription": loaded_description,
+                "linkedLoras": _linked_loras(item.get("linkedLoras", [])) if isinstance(item, dict) else [],
             }
         )
     return slots
@@ -1579,6 +1618,7 @@ def update_preset(
     positive: Optional[str] = None,
     negative: Optional[str] = None,
     overwrite: bool = False,
+    linked_loras=None,
 ) -> Dict:
     with _lock:
         conn = _connect()
@@ -1672,6 +1712,7 @@ def update_preset(
                     int(preset_id),
                 ),
             )
+            _write_links(conn, preset_id, linked_loras)
             conn.commit()
             result = {
                 "ok": True,

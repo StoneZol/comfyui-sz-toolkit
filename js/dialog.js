@@ -671,15 +671,21 @@ export function openNodeSettings(node, title, options = []) {
             for (const option of [...options, receive]) {
                 const row = document.createElement("label");
                 row.className = "sz-option";
-                const toggle = document.createElement("input");
-                toggle.type = "checkbox";
-                toggle.setAttribute("role", "switch");
+                const toggle = document.createElement(option.choices ? "select" : "input");
+                if (option.choices) {
+                    for (const [value, label] of option.choices) toggle.add(new Option(label, value));
+                    toggle.value = String(option.value ?? "");
+                    toggle.style.maxWidth = "200px";
+                } else {
+                    toggle.type = "checkbox";
+                    toggle.setAttribute("role", "switch");
+                    toggle.checked = Boolean(option.value);
+                }
                 toggle.setAttribute("aria-label", option.label);
-                toggle.checked = Boolean(option.value);
                 toggle.addEventListener("change", () => {
                     node.graph?.beforeChange?.();
                     try {
-                        option.set(toggle.checked);
+                        option.set(option.choices ? toggle.value : toggle.checked);
                         node.setDirtyCanvas?.(true, true);
                     } finally {
                         node.graph?.afterChange?.();

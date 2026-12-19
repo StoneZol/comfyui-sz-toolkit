@@ -343,6 +343,57 @@ const CSS = `
   margin: 4px 0 8px;
 }
 
+.szpc-links {flex:none; min-width:0; border:1px solid var(--border-color,#555); border-radius:8px; padding:7px}
+.szpc-links-bar {display:flex; align-items:center; gap:6px; font-size:12px}
+.szpc-links-bar strong {margin-right:auto; color:#87dbac}
+.szpc-save-pair .szpc-popup-scroll > * {flex:none; min-width:0}
+.szpc-save-pair .szpc-textarea {
+  width:100%; box-sizing:border-box; min-height:72px;
+  font-family:inherit; font-size:13px; line-height:1.5; background:var(--comfy-input-bg,#222); color:var(--input-text,#eee);
+  border:1px solid var(--border-color,#555); border-radius:6px; padding:8px;
+}
+.szpc-save-pair .szpc-field-label {font-size:12px; font-weight:600; margin-bottom:2px}
+.szpc-preview-notes {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:stretch;
+  gap:12px;
+}
+.szpc-preview-notes > div {flex:0 1 182px; min-width:0}
+.szpc-preview-notes .szpc-pair-preview-thumb {box-sizing:border-box; max-width:100%}
+.szpc-preview-notes .szpc-popup-textarea {
+  flex:1 1 210px;
+  min-width:0;
+  min-height:96px;
+  width:auto;
+  resize:none;
+  field-sizing:content;
+  overflow-wrap:anywhere;
+}
+.szpc-links-rows {
+  max-height:190px; overflow:auto; overscroll-behavior:contain;
+  container-type:inline-size;
+}
+.szpc-link-row {
+  display:grid; grid-template-columns:minmax(0,1fr) 64px 64px 26px;
+  gap:6px; align-items:center; padding:6px 8px; font-size:12px;
+}
+.szpc-link-head {
+  color:var(--descrip-text,#aaa); font-weight:600; padding-block:8px 4px;
+}
+.szpc-link-file {border-radius:5px; background:#232326; color:#ddd}
+.szpc-link-file + .szpc-link-file {margin-top:3px}
+.szpc-link-file:hover,.szpc-link-file:focus-within {background:#34343a}
+.szpc-link-identity {display:flex; min-width:0; align-items:center; gap:6px}
+.szpc-link-row input.szpc-popup-input {
+  width:100%; min-width:0; box-sizing:border-box; padding:4px;
+  font-variant-numeric:tabular-nums; background:#ffffff0b;
+}
+.szpc-link-row .szpc-popup-btn {padding:3px; min-width:0; width:26px}
+@container (max-width:430px) {
+  .szpc-link-identity .szfll-base-model {display:none}
+  .szpc-link-row {grid-template-columns:minmax(0,1fr) 54px 54px 24px; padding-inline:3px; gap:4px}
+}
 .sz-dialog-body.szpc-triggers {
   display:flex; flex-direction:column; gap:8px; overflow:hidden; min-height:0;
 }
@@ -447,6 +498,7 @@ const CSS = `
 }
 
 .szpc-pair-preview-thumb {
+  position: relative;
   width: 180px;
   height: 220px;
   border-radius: 8px;
@@ -465,7 +517,7 @@ const CSS = `
   background: var(--comfy-input-bg, #2a2a2e);
 }
 
-.szpc-pair-preview-thumb img {
+.szpc-pair-preview-thumb > img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -477,11 +529,40 @@ const CSS = `
   display: none !important;
 }
 
-.szpc-pair-preview-edit-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.szpc-pair-preview-thumb .szpc-preview-trigger {
+  position:absolute;
+  bottom:8px;
+  inset-inline:8px;
+  background:#202025ed;
+  color:#eee;
+  min-height:30px;
 }
+.szpc-pair-preview-thumb:not(.is-empty,:hover,:focus-within) .szpc-preview-trigger {
+  opacity:0;
+}
+.szpc-pair-preview-edit-actions {
+  position:absolute;
+  inset:0 0 40px;
+  padding:8px;
+  background:#17171bf2;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.szpc-pair-preview-edit-actions .szpc-popup-btn {
+  flex:none;
+  min-height:30px;
+  justify-content:center;
+}
+.szpc-pair-preview-edit-actions .szpc-preview-source {
+  justify-content:flex-start;
+  gap:6px;
+  text-align:left;
+}
+.szpc-preview-source img { width:32px; height:40px; object-fit:cover; border-radius:4px; }
+.szpc-preview-source span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 .szpc-pair-preview-edit-status {
   min-height: 1.2em;
@@ -1382,6 +1463,14 @@ const CSS = `
   color: var(--input-text, #ddd);
   box-sizing: border-box;
 }
+
+.szpc-preset-item.szpc-linked,
+.szpc-mgr-item.szpc-linked,
+.szpc-existing-list .szpc-pick-item.szpc-linked:not(.selected):not(:hover) {
+  background: #203a32;
+  border-color: #51bb89;
+}
+.szpc-linked .szpc-preset-name, .szpc-linked .szpc-mgr-item-name {color:#a7e9c5}
 
 .szpc-preset-head {
   display: flex;

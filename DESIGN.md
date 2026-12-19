@@ -32,6 +32,13 @@ Prompt Manager returns its strings without changing connections or writing a glo
 
 Only the saved API prompt receives copied encoder nodes with resolved text. The execution graph and frontend workflow are never edited. Iterate and Save New reuse the resolved prompt snapshot. No metadata is encoded when stripping is enabled.
 
+## Explicit connections and linked LoRAs
+
+- js/core/connections.js resolves only SZ_LORA_STACK inputs in the current graph, including reroutes with cycle protection. Triggers reads all connected active loaders. Automatic writes use a single target, chosen by sz_lora_target when multiple loaders are active.
+- js/core/dependencies.js coalesces changes in a microtask per graph. Nodes register read or apply callbacks in a WeakMap. Recompute owners from enabled, bound pairs on graph restoration, connection changes, settings changes and pair transitions. Releasing one owner keeps all other requests intact.
+- js/core/lora_links.js resolves paths and SHA-256 using the live SZ Models listing. Reconciliation first reconstructs the manual stack, then adds requested rows in graph and pair order. A disabled row carries its original entry and index in szLink. Manual active rows keep their weights. The first request wins among automatic rows.
+- The presets.linked_loras JSON column defaults to an empty array. An omitted API field preserves existing links and an explicit empty array clears them. Templates and workflow groups carry linkedLoras. Loader entries carry szLink only in workflow state. Python generation reads the effective entries without loading models for the lazy wire.
+
 ## LoRA stack contract
 
 SZ LoRA Loader owns the node ID and stack parser. Both legacy arrays and objects with an entries array preserve row numbering. The Anima adapter reads this contract and verifies the direct MODEL link and common base. All model-specific translation stays in the adapter. CLIP remains on the loader branch. Size and value libraries share sz-toolkit/tools/presets.sqlite. Saved LoRA stacks live in sz-toolkit/lora/lora_presets.sqlite.

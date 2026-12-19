@@ -49,6 +49,7 @@ const DESC_PREVIEW_CHARS = 60;
 function makePromptCard(preset, { onLoad, onAppend, query = "" }) {
     const card = document.createElement("div");
     card.className = "szpc-preset-item";
+    if (preset.linkedLoras?.length) card.classList.add("szpc-linked");
 
     const head = document.createElement("div");
     head.className = "szpc-preset-head";

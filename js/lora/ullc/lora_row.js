@@ -11,6 +11,10 @@ import { bindPreviewHover } from "./preview_tip.js";
 export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, showClipStrength, onDragStart, onDragOver, onDrop, onDragEnd, onPriorityChange, currentPriority }) {
   const row = document.createElement("div");
   row.className = rowClassName(entry);
+  if (entry.szLink) {
+    const {owners, manual} = entry.szLink;
+    row.title = [manual ? "Manual LoRA · used by" : "Linked to", ...owners].join("\n");
+  }
   // Row itself isn't draggable - only the dedicated drag handle icon
   // triggers a drag, so clicking the toggle/priority/strength/trash
   // controls never gets mistaken for a drag gesture. The row still needs
@@ -155,7 +159,7 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
     }
     if (!missing) {
       const bm = (fields.baseModel || "").trim();
-      if (bm) name.title = bm;
+      if (bm || row.title) name.title = [bm, row.title].filter(Boolean).join("\n");
       else name.removeAttribute("title");
     }
   }
@@ -386,6 +390,7 @@ export function rowClassName(entry) {
   let cls = "szfll-row";
   if (!entry.enabled) cls += " disabled";
   if (entry.enabled) cls += " enabled-highlight";
+  if (entry.szLink && !entry.szLink.manual) cls += " linked-prompt";
   if (isLoraMissing(entry.lora)) cls += " missing";
   return cls;
 }

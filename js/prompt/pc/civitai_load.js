@@ -1,7 +1,8 @@
 import { openPopup } from "./popup.js";
 import { fetchCivitaiLoras, modelDisplayName, modelCoverUrl } from "./civitai_toolkit.js";
 import { bindManagerWheel, button, el, events, folderLevel, match } from "../../models/library.js";
-import { connectedStacks, resolveStacks } from "./stack_inputs.js";
+import { connectedStacks, subscribe } from "../../core/connections.js";
+import { resolveStacks } from "./stack_inputs.js";
 import { joinFields } from "./join.js";
 
 let coverTip = null;
@@ -47,12 +48,13 @@ export function openCivitaiLoadPopup({ node, anchor, onApply }) {
   const sources = connectedStacks(node);
   let active = sources.length > 0;
   let models = [], groups = resolveStacks(sources, models);
-  let folder = "", error = "", loading = true, refresh;
+  let folder = "", error = "", loading = true, refresh, unsubscribe;
 
   return openPopup({
     title: "Triggers", anchor, nested: true, width: 410, trackSize: true,
     blocking: !!anchor?.closest(".sz-dialog-backdrop"), dismissOutside: true,
     onClose() {
+      unsubscribe?.();
       events.removeEventListener("change", refresh);
       hideCoverTip();
     },
@@ -184,6 +186,13 @@ export function openCivitaiLoadPopup({ node, anchor, onApply }) {
         groups = resolveStacks(connectedStacks(node), models);
         render();
       };
+      if (node) unsubscribe = subscribe(node, () => {
+        const next = connectedStacks(node);
+        activeTab.disabled = !next.length;
+        if (!next.length) active = false;
+        groups = resolveStacks(next, models);
+        render();
+      });
       events.addEventListener("change", refresh);
       refresh();
       render();

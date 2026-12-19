@@ -1,3 +1,4 @@
+import { registerLinks } from "../core/dependencies.js";
 import { bindStackInputs } from "./pc/stack_inputs.js";
 import { bindPromptWheel } from "./pc/wheel.js";
 import { createPromptPreview } from "./pc/preview.js";
@@ -691,6 +692,19 @@ registerNode(config.node_class, {
             const groupsWrap =
                 document.createElement("div");
             groupsWrap.className = "szpc-groups";
+            const linkWarning = document.createElement("small");
+            linkWarning.style.color = "#ffbc73";
+            linkWarning.hidden = true;
+            header.append(linkWarning);
+            const refreshLinks = registerLinks(node, {
+                groups: () => groups,
+                enabled: () => getUiPref("linkedLoras"),
+                warn(message) {
+                    linkWarning.hidden = !message;
+                    linkWarning.textContent = message.split("\n")[0];
+                    linkWarning.title = message;
+                },
+            });
             root.append(header, groupsWrap);
             bindPromptWheel(root, groupsWrap);
 
@@ -818,7 +832,15 @@ registerNode(config.node_class, {
                 paintLoadedTemplate();
             }
 
+            let linkState = "";
             function persist() {
+                for (const group of groups) if (!group.loadedTitle) delete group.linkedLoras;
+                const state = JSON.stringify(groups.filter(g => g.linkedLoras?.length)
+                    .map(g => [g.id, g.enabled, g.loadedTitle, g.linkedLoras]));
+                if (state !== linkState) {
+                    linkState = state;
+                    refreshLinks();
+                }
                 preview.schedule();
                 if (!dataWidget) return;
                 const safeGroups = groups.map(
@@ -1195,9 +1217,14 @@ registerNode(config.node_class, {
                         onDrop: dropGroup,
                         onSavePair: (anchor) =>
                             openSavePairPopup({
+                                promptNode: node,
                                 anchor,
                                 group,
                                 onSaved: (name, meta) => {
+                                    for (const key of ["positive", "negative"]) {
+                                        card.setField(key, group[key], true);
+                                        writeShadow(group, key, group[key]);
+                                    }
                                     card.setLoadedTitle(
                                         name,
                                         group.loadedCategory,
@@ -1321,20 +1348,16 @@ registerNode(config.node_class, {
                                                 text,
                                             ]);
                                     }
-                                    group.loadedTitle = "";
-                                    group.loadedCategory =
-                                        "";
-                                    group.loadedDescription =
-                                        "";
-                                    clearLoadedPreviewMeta(
-                                        group,
-                                    );
+                                    // Editing triggers must not release the LoRA that supplied them.
+                                    if (!group.linkedLoras?.length) {
+                                        group.loadedDescription = "";
+                                        card.setLoadedTitle("", "");
+                                    }
                                     card.setField(
                                         "positive",
                                         group.positive,
                                         mode !== "replace",
                                     );
-                                    card.setLoadedTitle("");
                                     writeShadow(
                                         group,
                                         "positive",
@@ -1391,52 +1414,7 @@ registerNode(config.node_class, {
                                 });
                                 return;
                             }
-                            group.positive =
-                                preset.positive || "";
-                            group.negative =
-                                preset.negative || "";
-                            group.loadedTitle = (
-                                preset.title || ""
-                            ).trim();
-                            group.loadedCategory = (
-                                preset.category || ""
-                            ).trim();
-                            group.loadedDescription = (
-                                preset.description || ""
-                            ).trim();
-                            reconcileBrowseShelf(
-                                group,
-                                group.loadedCategory,
-                            );
-                            card.setField(
-                                "positive",
-                                group.positive,
-                            );
-                            card.setField(
-                                "negative",
-                                group.negative,
-                            );
-                            card.setLoadedTitle(
-                                group.loadedTitle,
-                                group.loadedCategory,
-                                {
-                                    id: preset.id || 0,
-                                    hasPreview: Boolean(
-                                        preset.hasPreview,
-                                    ),
-                                },
-                            );
-                            writeShadow(
-                                group,
-                                "positive",
-                                group.positive,
-                            );
-                            writeShadow(
-                                group,
-                                "negative",
-                                group.negative,
-                            );
-                            persist();
+                            applyPairPreset(group, card, preset);
                         },
                         onDuplicate: () =>
                             duplicateGroup(group),
@@ -1506,6 +1484,7 @@ registerNode(config.node_class, {
                     negative: source.negative || "",
                     positiveTagMode: source.positiveTagMode,
                     negativeTagMode: source.negativeTagMode,
+                    linkedLoras: source.linkedLoras?.slice(),
                     positiveMuted: source.positiveMuted?.slice(),
                     negativeMuted: source.negativeMuted?.slice(),
                     loadedTitle: (
@@ -1564,6 +1543,7 @@ registerNode(config.node_class, {
             }
 
             function applyPairPreset(group, card, preset) {
+                group.linkedLoras = preset.linkedLoras || [];
                 group.positive = preset.positive || "";
                 group.negative = preset.negative || "";
                 group.loadedTitle = (
@@ -1602,6 +1582,8 @@ registerNode(config.node_class, {
                     group.negative,
                 );
                 persist();
+                // The loader may have lost a row while the pair stayed unchanged.
+                if (group.linkedLoras.length) refreshLinks();
             }
 
             /** Keep pin if prompt is under it; otherwise raise browse root to the prompt folder. */
@@ -2479,6 +2461,7 @@ registerNode(config.node_class, {
                 openSettingsPopup({
                     node,
                     nodeSettings: {
+                        refreshLinks,
                         getExternalPrompt: () =>
                             findExternalIndex(groups) >= 0,
                         setExternalPrompt: (enabled) =>
@@ -2512,6 +2495,7 @@ registerNode(config.node_class, {
                 hideDataWidget(w);
                 const state = parseBlocksState(w?.value);
                 groups = state.groups;
+                linkState = "";
                 loadedStack = state.loadedStack;
                 loadedTemplate = state.loadedTemplate;
                 templateBrowseShelf =
@@ -2593,6 +2577,7 @@ registerNode(config.node_class, {
             }
 
             function onUiPrefsChanged() {
+                refreshLinks();
                 applyLibraryVisibility();
                 paintLoadedTemplate();
                 renderCards();
