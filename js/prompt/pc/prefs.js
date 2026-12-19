@@ -20,7 +20,7 @@ const DEFAULTS = {
   /** Skip Load-pair replace + Clear-pair confirms. */
   skipPairReplaceConfirm: false,
   /** Show Civitai button on pairs — import triggers from Toolkit local DB. */
-  civitaiToolkitImport: false,
+  civitaiToolkitImport: true,
   /** Preset section on nodes + Presets tab in the manager. */
   presetsEnabled: true,
   /** Template section on nodes + Templates tab in the manager. */
@@ -124,7 +124,7 @@ const globalToggles = {
   detectConflicts: "Detect positive / negative conflicts",
   highlightTags: "Highlight issues in tag fields",
   skipPairReplaceConfirm: "Skip confirmation when replacing or clearing a pair",
-  civitaiToolkitImport: "Show trigger import from SZ Models",
+  civitaiToolkitImport: "Show Triggers button for LoRA stacks and SZ Models",
   presetsEnabled: "Enable presets",
   templatesEnabled: "Enable templates",
   pairBrowse: "Show prompt pair navigation",

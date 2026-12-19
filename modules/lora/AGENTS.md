@@ -8,7 +8,7 @@
 
 ## Contract with Anima
 
-loras_data accepts an array or an object containing entries. Preserve row positions including disabled rows, paths, enabled flags and separate model/CLIP strengths. MODEL is output 0 and CLIP is output 1. [Anima](../anima/AGENTS.md) imports stack_entries and CONFIG directly and reads the serialized stack. Keep remapping in that module. IS_CHANGED tracks enabled LoRA file signatures for replacements under the same name.
+loras_data accepts an array or an object containing entries. Preserve row positions including disabled rows, paths, enabled flags and separate model/CLIP strengths. MODEL is output 0 and CLIP is output 1. Output 2 is LORA_STACK (SZ_LORA_STACK) with loader_id and entries. Keep old output indexes stable when restoring workflows. Prompt Manager uses the same serialized entries for interactive trigger selection. [Anima](../anima/AGENTS.md) imports stack_entries and CONFIG directly and reads the serialized stack. Keep remapping in that module. IS_CHANGED tracks enabled LoRA file signatures for replacements under the same name.
 
 Run node tests/lora-browser.mjs from root for cold/warm opens, stale data and failed refresh. Run smoke check_stack for Python changes. Include disabled rows and a missing optional CLIP in compatibility checks.
 

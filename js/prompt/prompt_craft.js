@@ -1,3 +1,4 @@
+import { bindStackInputs } from "./pc/stack_inputs.js";
 import { bindPromptWheel } from "./pc/wheel.js";
 import { createPromptPreview } from "./pc/preview.js";
 import { promptSettings } from "./pc/prefs.js";
@@ -332,6 +333,7 @@ registerNode(config.node_class, {
                 ? onNodeCreated.apply(this, arguments)
                 : undefined;
             const node = this;
+            bindStackInputs(node);
 
             if (node.size?.[0]) {
                 const defaultHeight =
@@ -1305,7 +1307,7 @@ registerNode(config.node_class, {
                             });
                         },
                         onCivitaiLoad: (anchor) => {
-                            openCivitaiLoadPopup({
+                            openCivitaiLoadPopup({ node, anchor,
                                 onApply: (text, mode) => {
                                     if (
                                         mode === "replace"
@@ -2469,7 +2471,7 @@ registerNode(config.node_class, {
 
             managerBtn.addEventListener("click", (e) => {
                 e.stopPropagation();
-                openManagerPopup({ anchor: managerBtn });
+                openManagerPopup({ anchor: managerBtn, promptNode: node });
             });
 
             settingsBtn.addEventListener("click", (e) => {

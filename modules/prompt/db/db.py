@@ -2130,7 +2130,7 @@ UI_PREF_DEFAULTS = {
     "promptAutocomplete": False,
     "managerTab": "presets",
     "skipPairReplaceConfirm": False,
-    "civitaiToolkitImport": False,
+    "civitaiToolkitImport": True,
     "presetsEnabled": True,
     "templatesEnabled": True,
     "pairBrowse": False,

@@ -64,14 +64,31 @@ def compose_side(blocks, slot, external=""):
     return _join_fields(parts, DEFAULT_SEPARATOR)
 
 
+# Advertise one socket. LiteGraph adds numbered sockets as links are made.
+_STACK = ("SZ_LORA_STACK", {"lazy": True, "rawLink": True})
+
+
+class _PromptInputs(dict):
+    def __contains__(self, key):
+        return super().__contains__(key) or (
+            isinstance(key, str) and key.startswith("lora_stack_") and key[11:].isdigit()
+        )
+
+    def __missing__(self, key):
+        if key in self:
+            return _STACK
+        raise KeyError(key)
+
+
 class SZPromptManager:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "optional": {
+            "optional": _PromptInputs({
                 "external_pos": ("STRING", {"forceInput": True, "default": ""}),
                 "external_neg": ("STRING", {"forceInput": True, "default": ""}),
-            },
+                "lora_stack": _STACK,
+            }),
             "hidden": {
                 "blocks_data": ("STRING", {"default": "[]"}),
             },

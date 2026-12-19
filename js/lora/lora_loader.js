@@ -653,6 +653,8 @@ registerNode(config.node_class, {
       const onConfigure = node.onConfigure;
       node.onConfigure = function () {
         const r3 = onConfigure ? onConfigure.apply(this, arguments) : undefined;
+        // Older workflows serialized only MODEL and CLIP.
+        if (node.outputs?.length === 2) node.addOutput("LORA_STACK", "SZ_LORA_STACK");
         const w = node.widgets?.find((w2) => w2.name === "loras_data");
         if (w) {
           w.computeSize = () => [0, 0];

@@ -54,6 +54,14 @@ To carry over saver patterns, copy `advanced-image-saver/naming.sqlite3` to `sz-
 
 See [architecture and roadmap](DESIGN.md) and [release notes](changelog/CHANGELOG.md). Original license notices are retained under modules/.
 
+## LoRA triggers
+
+Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager. Another optional input appears after connecting. Each manager reads its own linked loaders when you open **Triggers** on a pair. This works before generation. The wire alone leaves prompt text unchanged.
+
+- **Active LoRAs** groups enabled rows by loader. **All LoRAs** searches the SZ Models catalog and works without a connection.
+- Click a name to select trigger groups, then **Append** or **Replace** the positive text. **+** appends a single group immediately. **?** opens Model Details.
+- If the button is hidden, enable **Show Triggers button for LoRA stacks and SZ Models** in Prompt Manager settings.
+
 ## Anima wiring
 
 Find **SZ LoRA Loader** under Loaders, **SZ Anima Smart Adapter** under Anima and both preset nodes under Tools.

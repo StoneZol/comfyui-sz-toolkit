@@ -612,8 +612,8 @@ function makePromptField(labelText, kind, value) {
   return { wrap, area };
 }
 
-function applyCivitaiToArea(area) {
-  openCivitaiLoadPopup({
+function applyCivitaiToArea(area, anchor, promptNode) {
+  openCivitaiLoadPopup({ anchor, node: promptNode,
     onApply: (text, mode) => {
       if (!area) return;
       if (mode === "replace") area.value = text;
@@ -629,7 +629,7 @@ function makeCivitaiBtn(onClick) {
   btn.type = "button";
   btn.className = "szpc-popup-btn szpc-mgr-civitai-btn";
   btn.title = "Import triggers from SZ Models";
-  btn.innerHTML = `<span>SZ Models</span>`;
+  btn.innerHTML = `<span>Triggers</span>`;
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
     onClick?.(btn);
@@ -699,7 +699,7 @@ function resetEditOverwrite(confirm, errorEl) {
   confirm.classList.add("primary");
 }
 
-function openEditPromptPopup({ preset, categories, onSaved }) {
+function openEditPromptPopup({ promptNode, preset, categories, onSaved }) {
   return openPopup({
     nested: true,
     centered: true,
@@ -746,7 +746,7 @@ function openEditPromptPopup({ preset, categories, onSaved }) {
       promptTools.className = "szpc-mgr-prompt-tools";
       if (getUiPref("civitaiToolkitImport")) {
         promptTools.appendChild(
-          makeCivitaiBtn(() => applyCivitaiToArea(pos.area)),
+          makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode)),
         );
       }
 
@@ -903,7 +903,7 @@ function openEditPromptPopup({ preset, categories, onSaved }) {
   });
 }
 
-function openEditTemplatePopup({ anchor, template, folders, onSaved }) {
+function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved }) {
   return openPopup({
     nested: true,
     centered: true,
@@ -1208,7 +1208,7 @@ function openEditTemplatePopup({ anchor, template, folders, onSaved }) {
 
           if (getUiPref("civitaiToolkitImport")) {
             toolbar.appendChild(
-              makeCivitaiBtn(() => applyCivitaiToArea(pos.area)),
+              makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode)),
             );
           }
 
@@ -1456,7 +1456,7 @@ function openEditTemplatePopup({ anchor, template, folders, onSaved }) {
   });
 }
 
-function paintTemplatesTab(listEl, { templates, folders, showEmpty, query, openMap, reload }) {
+function paintTemplatesTab(listEl, { promptNode, templates, folders, showEmpty, query, openMap, reload }) {
   listEl.replaceChildren();
   const q = (query || "").trim();
 
@@ -1563,7 +1563,7 @@ function paintTemplatesTab(listEl, { templates, folders, showEmpty, query, openM
           query: q,
           previewUrl: template.hasPreview ? templatePreviewUrl(template) : "",
           onEdit: (btn) =>
-            openEditTemplatePopup({
+            openEditTemplatePopup({ promptNode,
               anchor: btn,
               template,
               folders,
@@ -1790,7 +1790,7 @@ function paintStacksTab(listEl, { layouts, folders, showEmpty, query, openMap, r
   }
 }
 
-function paintPromptsTab(listEl, { presets, categories, showEmpty, includeBody, query, openMap, reload }) {
+function paintPromptsTab(listEl, { promptNode, presets, categories, showEmpty, includeBody, query, openMap, reload }) {
   listEl.replaceChildren();
   const q = (query || "").trim();
 
@@ -1926,7 +1926,7 @@ function paintPromptsTab(listEl, { presets, categories, showEmpty, includeBody, 
             previewUrl: preset.hasPreview ? presetPreviewUrl(preset) : "",
             query: q,
             onEdit: () => {
-              openEditPromptPopup({
+              openEditPromptPopup({ promptNode,
                 preset,
                 categories,
                 onSaved: reload,
@@ -1981,7 +1981,7 @@ function paintPromptsTab(listEl, { presets, categories, showEmpty, includeBody, 
   }
 }
 
-export async function openManagerPopup({ anchor }) {
+export async function openManagerPopup({ anchor, promptNode }) {
   await ensureUiPrefs();
   const acEnabled = Boolean(getUiPref("promptAutocomplete"));
   return openPopup({
@@ -2140,7 +2140,7 @@ export async function openManagerPopup({ anchor }) {
             reload: loadPresetsTab,
           });
         } else if (mode === "templates") {
-          paintTemplatesTab(list, {
+          paintTemplatesTab(list, { promptNode,
             templates,
             folders: templateFolders,
             showEmpty,
@@ -2149,7 +2149,7 @@ export async function openManagerPopup({ anchor }) {
             reload: loadTemplates,
           });
         } else {
-          paintPromptsTab(list, {
+          paintPromptsTab(list, { promptNode,
             presets,
             categories,
             showEmpty,

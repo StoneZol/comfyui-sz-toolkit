@@ -159,10 +159,11 @@ class SZLoRALoader:
                 # - clip=None is an explicitly supported case, not a hack).
                 "clip": ("CLIP",),
             },
+            "hidden": {"unique_id": "UNIQUE_ID"},
         }
 
-    RETURN_TYPES = ("MODEL", "CLIP")
-    RETURN_NAMES = ("MODEL", "CLIP")
+    RETURN_TYPES = ("MODEL", "CLIP", "SZ_LORA_STACK")
+    RETURN_NAMES = ("MODEL", "CLIP", "LORA_STACK")
     FUNCTION = "load_loras"
     CATEGORY = "SZ Toolkit/Loaders"
 
@@ -185,7 +186,7 @@ class SZLoRALoader:
             files.append((path, stat.st_size, stat.st_mtime_ns) if stat else None)
         return str(files)
 
-    def load_loras(self, model, loras_data, clip=None):
+    def load_loras(self, model, loras_data, clip=None, unique_id=None):
         try:
             entries = stack_entries(loras_data)
         except (ValueError, TypeError):
@@ -227,7 +228,7 @@ class SZLoRALoader:
                 out_model, out_clip, lora_sd, strength_model, strength_clip
             )
 
-        return (out_model, out_clip)
+        return (out_model, out_clip, {"loader_id": unique_id, "entries": entries})
 
 
 NODE_CLASS_MAPPINGS = {

@@ -82,7 +82,17 @@ def check_stack(pack, nodes, root):
     with patch.object(folder_paths, "get_full_path", return_value=str(path)), \
          patch.object(folder_paths, "get_full_path_or_raise", return_value=str(path)), \
          patch("comfy.sd.load_lora_for_models", return_value=(patched, None)) as apply:
-        nodes["SZLoRALoader"]().load_loras(base, raw, clip=object())
+        from comfy_execution.graph import get_input_info
+        loader = nodes["SZLoRALoader"]
+        assert loader.RETURN_TYPES == ("MODEL", "CLIP", "SZ_LORA_STACK")
+        out = loader().load_loras(base, raw, clip=object(), unique_id="2")
+        assert out[2] == {"loader_id": "2", "entries": entries}
+        manager = nodes["SZPromptManager"]
+        for socket in ("lora_stack", "lora_stack_2", "lora_stack_15"):
+            kind, category, opts = get_input_info(manager, socket)
+            assert kind == "SZ_LORA_STACK" and category == "optional"
+            assert opts["lazy"] and opts["rawLink"]
+        assert manager().craft("[]", lora_stack=["2", 2], lora_stack_2=["5", 2]) == ("", "")
         assert apply.call_count == 1 and apply.call_args.args[3:] == (0.75, 0.5)
         apply.reset_mock()
         with patch.object(anima.nodes, "detect", side_effect=AssertionError("cache miss")):
