@@ -187,6 +187,44 @@ with tempfile.TemporaryDirectory() as temp:
     (root/filename).write_bytes(b"changed")
     with unittest.TestCase().assertRaises(web.HTTPBadRequest):
         asyncio.run(routes["training_tags"](req))
+    # Smart Sync indexes first, limits lookups to the subtree and skips complete entries.
+    smart_name="smart/new.pt"
+    (root/"smart").mkdir()
+    names.append(smart_name)
+    (root/smart_name).write_bytes(b"smart")
+    smart_sha=hashlib.sha256(b"smart").hexdigest()
+    def smart_job(folder="smart"):
+        sync.status.update(hashed=0,reused=0,matched=0,missing=0,errors=0,covers=0,no_cover=0)
+        assert sync.lock.acquire(False)
+        sync.worker("smart","loras",folder,"")
+        assert sync.status["phase"]=="Complete",sync.status
+    async def lookup(session,url,headers=None):
+        calls.append(url)
+        if url.endswith("/"+smart_sha):
+            return json.dumps(dict(id=991,modelId=992,images=[{"url":"https://image.civitai.com/static"}])).encode()
+        if url.endswith("/static"):
+            return picture("PNG")
+        return None
+    calls=[]
+    with patch.object(sync,"download",lookup):
+        smart_job()
+        assert sync.status["hashed"]==1 and sync.status["matched"]==1 and sync.status["covers"]==1
+        assert len(calls)==2 and calls[0].endswith(smart_sha)
+        with patch.object(sync.aiohttp,"ClientSession",side_effect=AssertionError("unexpected network")):
+            smart_job()
+            assert sync.status["reused"]==1 and not sync.status["hashed"]
+            smart_job("empty")
+        (root/smart_name).write_bytes(b"changed smart")
+        smart_job()
+        assert sync.status["hashed"]==1 and sync.status["missing"]==1
+        smart_job()
+        assert len(calls)==3
+    with patch.object(sync,"scan",side_effect=lambda *a,**kw:sync.cancel.set()), patch.object(sync,"online") as online:
+        assert sync.lock.acquire(False)
+        sync.worker("smart","loras","smart","")
+        assert sync.status["phase"]=="Stopped"
+        online.assert_not_called()
+        sync.cancel.clear()
     # Exercise deletion only against temporary fixtures.
     async def delete_api():
         first=names[0]
@@ -238,4 +276,30 @@ with tempfile.TemporaryDirectory() as temp:
             assert not conn.execute("SELECT 1 FROM digests WHERE path=?",(str(root/duplicate),)).fetchone()
         assert new.exists()  # still used by the sibling hash
     asyncio.run(delete_api())
+
+    # Global sidebar jobs ignore the current view and deduplicate hashes across kinds.
+    library={"loras":["one/global.pt"],"checkpoints":["other.pt"],"vae":["one/global.pt"]}
+    for filename in ("one/global.pt","other.pt"):
+        (root/filename).write_bytes(b"identical model")
+    calls.clear()
+    def global_job(action):
+        sync.status.update(hashed=0,reused=0,matched=0,missing=0,errors=0,covers=0,no_cover=0)
+        assert sync.lock.acquire(False)
+        sync.worker(action,"all","","")
+        assert sync.status["phase"]=="Complete",sync.status
+    with patch.object(folder_paths,"get_filename_list",lambda kind:library.get(kind,[])), \
+         patch.object(sync,"download",lookup):
+        global_job("smart")
+        assert sync.status["hashed"]==2 and sync.status["reused"]==1
+        assert len(calls)==1 and sync.status["missing"]==1
+        for category in catalog.KINDS:
+            listing=catalog.listing(category)
+            assert listing["ready"] and [r["filename"] for r in listing["models"]]==library.get(category,[])
+        with patch.dict(sys.modules,{"sz.modules.prompt.routes":types.SimpleNamespace(_find_toolkit_db=lambda:root/"old.db")}), \
+             patch.object(folder_paths,"base_path",str(root)), \
+             patch.object(catalog,"import_toolkit",return_value=(5,0)) as imported:
+            global_job("import")
+            imported.assert_called_once()
+            assert sync.status["done"]==sync.status["total"]==3
+            assert sync.status["reused"]==3 and len(calls)==1
 print("Catalog, SHA identity, scope, static PNG and offline import checks passed")

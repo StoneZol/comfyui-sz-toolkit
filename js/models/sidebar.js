@@ -124,10 +124,9 @@ function render(host) {
   filters.append(search,base);
   const jobs=el("div","szm-bar");
   const action=select("Operation",{
-    scan:"Scan local",import:"Import Toolkit metadata + scan",online:"Fill missing info + previews",
-    refresh:"Refresh info + previews",verify:"Rehash locally"
+    smart:"Smart Sync",import:"Import from Toolkit"
   });
-  const scope=el("div","szm-muted");
+  const scope=el("div","szm-muted","Both operations cover all model types and folders.");
 
   const meter=el("progress","");
   meter.hidden=true;
@@ -146,7 +145,7 @@ function render(host) {
   const start=button("Run",async()=>{
     start.disabled=true;
     try {
-      await run(action.value,kind,{folder});
+      await run(action.value,"all");
     } catch(e) { info.textContent=e.message; }
     finally { start.disabled=false; }
   },"primary");
@@ -177,11 +176,7 @@ function render(host) {
     save();
     pathBar();
     const {files:filtered,children,count:hits}=folderLevel(rows,folder,search.value,base.value);
-    const inScope=rows.filter(m=>match(m,"",folder,""));
-    const total=inScope.filter(m=>m.hash).length;
     count.textContent=hits+" / "+rows.length;
-    scope.textContent=total+"/"+inScope.length+" indexed in scope";
-    scope.title="Jobs include subfolders. Search and base only filter the view.";
     grid.replaceChildren();
     grid.scrollTop=0;
     for(const [name,n] of children) {
@@ -193,7 +188,7 @@ function render(host) {
     }
     if(!filtered.length) grid.scrollTop=current.top;
     if(!hits) {
-      grid.append(el("div","szm-empty",!ready ? "Choose Import Toolkit metadata + scan for an existing library, or Scan local to start offline. Run once per model type." : "No matching files."));
+      grid.append(el("div","szm-empty",!ready ? "Run Smart Sync to index the entire library and fill missing metadata, or Import from Toolkit to use the local database." : "No matching files."));
       return;
     }
     if (!filtered.length) return;

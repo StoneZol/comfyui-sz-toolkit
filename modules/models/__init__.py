@@ -197,9 +197,13 @@ async def start(request):
     if action == "stop":
         sync.cancel.set()
     else:
-        check(action in ("import","scan","verify","online","refresh") and kind in catalog.KINDS, "Invalid job")
+        check(action in ("smart","import","scan","verify","online","refresh"), "Invalid job")
         folder, name = data.get("folder",""), data.get("filename","")
         check(isinstance(folder,str) and isinstance(name,str), "Invalid scope")
+        if kind == "all":
+            check(action in ("smart","import") and not folder and not name, "Invalid library job")
+        else:
+            check(kind in catalog.KINDS, "Invalid type")
         if not sync.start(action,kind,folder,name):
             raise web.HTTPConflict(text="A catalog job is already running")
     return web.json_response(sync.status.copy())

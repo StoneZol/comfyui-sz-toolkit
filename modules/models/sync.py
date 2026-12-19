@@ -106,6 +106,11 @@ def scan_file(kind, name, known, verify):
             not (catalog.root() / "covers" / row["cover"]).is_file()):
         if covers.local_cover(path,sha):
             status["covers"] += 1
+        elif row and row["cover"]:
+            # Allow the online pass to recover a missing cached PNG.
+            with catalog.connect() as db:
+                db.execute("UPDATE assets SET cover=NULL, origin=NULL WHERE sha=? AND cover=? AND origin!='manual'",
+                           (sha, row["cover"]))
 
 
 def scoped(name, folder, filename):
@@ -121,8 +126,17 @@ def report_progress(done):
         log.info("[SZ Models] %s %d/%d", status["phase"], done, total)
 
 
+def job_kinds(kind):
+    return sorted(catalog.KINDS) if kind == "all" else (kind,)
+
+
 def scan(kind, folder="", filename="", verify=False):
-    names = {name for name in folder_paths.get_filename_list(kind) if scoped(name,folder,filename)}
+    batches = {}
+    for category in job_kinds(kind):
+        if cancel.is_set():
+            return
+        batches[category] = {name for name in folder_paths.get_filename_list(category)
+                             if scoped(name, folder, filename)}
     known = catalog.known_hashes()
     # Reuse the pre-catalog adapter index only for unchanged, registered files.
     legacy = catalog.root().parent / "anima" / "index.json"
@@ -134,17 +148,25 @@ def scan(kind, folder="", filename="", verify=False):
                     known.setdefault((path,*sig),sha)
         except (OSError,ValueError,TypeError,AttributeError):
             log.warning("Ignoring unreadable Anima cache")
-    status.update(total=len(names), done=0, phase="Scanning")
-    for n,name in enumerate(sorted(names)):
+    status.update(total=sum(map(len, batches.values())), done=0, phase="Scanning")
+    for category, names in batches.items():
         if cancel.is_set():
             return
-        status.update(current=name, done=n)
+        status.update(phase=f"Scanning · {category}" if kind == "all" else "Scanning")
+        scan_category(category, names, folder, filename, known, verify)
+
+
+def scan_category(kind, names, folder, filename, known, verify):
+    for name in sorted(names):
+        if cancel.is_set():
+            return
+        status.update(current=name)
         try:
             scan_file(kind,name,known,verify)
         except Exception:
             log.exception("[SZ Models] Scan failed for %r", name)
             status["errors"] += 1
-        report_progress(n+1)
+        report_progress(status["done"]+1)
     if cancel.is_set():
         return
     with catalog.connect() as db:
@@ -204,13 +226,22 @@ async def remote_file(session, sha, refresh):
     status["no_cover"] += 1
 
 
-def installed(kind, folder, filename):
+def installed(kind, folder, filename, pending=False):
     # Never look up deleted, replaced or imported-only files online.
     names = set(folder_paths.get_filename_list(kind))
     with catalog.connect() as db:
-        rows = db.execute("SELECT * FROM files WHERE kind=?", (kind,)).fetchall()
+        if pending:
+            rows = db.execute("""SELECT f.* FROM files f JOIN assets a ON a.sha=f.sha
+                LEFT JOIN versions v ON v.id=a.version WHERE f.kind=? AND
+                ((a.version IS NULL AND a.checked<?) OR
+                 (a.cover IS NULL AND v.images IS NOT NULL AND v.images!='[]'))""",
+                (kind, time.time()-86400)).fetchall()
+        else:
+            rows = db.execute("SELECT * FROM files WHERE kind=?", (kind,)).fetchall()
     selected = {}
     for r in rows:
+        if cancel.is_set():
+            break
         name = r["name"]
         if name not in names or not scoped(name,folder,filename):
             continue
@@ -224,10 +255,18 @@ def installed(kind, folder, filename):
     return selected
 
 
-async def online(kind, folder, filename, refresh):
-    selected = installed(kind, folder, filename)
+async def online(kind, folder, filename, refresh, pending=False):
+    selected = {}
+    for category in job_kinds(kind):
+        if cancel.is_set():
+            return
+        for sha, name in installed(category, folder, filename, pending=pending).items():
+            selected.setdefault(sha, f"{category}/{name}" if kind == "all" else name)
+    if cancel.is_set() or (pending and not selected):
+        return
     if not selected:
-        raise RuntimeError("No current indexed files in scope. Scan local first.")
+        raise RuntimeError("No current indexed files in scope. Run Smart Sync first.")
+    initial_errors = status["errors"]
     status.update(phase="Civitai", total=len(selected), done=0)
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25)) as session:
         for i,(sha,name) in enumerate(selected.items()):
@@ -245,7 +284,7 @@ async def online(kind, folder, filename, refresh):
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError) as err:
                 log.warning("[SZ Models] Civitai %r failed (%s)", name, type(err).__name__)
                 status["errors"] += 1
-                if status["errors"] >= 5 and not status["matched"]:
+                if status["errors"] - initial_errors >= 5 and not status["matched"]:
                     raise RuntimeError("Civitai unavailable after repeated errors")
             report_progress(i+1)
 
@@ -260,13 +299,15 @@ def worker(action, kind, folder, filename):
             if not db.is_file():
                 fallback = _find_toolkit_db()
                 if not fallback:
-                    raise RuntimeError("Civitai Toolkit database not found. Use Scan local instead.")
+                    raise RuntimeError("Civitai Toolkit database not found. Use Smart Sync instead.")
                 db = Path(fallback)
             status.update(phase="Importing local metadata")
             count, errors = catalog.import_toolkit(db)
             status.update(imported=count, errors=errors)
-        if action in ("scan", "verify", "import"):
+        if action in ("smart", "scan", "verify", "import"):
             scan(kind, folder, filename, verify=action=="verify")
+            if action == "smart" and not cancel.is_set():
+                asyncio.run(online(kind, folder, filename, refresh=False, pending=True))
         else:
             asyncio.run(online(kind, folder, filename, action=="refresh"))
         status.update(phase="Stopped" if cancel.is_set() else "Complete")

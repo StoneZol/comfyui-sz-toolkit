@@ -2,14 +2,15 @@
 
 ## SZ Models sidebar
 
-After restarting ComfyUI, open **SZ Models** (grid icon). It lists files in the standard ComfyUI model folders, including additional roots registered with ComfyUI. No model files are installed, downloaded, moved or modified.
+After restarting ComfyUI, open **SZ Models** (grid icon). It lists files in the standard ComfyUI model folders, including additional roots registered with ComfyUI. Sync never downloads or changes model weights. Deleting a file requires separate confirmation.
 
-1. Choose **LoRAs** or another model type. Run **Import Toolkit metadata + scan** once if you have Civitai Toolkit. Otherwise use **Scan local**. These operations are offline. Import reads the existing SQLite database without changing it.
-2. Choose a type badge and browse folders one level at a time. Click a breadcrumb to go back. The folder icon beside Refresh opens the current directory. Each tile and details panel can open the file's containing directory. Choose cover and Paste preview immediately replace the local preview. The previous cached PNG is removed once no other asset references it.
+1. **Smart Sync** is the default. It scans all supported model types and folders, computes SHA-256 for new or changed files, reuses cached hashes for unchanged files and fills missing metadata and static previews from Civitai. Unmatched hashes are retried after 24 hours.
+2. **Import from Toolkit** reads the existing Civitai Toolkit SQLite database and scans all supported model types and folders offline. It leaves local overrides intact.
 
-Select a folder to limit a job to that subtree. Search and base model filters only affect the view. Choose a tile to see details, change the thumbnail, or edit notes and trigger groups. The LoRA Loader question mark opens the same details. Prompt Manager can import those triggers through Settings → SZ Toolkit → Prompt Manager.
-3. **Fill missing info + previews** looks up unmatched installed files and fills missing covers. **Refresh info + previews** requests fresh data for the indexed scope. Both online actions prompt before sending SHA-256 hashes to Civitai. Use **Refresh info** on a single card for a narrower lookup. On Windows, use **Settings → SZ Toolkit → Model Manager → Civitai API token** from localhost to save, replace or remove an optional key. The server stores it using Windows DPAPI for the current OS account. The saved token takes priority over CIVITAI_API_TOKEN. Removing it restores the environment fallback. Saving a token does not test its validity. The key is shared by sync jobs on this server and is never sent to thumbnail hosts. No weight download endpoint is used.
-4. Scan again after moving or adding files. **Rehash locally** bypasses the size and modification time cache. **Stop** requests cancellation between files or hash chunks.
+Type badges, folders, search and base filters only affect the view. Use the folder icons by the breadcrumbs and file path to open directories. Click a tile or the LoRA Loader question mark for details, previews, trigger groups, training tags and notes.
+
+3. **Smart Sync** and **Refresh info** on an individual card prompt before sending hashes to Civitai. On Windows, use **Settings → SZ Toolkit → Model Manager → Civitai API token** from localhost to save, replace or remove an optional key. The server stores it using Windows DPAPI for the current OS account. The saved token takes priority over CIVITAI_API_TOKEN. Removing it restores the environment fallback. Saving a token does not test its validity. The key is shared by sync jobs on this server and is never sent to thumbnail hosts. No weight download endpoint is used.
+4. Run **Smart Sync** again after moving or adding files. **Stop** requests cancellation between files or hash chunks.
 
 Only the catalog, notes and derived PNG thumbnails live under the ComfyUI user directory in sz-toolkit/catalog/. Original images stay intact. Animated and unreadable preview candidates are skipped. The previous Toolkit integration remains available before the first LoRA scan.
 
