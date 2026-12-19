@@ -1,3 +1,4 @@
+import { bindPromptWheel } from "./pc/wheel.js";
 import { createPromptPreview } from "./pc/preview.js";
 import { promptSettings } from "./pc/prefs.js";
 import { registerNode, toolbarButton } from "../ui.js";
@@ -381,9 +382,6 @@ registerNode(config.node_class, {
             root.addEventListener("pointerdown", (e) =>
                 e.stopPropagation(),
             );
-            root.addEventListener("wheel", (e) =>
-                e.stopPropagation(),
-            );
 
             const header = document.createElement("div");
             header.className = "szpc-header";
@@ -692,6 +690,7 @@ registerNode(config.node_class, {
                 document.createElement("div");
             groupsWrap.className = "szpc-groups";
             root.append(header, groupsWrap);
+            bindPromptWheel(root, groupsWrap);
 
             function paintLoadedStack() {
                 const name = (

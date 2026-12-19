@@ -413,6 +413,66 @@ const CSS = `
   flex: 0 0 auto;
 }
 
+/* WidgetGrid reserves explicit tracks even for hidden fields. Let only
+   mounted, visible rows participate and let the editor fill the body. */
+.lg-node [data-testid="node-widgets"]:has([data-widget-name="sz_prompt_ui"]) {
+  flex: 1 1 0% !important;
+  grid-template-rows: none !important;
+  grid-auto-rows: auto;
+  align-content: stretch;
+}
+
+.lg-node [data-testid="node-widgets"]:has([data-widget-name="sz_prompt_ui"]) > div:has(
+  > [data-widget-name="blocks_data"],
+  > [data-widget-name^="pc_"][data-widget-name$="_positive"],
+  > [data-widget-name^="pc_"][data-widget-name$="_negative"]
+):not(:has(> [data-widget-name="sz_prompt_ui"])) {
+  display: none !important;
+}
+
+/* Nodes 2.0 mounts the widget after the initial canvas sizing pass.
+   Ignore those inline dimensions even when the node is remounted. */
+:is([data-testid="node-widget"], .lg-node-widget) .szpc-root {
+  flex: 1 1 0px;
+  height: auto !important;
+  max-height: none !important;
+  min-height: min-content !important;
+}
+
+:is([data-testid="node-widget"], .lg-node-widget) .szpc-root > .szpc-groups {
+  /* Only the header and a short scroll viewport contribute to grid sizing. */
+  contain: size;
+  flex: 1 1 0px;
+  min-height: 80px;
+  max-height: none !important;
+}
+
+/* The entire pair scrolls as one unit, including long inline edits. */
+:is([data-testid="node-widget"], .lg-node-widget) .szpc-field .sz-tag-panel {
+  max-height: none;
+  overflow: visible;
+  resize: none;
+}
+
+@supports (field-sizing: content) {
+  :is([data-testid="node-widget"], .lg-node-widget) .szpc-field :is(.szpc-textarea, .sz-tag-input) {
+    field-sizing: content;
+    height: auto !important;
+    max-height: none;
+    overflow: hidden;
+    resize: none;
+    overflow-wrap: anywhere;
+  }
+  :is([data-testid="node-widget"], .lg-node-widget) .szpc-field .szpc-textarea {
+    box-sizing: border-box;
+    width: 100%;
+  }
+}
+
+.szpc-groups > .szpc-group {
+  flex: 0 0 auto;
+}
+
 .szpc-groups {
   display: flex;
   flex-direction: column;

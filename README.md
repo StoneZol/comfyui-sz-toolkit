@@ -56,7 +56,7 @@ See [architecture and roadmap](DESIGN.md) and [release notes](changelog/CHANGELO
 
 ## Anima wiring
 
-Find **SZ LoRA Loader** in SZ Toolkit, **SZ Anima Smart Adapter** under Anima and both preset nodes under Tools.
+Find **SZ LoRA Loader** under Loaders, **SZ Anima Smart Adapter** under Anima and both preset nodes under Tools.
 
 1. Branch the same MODEL output to the loader's model input and the adapter's base_model.
 2. Connect SZ LoRA Loader's MODEL directly to lora_model. Use the adapter's MODEL output for sampling. Route optional CLIP through the loader as usual.
@@ -76,7 +76,9 @@ Stop ComfyUI and back up existing files before copying. Use the same SQLite prec
 | Size Presets db/presets.sqlite (sizes and values) | sz-toolkit/tools/presets.sqlite |
 | User directory anima-smart-adapter/index.json | sz-toolkit/anima/index.json |
 
-The index is optional. Sync library skips unchanged size and modification time. Verify all SHA-256 checks all files. Sync is manual. No model files are rewritten.
+Run **Smart Sync** once in SZ Models to populate block counts. A matching legacy index can save hashing time. It is optional and remains read-only. Later scans reuse unchanged files. For a full offline check, open Settings → SZ Toolkit → Model Manager → Verify model hashes.
+
+In Model Details, **Anima Adapter** shows the native block count and forward destinations for confirmed Anima LoRAs. For base models it shows accepted LoRA layouts. The adapter can also inspect loaded weights without a scan. Remapping creates no model files.
 
 ## Model selectors
 

@@ -11,10 +11,8 @@ Check class ID, slot and base link before changing mapping logic. source_overrid
 ## Detection and sync
 
 - adapter.py → detect, indices and block inspect tensor keys. mappings, route and translate use mapping/expand_manifest_28_40.json and mapping/expand_manifest_40_52.json. Reverse translation is experimental and lossy. Validate new layouts with fixtures before adding routes.
-- __init__.py registers POST /sz_toolkit/anima/sync and GET /sz_toolkit/anima/status. js/anima/adapter.js owns frontend controls. nodes.py → index_path resolves the optional inventory.
-- adapter.py → sync skips unchanged size and nanosecond mtime with a known digest unless verification is requested. SHA-256 can reuse a known detection. Keep unknown and error counts distinct and preserve temporary-file replacement.
+- [SZ Models](../models/AGENTS.md) owns the scan worker and hash verification. adapter.py → inspect_header stores observations by SHA through the worker. Bump INSPECTOR_REVISION when detection changes. prepare_routes warms the manifest cache.
+- compatibility requires Anima metadata or paired checkpoint keys. LoRAs report forward targets and bases report incoming layouts. Use on-demand header inspection for older rows.
+- nodes.py checks the override, catalog.local_for_path and loaded weights in order. The connected model determines the target. Keep translation in memory and preserve the native fast path.
 
-[SZ Models](../models/AGENTS.md) shares digests for identical path, size and mtime. A verification pass still rehashes the file.
- 
-Run root smoke check_stack. For sync changes use temporary safetensors fixtures and check repeated scans, forced verification and changed files. Avoid scanning the user's full library for tests.
-- compatibility in adapter.py checks Anima metadata or the paired ComfyUI checkpoint keys on demand. Header results are cached in memory by file identity. Forward routes use installed manifests. LoRAs report target layouts, base models report supported incoming LoRA layouts. Never infer family from block count alone.
+Run tests/smoke.py and tests/test_models.py with temporary fixtures for repeated scans, forced verification and changed files. Avoid scanning the user's library for tests.

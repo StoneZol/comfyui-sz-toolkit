@@ -4,11 +4,11 @@
 
 - nodes.py owns load_loras, stack_entries, _build_lora_tree and GET /sz_toolkit/lora/tree. routes.py handles presets, categories and preferences. db/db.py stores the library. js/lora/ullc/config.json is shared with Python.
 - js/lora/lora_loader.js installs the node. In js/lora/ullc/ inspect lora_stack.js and lora_row.js for serialization and controls. For library changes follow presets_manager.js and presets_load.js or presets_save.js through presets_data.js and presets_api.js.
-- Slow Add LoRA popup → lora_browser.js for rendering, lora_tree.js for cached tree and missing-file checks, civitai_toolkit_info.js and pysssss_info.js for integrations. Keep warm results visible during refresh. Avoid blocking first paint on optional metadata or losing good cached results after a failed request.
+- Slow Add LoRA popup → lora_browser.js for rendering, lora_tree.js for cached tree and missing-file checks, SZ Models for metadata. Keep warm results visible during refresh. Avoid blocking first paint on optional metadata or losing good cached results after a failed request.
 
 ## Contract with Anima
 
-loras_data accepts an array or an object containing entries. Preserve row positions including disabled rows, paths, enabled flags and separate model/CLIP strengths. MODEL is output 0 and CLIP is output 1. [Anima](../anima/AGENTS.md) imports stack_entries and CONFIG directly and reads the serialized stack. Keep remapping in that module.
+loras_data accepts an array or an object containing entries. Preserve row positions including disabled rows, paths, enabled flags and separate model/CLIP strengths. MODEL is output 0 and CLIP is output 1. [Anima](../anima/AGENTS.md) imports stack_entries and CONFIG directly and reads the serialized stack. Keep remapping in that module. IS_CHANGED tracks enabled LoRA file signatures for replacements under the same name.
 
 Run node tests/lora-browser.mjs from root for cold/warm opens, stale data and failed refresh. Run smoke check_stack for Python changes. Include disabled rows and a missing optional CLIP in compatibility checks.
 
@@ -18,7 +18,7 @@ presets_save.js reuses js/prompt/pc/save_name_picker.js with the LoRA module bad
 
 ## Multi-file Civitai versions
 
-The ? button opens [SZ Models](../models/AGENTS.md) details and can index an individual file locally. The i button uses Custom Scripts. Match by normalized relative path to avoid collisions between identical filenames. Read metadata exclusively from SZ Models.
+The ? button opens [SZ Models](../models/AGENTS.md) details and can index an individual file locally. Match by normalized relative path to avoid collisions between identical filenames. Read metadata exclusively from SZ Models.
 
 Run node tests/lora-browser.mjs and node tests/models.mjs. Existing list styles live in js/prompt/pc/popup.js and apply to both modules.
 - openLoraBrowser delegates to openModelBrowser. The four single-file SZ loaders supply their own file tree and metadata to this same popup. Keep their catalog separate from the LoRA cache. Test both tests/lora-browser.mjs and tests/model-loaders.mjs.

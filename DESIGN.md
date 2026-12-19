@@ -9,7 +9,7 @@ One ComfyUI package registers eleven node types across seven modules, including 
 | __init__.py | Aggregate module mappings, expose one WEB_DIRECTORY |
 | modules/prompt, modules/loader, modules/saver | ComfyUI input/output contracts, execution, module-specific HTTP handlers |
 | modules/lora | LoRA stack schema, model and CLIP loading, saved stack library |
-| modules/anima | Anima block maps, optional file inventory, adapter execution |
+| modules/anima | Anima block maps, header inspection, adapter execution |
 | modules/tools | Size and value nodes with one shared preset database |
 | modules/models, js/models | Native loader subclasses, local catalog, explicit metadata refresh, static PNG cache, shared sidebar and details |
 | core/storage.py | Resolve persistent data under the configured ComfyUI user directory |
@@ -34,7 +34,7 @@ Only the saved API prompt receives copied encoder nodes with resolved text. The 
 
 ## LoRA stack contract
 
-SZ LoRA Loader owns the node ID and stack parser. Both legacy arrays and objects with an entries array preserve row numbering. The Anima adapter reads this contract and verifies the direct MODEL link and common base. All model-specific translation stays in the adapter. CLIP remains on the loader branch. The adapter stores its optional index under sz-toolkit/anima. Size and value libraries share sz-toolkit/tools/presets.sqlite. Saved LoRA stacks live in sz-toolkit/lora/lora_presets.sqlite.
+SZ LoRA Loader owns the node ID and stack parser. Both legacy arrays and objects with an entries array preserve row numbering. The Anima adapter reads this contract and verifies the direct MODEL link and common base. All model-specific translation stays in the adapter. CLIP remains on the loader branch. Size and value libraries share sz-toolkit/tools/presets.sqlite. Saved LoRA stacks live in sz-toolkit/lora/lora_presets.sqlite.
 
 ## Planned image transfer
 
@@ -57,12 +57,10 @@ The four SZ model loader instances expose `node.szPreset.capture()` and `await n
 
 Apply requires explicit local sz_receive_metadata opt-in. Prefer the verified path and hash combination, allow a unique hash match after a rename, or require the original relative path if no hash was available. Skip missing, ambiguous or connected inputs. A future hub must group successful changes for undo. Nothing imports automatically.
 
-## Proposed Anima integration with SZ Models
+## Anima integration with SZ Models
 
-The Anima-only Model Details section currently reads file headers on demand and uses installed maps for forward compatibility. Other families show no section. The following sync integration remains a proposal. The existing adapter still owns its inventory and sync controls.
+The SZ Models worker prepares routes and stores Anima header observations in the catalog per SHA-256 and inspector revision. Older rows are enriched on the next scan. The legacy JSON inventory is a read-only source of matching digests. Forced verification rehashes files.
 
-- Run a local inspection stage in the existing library worker for Smart Sync and offline import, before Civitai requests. Reuse the digest and read only safetensors headers for LoRAs, checkpoints and diffusion models. Avoid a second library walk, concurrent hashing and loading tensors onto the GPU.
-- Keep catalog storage generic. Cache an inspector result per SHA-256, inspector ID and detector revision. The Anima module owns detection and mapping rules. Store the observed block layout and distinguish unknown, unsupported and failed inspections. A compatible count alone does not establish a model family. Do not infer a checkpoint release from it.
-- Validate installed map manifests once and cache routes by source layout, target layout and manifest revision. Rebuild routes on map changes without rehashing files. Report inspection failures separately from network failures. Stop cooperatively with the parent job.
-- At execution use the actual connected Anima model as target. Prefer a verified row override, then a current catalog result matching the file signature, then detection from loaded weights. Skip translation for equal layouts, retain explicit opt-in for lossy reverse mappings and reject unresolved sources. Remap only enabled LoRAs in memory. Do not write converted weights.
-- Retire Sync Library and the JSON inventory after parity tests. Preserve explicit hash verification as a maintenance action in SZ Models. Avoid invalidating generation on unrelated catalog edits. Track relevant file signatures and map revisions instead of the database timestamp.
+Model Details shows Anima Adapter only for confirmed Anima files. The installed manifests determine available forward routes. Block counts alone cannot identify the family or release.
+
+The connected model determines the target. For each enabled LoRA the adapter uses a row override, a current catalog observation or the loaded weights. Native layouts pass through. Reverse mapping requires explicit opt-in. Translation stays in memory. Active LoRA file signatures and manifest revisions invalidate generation caches independently of catalog edits.
