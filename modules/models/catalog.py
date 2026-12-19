@@ -97,6 +97,18 @@ def import_toolkit(database):
     return count, errors
 
 
+def description_html(text):
+    if not text:
+        return ""
+    try:
+        from markdown_it import MarkdownIt
+    except ImportError:
+        from html import escape
+        return "<pre>" + escape(text) + "</pre>"
+    # The client rebuilds an allowlisted subtree. This output may contain raw Civitai HTML.
+    return MarkdownIt("commonmark", {"breaks": True}).enable(["table", "strikethrough"]).render(text)
+
+
 def listing(kind, sha=None, live=False):
     with connect() as db:
         ready = bool(db.execute("SELECT 1 FROM scanned WHERE kind=?", (kind,)).fetchone())
@@ -121,8 +133,11 @@ def listing(kind, sha=None, live=False):
                         notes=r["notes"], cover_origin=r["origin"],
                         local_cover_path=("/sz_toolkit/models/cover/" + r["cover"]) if r["cover"] else "")
             if sha:
-                item.update(model_description=r["description"] or local.get("description",""),
+                item.update(author_groups=json.loads(r["words"] or "[]"),
+                            model_description=r["description"] or local.get("description",""),
                             version_description=r["info"] or "", civitai_stats=json.loads(r["stats"] or "{}"))
+                item["descriptions"] = {key: description_html(item[key + "_description"])
+                                        for key in ("model", "version") if item[key + "_description"]}
             result.append(item)
     if live and not sha:
         # The sidebar is a view of ComfyUI's current registry, including new files.

@@ -2,10 +2,183 @@ import {openDialog} from "../dialog.js";
 import {bindManagerWheel, el, button, copy, folderButton, request, changed, list, run} from "./library.js";
 import {styles} from "./styles.js";
 
+// Parse in an inert template. Never insert remote nodes or their attributes into the live DOM.
+const allowed=new Set("p br strong em b i u s del hr blockquote pre code ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr th td a".split(" "));
+export function formattedDescription(html) {
+  const box=el("div","szm-description");
+  const template=document.createElement("template");
+  template.innerHTML=html;
+  function append(parent,node,depth) {
+    if(node.nodeType===3) return parent.append(node.data);
+    const tag=node.localName;
+    if(!tag || depth>60 || ["script","style","iframe","object","svg","math"].includes(tag)) return;
+    let target=parent;
+    if(allowed.has(tag)) {
+      target=el(tag,"");
+      if(tag==="a") {
+        const href=node.getAttribute("href") || "";
+        if(/^https?:\/\//i.test(href)) {
+          target.href=href;
+          target.target="_blank";
+          target.rel="noopener noreferrer";
+        }
+      }
+      parent.append(target);
+    }
+    for(const child of node.childNodes) append(target,child,depth+1);
+  }
+  for(const node of template.content.childNodes) append(box,node,0);
+  return box;
+}
+
+function descriptions(body,sections) {
+  const entries=Object.entries(sections || {}).filter(([,html])=>html);
+  if(!entries.length) return;
+  const tabs=el("div","szm-tools");
+  const pane=el("div","");
+  function select(index) {
+    entries.forEach((_,i)=>tabs.children[i].setAttribute("aria-pressed",String(index===i)));
+    pane.replaceChildren(formattedDescription(entries[index][1]));
+  }
+  entries.forEach(([key],i)=>tabs.append(button(key==="model"?"Model description":"Version notes",()=>select(i))));
+  body.append(tabs,pane);
+  select(0);
+}
+
+export function tagPicker(body,tags) {
+  if(!tags.length) {
+    body.append(el("div","szm-muted","No training tag frequencies in this file."));
+    return;
+  }
+  const picked=new Set();
+  const search=el("input","");
+  search.type="search";
+  search.placeholder="Filter training tags…";
+  const cloud=el("div","szm-tags");
+  const actions=el("div","szm-tools");
+  const count=el("span","szm-pill");
+  const selected=copy(()=>[...picked].join(", "),"Copy selected");
+  const clear=button("Clear",()=>{picked.clear(); paint();});
+  actions.append(count,selected,copy(()=>tags.map(([word])=>word).join(", "),"Copy all"),clear);
+  function update() {
+    count.textContent=picked.size+" / "+tags.length;
+    clear.disabled=selected.disabled=!picked.size;
+  }
+  function paint() {
+    cloud.replaceChildren();
+    cloud.scrollTop=0;
+    const q=search.value.trim().toLowerCase();
+    const matches=tags.filter(([word])=>word.toLowerCase().includes(q));
+    if(!matches.length) cloud.append(el("span","szm-muted","No matches"));
+    function page(offset) {
+      for(const [word,n] of matches.slice(offset,offset+200)) {
+        const chip=button(word,()=>{
+          if(picked.has(word)) picked.delete(word);
+          else picked.add(word);
+          chip.setAttribute("aria-pressed",String(picked.has(word)));
+          update();
+        },"szm-tag");
+        chip.append(el("span","",String(n)));
+        chip.setAttribute("aria-pressed",String(picked.has(word)));
+        cloud.append(chip);
+      }
+      if(matches.length>offset+200) {
+        const more=button("Show more",()=>{more.remove();page(offset+200);});
+        cloud.append(more);
+      }
+    }
+    page(0);
+    update();
+  }
+  search.oninput=paint;
+  body.append(search,actions,cloud);
+  paint();
+}
+
+function showTags(kind,sha,filename) {
+  openDialog({module:"Models",title:"Training tags",width:720,nested:true,
+    render(body) {
+      body.classList.add("szm-detail");
+      bindManagerWheel(body);
+      const status=el("div","szm-muted","Reading training metadata…");
+      body.append(status);
+      request("training_tags?"+new URLSearchParams({kind,sha,filename})).then(({tags})=>{
+        body.replaceChildren();
+        tagPicker(body,tags);
+      }).catch(e=>{status.textContent=e.message;});
+    }
+  });
+}
+
+export function triggerGroups(phrases,title="Author triggers") {
+  const box=el("div","szm-groups");
+  if(!phrases?.length) return box;
+  const chosen=new Set();
+  const header=el("div","szm-tools");
+  const selected=copy(()=>[...chosen].map(i=>phrases[i]).join(", "),"Copy selected");
+  selected.disabled=true;
+  const count=el("span","szm-pill","0 / "+phrases.length);
+  header.append(el("strong","",title),count,copy(()=>phrases.join(", "),"Copy all"),selected);
+  box.append(header);
+  phrases.forEach((phrase,i)=>{
+    const line=el("div","szm-group");
+    const toggle=button(phrase,()=>{
+      if(chosen.has(i)) chosen.delete(i);
+      else chosen.add(i);
+      toggle.setAttribute("aria-pressed",String(chosen.has(i)));
+      selected.disabled=!chosen.size;
+      count.textContent=chosen.size+" / "+phrases.length;
+    },"szm-phrase");
+    toggle.setAttribute("aria-pressed","false");
+    line.append(toggle,copy(phrase));
+    box.append(line);
+  });
+  return box;
+}
+
+function confirmRemoval(model,card) {
+  openDialog({module:"Models",title:"Delete model file?",width:490,nested:true,
+    render(body,dialog) {
+      body.classList.add("szm-detail");
+      bindManagerWheel(body);
+      const status=el("div","szm-muted","Checking indexed file…");
+      const path=el("code","");
+      const actions=el("div","szm-bar");
+      const cancel=button("Cancel",()=>dialog.close());
+      const target={kind:model.model_type,filename:model.filename,sha:model.hash};
+      let ticket;
+      const remove=button("Delete permanently",async()=>{
+        if(!ticket || remove.disabled) return;
+        remove.disabled=cancel.disabled=true;
+        status.textContent="Verifying file and deleting…";
+        try {
+          await request("delete",{...target,ticket});
+          card.close();
+          changed();
+        } catch(e) {
+          status.textContent=e.message;
+          cancel.disabled=false;
+        }
+      },"szm-danger");
+      remove.disabled=true;
+      actions.append(cancel,remove);
+      body.append(path,el("strong","","This permanently deletes the file without using the Recycle Bin."),
+        el("div","","The catalog entry, notes and preview are removed unless shared with another indexed copy. Other files in the folder stay on disk."),
+        status,actions);
+      request("delete_preview",target).then(data=>{
+        path.textContent=data.path;
+        status.textContent=(data.size/1048576).toFixed(1)+" MiB · "+model.hash;
+        ticket=data.ticket;
+        remove.disabled=false;
+      }).catch(e=>status.textContent=e.message);
+    }
+  });
+}
+
 export function showDetails(row) {
   styles();
   openDialog({module:"Models", title:"Model details", width:690, nested:true,
-    render(body) {
+    render(body,card) {
       body.classList.add("szm-detail");
       bindManagerWheel(body);
       const status = el("div","szm-status","Reading local metadata…");
@@ -19,9 +192,14 @@ export function showDetails(row) {
         img.alt = "No cover";
         if (m.local_cover_path) img.src=m.local_cover_path;
         const meta = el("div","szm-info");
-        meta.append(el("strong","",m.civitai_model_name || m.filename.split(/[\\/]/).pop()),
-          el("div","szm-muted",m.filename),
-          el("div","",[m.version_name,m.base_model,(m.size/1048576).toFixed(1)+" MiB"].filter(Boolean).join(" · ")));
+        const path=el("div","szm-filepath");
+        path.append(el("span","szm-muted",m.filename),
+          folderButton(()=>({kind,filename:m.filename}),status,"Open containing folder"));
+        const heading=el("div","szm-tools");
+        heading.append(el("strong","",m.civitai_model_name || m.filename.split(/[\\/]/).pop()),
+          el("span","szm-pill szm-model-base",m.base_model || "Unknown base"));
+        meta.append(heading,path,
+          el("div","",[m.version_name,(m.size/1048576).toFixed(1)+" MiB"].filter(Boolean).join(" · ")));
         if (m.model_id) {
           const link = el("a","","Open on Civitai ↗");
           link.href="https://civitai.com/models/"+m.model_id+"?modelVersionId="+m.version_id;
@@ -71,44 +249,54 @@ export function showDetails(row) {
           finally {sync.disabled=false;}
         });
         const tools=el("div","szm-bar");
-        tools.append(change,paste,upload,sync,folderButton(()=>({kind,filename:m.filename}),status,"Open containing folder"));
+        tools.append(change,paste,upload,sync);
         meta.append(tools);
         hero.append(img,meta);
-        const triggers=el("textarea","");
-        triggers.rows=3;
-        triggers.value=m.trained_words.join("\n");
-        triggers.placeholder="One trigger or group per line";
+        if(/\.safetensors$/i.test(m.filename))
+          tools.append(button("Training tags",()=>showTags(kind,sha,m.filename)));
+        const groups=triggerGroups(m.author_groups);
+        const local=el("div","szm-groups");
+        const reset=el("input","");
+        reset.type="checkbox";
+        if(m.custom) {
+          const inherit=el("label","szm-tools");
+          inherit.append(reset,"Use synced triggers on save");
+          local.append(m.trained_words.length ? triggerGroups(m.trained_words,"Local override") :
+            el("div","szm-muted","Local override disables triggers."),inherit);
+        } else if(!m.author_groups?.length && m.trained_words.length) {
+          local.append(triggerGroups(m.trained_words,"File triggers"));
+        }
         const notes=el("textarea","");
         notes.rows=3;
         notes.value=m.notes;
         notes.placeholder="Local notes for this file";
-        const label=el("div","szm-bar");
-        label.append(el("strong","","Trigger words"),copy(()=>triggers.value.split("\n").filter(Boolean).join(", ")));
-        const reset=el("input","");
-        reset.type="checkbox";
-        const inherit=el("label","szm-bar");
-        inherit.append(reset,"Use synced triggers");
-        reset.checked=!m.custom;
-        triggers.oninput=()=>{reset.checked=false;};
         const save=button("Save changes",async()=>{
           save.disabled=true;
           try {
-            await request("edit",{sha,notes:notes.value,words:reset.checked?null:triggers.value.split("\n")});
+            const payload={sha,notes:notes.value};
+            if(reset.checked) payload.words=null;
+            await request("edit",payload);
             changed();
             status.textContent="Saved locally";
-            if(reset.checked) triggers.value=(await list(kind,sha)).models[0].trained_words.join("\n");
+            if(payload.words===null) {
+              reset.checked=false;
+              local.replaceChildren();
+              if(!m.author_groups?.length) {
+                const restored=(await list(kind,sha)).models[0];
+                if(restored?.trained_words.length) local.append(triggerGroups(restored.trained_words,"File triggers"));
+              }
+            }
           } catch(e) {status.textContent=e.message;}
           finally {save.disabled=false;}
         },"primary");
         const bar=el("div","szm-bar");
-        bar.append(inherit,save);
+        bar.append(save,button("Delete file…",()=>confirmRemoval(m,card),"szm-danger"));
         const hash=el("div","szm-bar");
         hash.append(el("code","szm-muted",sha),copy(sha));
-        body.replaceChildren(hero,status,label,triggers,el("strong","","Notes"),notes,bar);
+        body.replaceChildren(hero,status,groups,local,el("strong","","Notes"),notes,bar);
         status.textContent="";
         if(m.tags.length) body.append(el("div","szm-muted",m.tags.join(" · ")));
-        const description=[m.version_description,m.model_description].filter(Boolean).join("\n\n");
-        if(description) body.append(el("div","szm-description",description.replace(/<[^>]*>/g," ")));
+        descriptions(body,m.descriptions);
         body.append(hash);
       }).catch(e=>status.textContent=e.message);
     }

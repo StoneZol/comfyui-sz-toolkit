@@ -4,7 +4,7 @@ version = "0.2.0"
 description = "Prompts, image I/O, LoRA stacks, Anima remapping and presets for ComfyUI"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
-dependencies = ["Pillow>=10.0.0", "numpy>=1.23.0", "safetensors"]
+dependencies = ["Pillow>=10.0.0", "numpy>=1.23.0", "safetensors", "markdown-it-py>=3"]
 
 [project.optional-dependencies]
 vips = ["pyvips[binary]>=2.2.3"]

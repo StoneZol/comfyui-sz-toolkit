@@ -49,6 +49,32 @@ def model_directory(kind, folder="", filename=""):
     raise web.HTTPNotFound(text="Folder no longer available")
 
 
+@routes.post(PREFIX + "/delete_preview")
+@routes.post(PREFIX + "/delete")
+async def delete_file(request):
+    from . import removal
+
+    try:
+        local = ip_address(request.remote).is_loopback
+    except ValueError:
+        local = False
+    if (not local or request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+            or "X-Forwarded-For" in request.headers or "Forwarded" in request.headers):
+        raise web.HTTPForbidden(text="Delete files from the local ComfyUI interface only.")
+    check(request.content_type == "application/json", "JSON required")
+    data = await request.json()
+    check(isinstance(data, dict), "Invalid request")
+    kind, name, sha = (data.get(key) for key in ("kind","filename","sha"))
+    check(isinstance(kind,str) and kind in catalog.KINDS and isinstance(name,str) and name
+          and isinstance(sha,str) and catalog.SHA.fullmatch(sha), "Invalid model")
+    ticket = None
+    if request.path.endswith("/delete"):
+        ticket = data.get("ticket")
+        check(isinstance(ticket,str) and ticket, "Confirm deletion first.")
+    result = await asyncio.to_thread(removal.remove, kind, name, sha, ticket)
+    return web.json_response(result, headers={"Cache-Control":"no-store"})
+
+
 @routes.post(PREFIX + "/open_folder")
 async def open_folder(request):
     from ..loader.routes import _open_folder
@@ -101,6 +127,19 @@ async def listing(request):
     return web.json_response(result, headers={"Cache-Control":"no-store"})
 
 
+@routes.get(PREFIX + "/training_tags")
+async def training_tags(request):
+    kind, sha, name = (request.query.get(key, "") for key in ("kind", "sha", "filename"))
+    check(kind in catalog.KINDS and catalog.SHA.fullmatch(sha) and name, "Invalid model")
+    try:
+        tags = await asyncio.to_thread(sync.training_tags, kind, sha, name)
+    except ValueError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from exc
+    except OSError as exc:
+        raise web.HTTPNotFound(text="File unavailable. Scan its folder again.") from exc
+    return web.json_response({"tags": tags}, headers={"Cache-Control": "no-store"})
+
+
 @routes.get(PREFIX + "/cover/{name}")
 async def cover(request):
     name = request.match_info["name"]
@@ -120,8 +159,11 @@ async def edit(request):
     check(words is None or (isinstance(words,list) and len(words)<=256 and
           all(isinstance(s,str) and len(s)<=1200 for s in words)), "Invalid triggers")
     with catalog.connect() as db:
-        changed = db.execute("UPDATE assets SET notes=?,custom_words=? WHERE sha=?",
-            (notes, None if words is None else json.dumps(catalog.words(words)), sha))
+        if "words" in data:
+            changed = db.execute("UPDATE assets SET notes=?,custom_words=? WHERE sha=?",
+                (notes, None if words is None else json.dumps(catalog.words(words)), sha))
+        else:
+            changed = db.execute("UPDATE assets SET notes=? WHERE sha=?", (notes, sha))
         check(changed.rowcount, "Unknown model")
     return web.json_response({"ok":True})
 

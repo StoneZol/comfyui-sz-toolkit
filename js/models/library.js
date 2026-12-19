@@ -11,14 +11,14 @@ export function bindManagerWheel(root, list=root) {
     e.stopPropagation();
     if (!e.cancelable && !e.defaultPrevented) return;
     e.preventDefault();
-    const nested = e.target.closest?.("textarea, .szm-description");
+    const nested = e.target.closest?.("textarea, .szm-description, .szm-tags");
     const now = performance.now();
     if (now-lastWheel > 400) {
       console.debug("[SZ Models] wheel", list===root ? "details" : "sidebar",
         {height:list.clientHeight, content:list.scrollHeight, top:list.scrollTop, nested:!!nested});
     }
     lastWheel = now;
-    for (const box of new Set([nested,list,root])) {
+    for (const box of [nested,list]) {
       if (!box || box.scrollHeight <= box.clientHeight) continue;
       const max = box.scrollHeight - box.clientHeight;
       if (e.deltaY < 0 ? box.scrollTop <= 0 : box.scrollTop >= max-0.5) continue;
@@ -113,14 +113,14 @@ export function button(text, fn, cls="") {
   return b;
 }
 
-export function copy(text) {
-  return button("Copy", async e => {
+export function copy(text, label="Copy") {
+  return button(label, async e => {
     const target = e.currentTarget;
     try {
       await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
       target.textContent="Copied";
     } catch { target.textContent="Copy failed"; }
-    setTimeout(()=>target.textContent="Copy",1400);
+    setTimeout(()=>target.textContent=label,1400);
   });
 }
 

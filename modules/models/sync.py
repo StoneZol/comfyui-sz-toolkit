@@ -33,6 +33,40 @@ def local_info(path):
             "words": catalog.words(meta.get("modelspec.trigger_phrase"))}
 
 
+def training_tags(kind, sha, filename):
+    """Read only the registered file header on demand. Never deserialize pickle weights."""
+    with catalog.connect() as db:
+        row = db.execute("SELECT path,size,mtime FROM files WHERE kind=? AND sha=? AND name=?",
+                         (kind, sha, filename)).fetchone()
+    if not row:
+        raise ValueError("File not indexed. Scan its folder again.")
+    full = folder_paths.get_full_path(kind, filename)
+    if not full or str(Path(full).resolve()) != row["path"] or signature(Path(full)) != (row["size"], row["mtime"]):
+        raise ValueError("File changed. Scan its folder again.")
+    if Path(full).suffix.lower() != ".safetensors":
+        return []
+    try:
+        with safe_open(full, framework="numpy") as sf:
+            raw = (sf.metadata() or {}).get("ss_tag_frequency")
+        if not raw:
+            return []
+        data = json.loads(raw)
+    except Exception as exc:
+        raise ValueError("Cannot read training tag metadata.") from exc
+    if not isinstance(data, dict):
+        return []
+    counts = {}
+    for key, value in data.items():
+        group = value if isinstance(value, dict) else {key: value}
+        for tag, count in group.items():
+            tag = tag.strip()
+            if isinstance(count, str) and count.isascii() and count.isdigit() and len(count) <= 12:
+                count = int(count)
+            if tag and type(count) is int and count > 0:
+                counts[tag] = counts.get(tag, 0) + count
+    return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0].casefold()))
+
+
 def signature(path):
     st = path.stat()
     return st.st_size, st.st_mtime_ns

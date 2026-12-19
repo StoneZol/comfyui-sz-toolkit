@@ -13,7 +13,7 @@ class El extends EventTarget {
   value="";
   append(...args) {this.children.push(...args);}
   replaceChildren(...args) {this.children=args;}
-  setAttribute(){}
+  setAttribute(key,value){this[key]=value;}
   appendChild(el){this.append(el);}
   add(o){if(!this.children.length)this.value=o.value; this.append(o);}
 }
@@ -55,6 +55,8 @@ remove.dispatchEvent(new Event("click"));
 await flush();
 assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{remove:true});
 assert.equal(remove.disabled,true);
+const storage=new Map();
+globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
 const host=new El();
 tab.render(host);
 await flush();
@@ -83,7 +85,7 @@ assert.equal(grid.scrollTop,22);
 wheel(root,5,{deltaMode:2});
 assert.equal(grid.scrollTop,400);
 wheel(root,80);
-assert.equal(root.scrollTop,50);
+assert.equal(root.scrollTop,0);
 const field={scrollHeight:130,clientHeight:100,scrollTop:0};
 const detail=Object.assign(new El(),{scrollHeight:600,clientHeight:200,scrollTop:0,closest:()=>field});
 bindManagerWheel(detail);
@@ -97,17 +99,44 @@ const byClass=name=>root.children.find(c=>c.className===name);
 click(grid.children[0]);
 click(grid.children[0]);
 assert.equal(byClass("szm-path").children.at(-1).textContent,"b");
-click(root.children[0].children.at(-1).children.at(-1));
+click(byClass("szm-path").children[0]);
 await flush();
 assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{kind:"loras",folder:"a/b"});
-click(grid.children[0].children[0].children[1]);
+assert.equal(grid.children[0].children[0].children.length,1);
+assert.equal(root.children[1].children[0]["aria-label"],"Operation");
+assert.equal(root.children[1].children.at(-1).title,"Refresh files from ComfyUI");
+assert.equal(root.children.at(-3),byClass("szm-path"));
+const modes=root.children.at(-2).children;
+assert.equal(modes.length,3);
+assert.equal(grid["data-view"],"two");
+click(modes[0]);
+assert.equal(grid["data-view"],"one");
+click(modes[2]);
+assert.equal(grid["data-view"],"list");
+const [search,base]=byClass("szm-filters").children;
+search.value="local";
+base.value="Anima";
+base.onchange();
+grid.scrollTop=94;
+grid.dispatchEvent(new Event("scroll"));
+click(byClass("szm-types").children[1]);
 await flush();
-assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{kind:"loras",filename:rows[0].filename});
-click(byClass("szm-path").children[0]);
+click(byClass("szm-types").children[0]);
+await flush();
+assert.equal(grid.scrollTop,94);
+assert.equal(base.value,"Anima");
+assert.equal(search.value,"local");
+assert.equal(byClass("szm-path").children.at(-1).textContent,"b");
+click(byClass("szm-path").children[1]);
 assert.equal(grid.children[0].className,"szm-dir");
 click(byClass("szm-types").children[1]);
 await flush();
 assert(calls.at(-1)[0].includes("kind=checkpoints"));
+tab.render(host);
+await flush();
+const restored=host.children[0];
+assert.equal(restored.children.at(-1)["data-view"],"list");
+assert.equal(restored.children.find(c=>c.className==="szm-types").children[1]["aria-pressed"],"true");
 assert(match(rows[0],"CHAR hair example","a","Anima"));
 assert(!match(rows[1],"","a",""));
 assert(!match(rows[0],"","a","SDXL"));
@@ -132,4 +161,49 @@ try {
   api.fetchApi=originalFetch;
   console.error=originalError;
 }
+const {tagPicker,formattedDescription,triggerGroups}=await import("../js/models/details.js");
+const picker=new El();
+let copied;
+Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{copied=text;}}});
+tagPicker(picker,[["blue eyes",8],["coat",3],["hat",1]]);
+const [filter,controls,cloud]=picker.children;
+assert(controls.children[1].disabled);
+click(cloud.children[1]);
+filter.value="eyes";
+filter.oninput();
+assert.equal(cloud.children.length,1);
+click(cloud.children[0]);
+click(controls.children[1]);
+assert.equal(copied,"coat, blue eyes");
+click(controls.children[2]);
+assert.equal(copied,"blue eyes, coat, hat");
+click(controls.children[3]);
+assert(controls.children[1].disabled);
+const [header,first,second]=triggerGroups(["one, red","two, blue"]).children;
+const [,number,allGroups,selectedGroups]=header.children;
+assert(selectedGroups.disabled);
+click(second.children[0]);
+click(first.children[0]);
+assert.equal(number.textContent,"2 / 2");
+click(selectedGroups);
+assert.equal(copied,"two, blue, one, red");
+click(first.children[0]);
+click(selectedGroups);
+assert.equal(copied,"two, blue");
+click(allGroups);
+assert.equal(copied,"one, red, two, blue");
+click(second.children[0]);
+assert(selectedGroups.disabled);
+const create=document.createElement;
+const textNode={nodeType:3,data:"safe"};
+document.createElement=tag=>tag==="template"?{content:{childNodes:[
+  {localName:"script",childNodes:[textNode]},
+  {localName:"strong",childNodes:[textNode]},
+  {localName:"a",getAttribute:()=>"javascript:alert(1)",childNodes:[textNode]}
+]}}:create(tag);
+const safe=formattedDescription("test");
+assert.equal(safe.children.length,2);
+assert.equal(safe.children[0].children[0],"safe");
+assert.equal(safe.children[1].href,undefined);
+document.createElement=create;
 console.log("Sidebar, local filters, metadata-only scope and offline node integration passed");

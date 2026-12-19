@@ -77,14 +77,19 @@ def store(sha, data, origin):
         db.commit()
         # A previous cover can still belong to another hash. Recheck under lock
         # after committing so a failed update can never discard the old preview.
-        if previous != filename and re.fullmatch(r"[a-f0-9]{64}\.png", previous or ""):
-            db.execute("BEGIN IMMEDIATE")
-            if not db.execute("SELECT 1 FROM assets WHERE cover=? LIMIT 1", (previous,)).fetchone():
-                try:
-                    (directory / previous).unlink(missing_ok=True)
-                except OSError:
-                    logging.getLogger(__name__).warning("Could not release preview %s", previous)
+        if previous != filename:
+            release_unused(db, previous)
     return True
+
+
+def release_unused(db, previous):
+    if re.fullmatch(r"[a-f0-9]{64}\.png", previous or ""):
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM assets WHERE cover=? LIMIT 1", (previous,)).fetchone():
+            try:
+                (root() / "covers" / previous).unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).warning("Could not release preview %s", previous)
 
 
 def local_cover(path, sha):

@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as temp:
     (root/"one/a.png").write_bytes(picture())
     (root/"two/a.png").write_bytes(b"fake video")
     version={"id":123,"modelId":2,"name":"v1","model":{"name":"Shared","tags":["tag"]},
-        "trainedWords":["shared"],"files":[{"hashes":{"SHA256":sha.upper()}} for sha in hashes],
+        "trainedWords":["shared, blue eyes","alternate"],"description":"**Bold**\n\n| key | value |\n| --- | --- |\n| a | b |","files":[{"hashes":{"SHA256":sha.upper()}} for sha in hashes],
         "downloadUrl":"https://civitai.com/api/download/models/123",
         "images":[{"type":"video","url":"https://image.civitai.com/movie"},
                   {"type":"image","url":"https://localhost/a.png"},
@@ -138,7 +138,19 @@ with tempfile.TemporaryDirectory() as temp:
         asyncio.run(sync.remote_file(None,hashes[1],True))
         assert len(urls)==4 and urls[-1].endswith("/by-hash/"+hashes[1])
     row=catalog.listing("loras",hashes[1])["models"][0]
+    assert row["author_groups"]==["shared, blue eyes","alternate"]
+    assert "author_groups" not in rows[0] and "descriptions" not in rows[0]
+    assert "<table>" in row["descriptions"]["version"] and "<strong>Bold</strong>" in row["descriptions"]["version"]
     assert row["notes"]=="mine" and row["cover_origin"]=="manual" and row["trained_words"]==[]
+    async def edit_notes(**fields):
+        async def payload():
+            return dict(sha=hashes[1],notes="updated",**fields)
+        await routes["edit"](types.SimpleNamespace(json=payload))
+        return catalog.listing("loras",hashes[1])["models"][0]
+    saved=asyncio.run(edit_notes())
+    assert saved["notes"]=="updated" and saved["custom"] and saved["trained_words"]==[]
+    restored=asyncio.run(edit_notes(words=None))
+    assert not restored["custom"] and restored["trained_words"]==row["author_groups"]
     assert (root/"two/a.png").read_bytes()==b"fake video"
     cache=catalog.root()/"covers"
     old=cache/Path(rows[0]["local_cover_path"]).name
@@ -160,4 +172,70 @@ with tempfile.TemporaryDirectory() as temp:
     names.pop()
     sync.scan("loras")
     assert len(catalog.listing("loras")["models"])==1
+    import numpy as np
+    from safetensors.numpy import save_file
+    filename="sample.safetensors"
+    names.append(filename)
+    save_file({"w":np.zeros(1)},str(root/filename),metadata={"ss_tag_frequency":json.dumps({
+        "first":{"green hair":3,"coat":2},"second":{"green hair":"4","hat":1}})})
+    sync.scan("loras",filename=filename)
+    sha=hashlib.sha256((root/filename).read_bytes()).hexdigest()
+    req=types.SimpleNamespace(query=dict(kind="loras",filename=filename,sha=sha))
+    tags=json.loads(asyncio.run(routes["training_tags"](req)).text)["tags"]
+    assert tags==[["green hair",7],["coat",2],["hat",1]]
+    assert not sync.training_tags("loras",hashes[0],names[0])
+    (root/filename).write_bytes(b"changed")
+    with unittest.TestCase().assertRaises(web.HTTPBadRequest):
+        asyncio.run(routes["training_tags"](req))
+    # Exercise deletion only against temporary fixtures.
+    async def delete_api():
+        first=names[0]
+        duplicate="another.pt"
+        names.append(duplicate)
+        (root/duplicate).write_bytes((root/first).read_bytes())
+        sync.scan("loras",filename=duplicate)
+        data=dict(kind="loras",filename=first,sha=hashes[0])
+        async def payload():
+            return data
+        req=types.SimpleNamespace(remote="127.0.0.1",headers={},content_type="application/json",
+                                  json=payload,path="/delete")
+        async def call():
+            return json.loads((await routes["delete_file"](req)).text)
+        async def prepare():
+            req.path="/delete_preview"
+            preview=await call()
+            assert preview["path"]==str((root/data["filename"]).resolve())
+            data["ticket"]=preview["ticket"]
+            req.path="/delete"
+        test=unittest.TestCase()
+        with test.assertRaises(web.HTTPBadRequest):
+            await call()
+        req.remote="192.0.2.1"
+        with test.assertRaises(web.HTTPForbidden):
+            await call()
+        req.remote="127.0.0.1"
+        await prepare()
+        data["filename"]=duplicate
+        with test.assertRaises(web.HTTPConflict):
+            await call()
+        data["filename"]=first
+        assert (root/first).exists()
+        with patch.object(Path,"unlink",side_effect=PermissionError()):
+            with test.assertRaises(web.HTTPConflict):
+                await call()
+        assert len(catalog.listing("loras",hashes[0])["models"])==2
+        await prepare()
+        assert (await call())["ok"]
+        assert not (root/first).exists() and (root/"one/a.png").exists()
+        assert (root/duplicate).exists() and new.exists()
+        assert len(catalog.listing("loras",hashes[0])["models"])==1
+        data["filename"]=duplicate
+        await prepare()
+        assert (await call())["ok"]
+        assert not catalog.listing("loras",hashes[0])["models"]
+        with catalog.connect() as conn:
+            assert not conn.execute("SELECT 1 FROM assets WHERE sha=?",(hashes[0],)).fetchone()
+            assert not conn.execute("SELECT 1 FROM digests WHERE path=?",(str(root/duplicate),)).fetchone()
+        assert new.exists()  # still used by the sibling hash
+    asyncio.run(delete_api())
 print("Catalog, SHA identity, scope, static PNG and offline import checks passed")
