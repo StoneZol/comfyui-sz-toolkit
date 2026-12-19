@@ -65,7 +65,7 @@ export function match(model, query, folder, base) {
   if (base && model.base_model !== base) return false;
   if (!query.trim()) return true;
   const haystack = [path, model.civitai_model_name, model.version_name, model.notes,
-    model.base_model, ...(model.trained_words || []), ...(model.tags || [])].join(" ").toLowerCase();
+    model.base_model, ...(model.trained_words || []), ...(model.user_groups || []), ...(model.tags || [])].join(" ").toLowerCase();
   return query.toLowerCase().trim().split(/\s+/).every(t => haystack.includes(t));
 }
 

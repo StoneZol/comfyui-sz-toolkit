@@ -149,6 +149,27 @@ async def cover(request):
     return web.FileResponse(file, headers={"Cache-Control":"private, max-age=31536000, immutable"})
 
 
+@routes.post(PREFIX + "/user_groups")
+async def save_user_groups(request):
+    data = await request.json()
+    check(isinstance(data, dict), "Invalid request")
+    sha, groups = data.get("sha"), data.get("groups")
+    check(isinstance(sha, str) and catalog.SHA.fullmatch(sha), "Invalid hash")
+    check(isinstance(groups, list) and len(groups) <= 256 and all(
+        isinstance(s, str) and 0 < len(s.strip()) <= 1200 and "\n" not in s and "\r" not in s
+        for s in groups), "Use up to 256 groups of 1200 characters each")
+    groups = list(dict.fromkeys(catalog.words(groups)))
+    with catalog.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("""SELECT user_groups FROM assets WHERE sha=? AND EXISTS
+            (SELECT 1 FROM files WHERE kind='loras' AND sha=?)""", (sha, sha)).fetchone()
+        check(row, "Unknown LoRA")
+        if json.loads(row["user_groups"]) != data.get("previous"):
+            raise web.HTTPConflict(text="Triggers changed elsewhere. Reopen the model before saving.")
+        db.execute("UPDATE assets SET user_groups=? WHERE sha=?", (json.dumps(groups), sha))
+    return web.json_response({"groups": groups})
+
+
 @routes.post(PREFIX + "/edit")
 async def edit(request):
     data = await request.json()

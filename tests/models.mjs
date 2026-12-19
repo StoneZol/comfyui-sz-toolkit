@@ -219,6 +219,7 @@ click(controls.children[2]);
 assert.equal(copied,"blue eyes, coat, hat");
 click(controls.children[3]);
 assert(controls.children[1].disabled);
+assert(match({filename:"a", user_groups:["green hair, golden eyes"]}, "golden eyes"));
 const [header,first,second]=triggerGroups(["one, red","two, blue"]).children;
 const [,number,allGroups,selectedGroups]=header.children;
 assert(selectedGroups.disabled);

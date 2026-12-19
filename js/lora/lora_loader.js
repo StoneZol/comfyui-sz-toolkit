@@ -16,7 +16,7 @@ import {
 } from "./ullc/civitai_toolkit_info.js";
 import { fetchLoraTree, healMissingLoraPaths, isLoraMissing } from "./ullc/lora_tree.js";
 import { openLoraBrowser } from "./ullc/lora_browser.js";
-import { makeRow } from "./ullc/lora_row.js";
+import { bindRowDragCursor, makeRow } from "./ullc/lora_row.js";
 import {
   CLOSE_ICON_SVG,
   LOAD_ICON_SVG,
@@ -220,9 +220,6 @@ registerNode(config.node_class, {
       headerRow.appendChild(strengthLabel);
       headerRow.appendChild(clipStrengthLabel);
       headerRow.appendChild(infoHeaderSlot);
-      const replaceHeaderSlot = document.createElement("div");
-      replaceHeaderSlot.className = "szfll-header-replace-slot";
-      headerRow.appendChild(replaceHeaderSlot);
       headerRow.appendChild(deleteAllSlot);
 
       const rowsWrap = document.createElement("div");
@@ -365,6 +362,7 @@ registerNode(config.node_class, {
       }
 
       let draggedIndex = null;
+      bindRowDragCursor(rowsWrap, () => draggedIndex !== null);
 
       function render() {
         rowsWrap.innerHTML = "";

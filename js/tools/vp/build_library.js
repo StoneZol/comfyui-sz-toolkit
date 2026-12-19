@@ -1,0 +1,146 @@
+import { openPopup, openConfirmPopup } from "../sp/popup.js";
+import { listValuePresets } from "./api.js";
+import { accepts, stateFor } from "./bindings.js";
+
+const endpoint = "/sz_toolkit/tools/values/builds";
+
+export function element(tag,cls="",text="") {
+  const item=document.createElement(tag);
+  item.className=cls;
+  if (text) item.textContent=text;
+  return item;
+}
+
+export function button(text,action,cls="szsp-popup-btn") {
+  const item=element("button",cls,text);
+  item.type="button";
+  item.onclick=action;
+  return item;
+}
+
+async function request(method="GET",payload) {
+  const response=await fetch(endpoint,{method, cache:"no-store",
+    headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+  const result=await response.json();
+  if (!response.ok || result.error) throw Error(result.error || "Preset request failed");
+  return result;
+}
+
+export function saveState(anchor,build,current,getFields,load) {
+  openPopup({anchor,title:"Save parameter state",width:370,render(body,{close}) {
+    const name=element("input","szsp-popup-input");
+    const state=element("input","szsp-popup-input");
+    name.placeholder="Preset name";
+    state.placeholder="State name";
+    name.maxLength=state.maxLength=120;
+    name.value=build?.name || "";
+    state.value=current?.name || "Default";
+    const choices=element("div","szvp-state-actions");
+    for (const item of build?.states || []) {
+      choices.append(button(item.name,()=>{state.value=item.name;update();}));
+    }
+    const error=element("div","szsp-popup-error");
+    const info=element("div","szsp-popup-message");
+    const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+    const target=()=>build && same(name.value.trim(),build.name) ? build : null;
+    const existing=()=>target()?.states.find(s=>same(s.name,state.value.trim()));
+    function update() {
+      error.textContent="";
+      choices.hidden=!target();
+      save.textContent=existing()?"Overwrite state":target()?"Add state":"Save new preset";
+      info.textContent=target()?"Use a new state name to keep the current one.":"A new preset starts with the connected parameters.";
+    }
+    const save=button("",async()=>{
+      const fields=getFields();
+      if (!name.value.trim() || !state.value.trim()) {error.textContent="Enter both names.";return;}
+      if (!fields.length || fields.some(f=>!accepts(f,f.value))) {error.textContent="Connect parameters and check their values.";return;}
+      const old=existing(), base=target();
+      const entry=stateFor(state.value.trim(),fields,old);
+      const states=old?base.states.map(s=>s===old?entry:s):[...(base?.states||[]),entry];
+      const next={name:name.value.trim(),states,id:base?.id,revision:base?.revision};
+      save.disabled=true;
+      try {
+        const result=await request("POST",next);
+        close();
+        load({...next,...result},states.indexOf(entry));
+      } catch(e) {error.textContent=e.message;save.disabled=false;}
+    },"szsp-popup-btn primary");
+    name.oninput=state.oninput=update;
+    update();
+    body.append(element("strong","","Preset"),name,element("strong","","State"),state,choices,info,error,save);
+    (build?state:name).focus();
+    if (build) state.select();
+  }});
+}
+
+export function library(anchor,getFields,load,detach) {
+  openPopup({anchor,title:"Parameter presets",width:430,render(body,{close}) {
+    const search=element("input","szsp-popup-input");
+    search.placeholder="Find preset or state…";
+    const list=element("div","szsp-pick-list");
+    const status=element("div","szsp-popup-message","Reading library…");
+    body.append(search,status,list);
+    let presets=[],legacy=[];
+    function remove(item,index,owner) {
+      openConfirmPopup({anchor:owner,nested:true,title:index<0?"Delete preset?":"Delete state?",
+        message:index<0?"Delete “"+item.name+"” and all its states?":"Delete “"+item.states[index].name+"”?",
+        async onConfirm() {
+          try {
+            if (index<0) await request("DELETE",{id:item.id,revision:item.revision});
+            else {
+              const next={...item,states:item.states.filter((_,i)=>i!==index)};
+              Object.assign(next,await request("POST",next));
+              detach(item.id,next);
+            }
+            if (index<0) detach(item.id);
+            await refresh();
+          } catch(e) {status.textContent=e.message;}
+        },
+      });
+    }
+    function paint() {
+      list.replaceChildren();
+      const q=search.value.toLowerCase().trim();
+      for (const preset of presets) {
+        if (![preset.name,...preset.states.map(s=>s.name)].some(v=>v.toLowerCase().includes(q))) continue;
+        const head=element("div","szvp-state-line");
+        head.append(element("strong","",preset.name),button("Delete",e=>remove(preset,-1,e.currentTarget)));
+        list.append(head);
+        preset.states.forEach((state,i)=>{
+          const line=element("div","szvp-state-line");
+          const count=state.fields.filter(s=>getFields().some(f=>s.id===f.id && s.type===f.type)).length;
+          const choose=button(state.name+" · "+count+"/"+state.fields.length,()=>{close();load(preset,i);},"szsp-pick-item");
+          choose.title=state.fields.map(f=>f.name+" = "+f.value).join("\n");
+          line.append(choose);
+          if (preset.states.length>1) line.append(button("×",e=>remove(preset,i,e.currentTarget)));
+          list.append(line);
+        });
+      }
+      for (const old of legacy) {
+        const label=[old.category,old.name].filter(Boolean).join(" / ");
+        if (!label.toLowerCase().includes(q)) continue;
+        list.append(button("Legacy · "+label,()=>{
+          let count=0;
+          for (const field of getFields()) {
+            const match=old.fields.find(f=>f.name===field.name && f.type===field.type);
+            if (!match) continue;
+            const value=Array.isArray(match.value)?match.value.join(", "):match.value;
+            if (accepts(field,value)) {field.value=value; count++;}
+          }
+          if (!count) {status.textContent="No matching field names and types.";return;}
+          close(); load(null);
+        },"szsp-pick-item"));
+      }
+      status.textContent=list.childElementCount?"":"No matching presets";
+    }
+    async function refresh() {
+      const [data,old]=await Promise.all([request(),listValuePresets().catch(()=>({}))]);
+      presets=data.presets;
+      legacy=old.presets || [];
+      paint();
+    }
+    search.oninput=paint;
+    refresh().catch(e=>{status.textContent=e.message;});
+    search.focus();
+  }});
+}

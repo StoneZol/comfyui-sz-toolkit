@@ -35,6 +35,14 @@ def picture(fmt="JPEG", animated=False, color="black"):
 with tempfile.TemporaryDirectory() as temp:
     root=Path(temp)
     folder_paths.get_user_directory=lambda:temp
+    # Reopen an existing v1 database before indexing any files.
+    with sqlite3.connect(catalog.root() / "catalog.sqlite") as db:
+        db.executescript(catalog.SCHEMA + "PRAGMA user_version=1;")
+        db.execute("INSERT INTO assets(sha,notes) VALUES(?,?)", ("d"*64,"original"))
+    db.close()
+    with catalog.connect() as db:
+        assert tuple(db.execute("SELECT notes,user_groups FROM assets").fetchone()) == ("original","[]")
+        db.execute("DELETE FROM assets WHERE sha=?", ("d"*64,))
     names=["one/a.pt","two/a.pt"]
     sys.modules["server"]=types.SimpleNamespace(PromptServer=types.SimpleNamespace(
         instance=types.SimpleNamespace(routes=web.RouteTableDef())))
@@ -135,6 +143,14 @@ with tempfile.TemporaryDirectory() as temp:
         covers.store(hashes[1],picture("PNG",color="green"),"manual")
         with catalog.connect() as conn:
             conn.execute("UPDATE assets SET notes='mine',custom_words='[]' WHERE sha=?",(hashes[1],))
+        async def change_groups(groups, previous=None):
+            async def payload():
+                return dict(sha=hashes[1], groups=groups, previous=previous or [])
+            return json.loads((await routes["save_user_groups"](types.SimpleNamespace(json=payload))).text)
+        combos = ["green hair, golden eyes", "white apron"]
+        assert asyncio.run(change_groups(combos + combos))["groups"] == combos
+        with unittest.TestCase().assertRaises(web.HTTPConflict):
+            asyncio.run(change_groups(["stale"]))
         asyncio.run(sync.remote_file(None,hashes[1],True))
         assert len(urls)==4 and urls[-1].endswith("/by-hash/"+hashes[1])
     row=catalog.listing("loras",hashes[1])["models"][0]
@@ -150,6 +166,10 @@ with tempfile.TemporaryDirectory() as temp:
     saved=asyncio.run(edit_notes())
     assert saved["notes"]=="updated" and saved["custom"] and saved["trained_words"]==[]
     restored=asyncio.run(edit_notes(words=None))
+    assert restored["user_groups"] == combos
+    assert catalog.listing("loras")["models"][1]["user_groups"] == combos
+    assert asyncio.run(change_groups([], combos))["groups"] == []
+    assert not catalog.listing("loras")["models"][1]["user_groups"]
     assert not restored["custom"] and restored["trained_words"]==row["author_groups"]
     assert (root/"two/a.png").read_bytes()==b"fake video"
     cache=catalog.root()/"covers"

@@ -41,7 +41,7 @@ function showCoverTip(anchorEl, coverUrl) {
 }
 
 function phrases(model) {
-  return (model.trained_words || []).filter(word => typeof word === "string" && word.trim());
+  return [...(model.trained_words || []), ...(model.user_groups || [])].filter(word => typeof word === "string" && word.trim());
 }
 
 export function openCivitaiLoadPopup({ node, anchor, onApply }) {
@@ -87,24 +87,38 @@ export function openCivitaiLoadPopup({ node, anchor, onApply }) {
         onApply(text, mode);
         close();
       }
+      let pickedFile = "";
       function pick(model, row) {
+        pickedFile = model.filename;
         scroll.querySelector(".chosen")?.classList.remove("chosen");
         row.classList.add("chosen");
         panel.replaceChildren(el("strong", "", modelDisplayName(model)));
         panel.scrollTop = 0;
         actions.replaceChildren();
         const words = phrases(model);
-        if (!words.length) {
-          panel.append(el("small", "", model.hash ? "No trigger groups" : "Not indexed. Open ? for local details."));
+        if (!model.hash && !words.length) {
+          panel.append(el("small", "", "Not indexed. Open ? for local details."));
           return;
         }
-        const selected = new Set([0]);
+        const selected = new Set();
         const text = () => joinFields(words.filter((_, i) => selected.has(i)));
         const append = button("Append", () => apply(text(), "append"));
         const replace = button("Replace", () => apply(text(), "replace"));
-        actions.append(append, replace);
-        const chips = el("div", "szpc-tr-chips");
+        append.disabled = replace.disabled = true;
+        if (words.length) actions.append(append, replace);
+        if (model.hash) actions.append(button(model.user_groups?.length ? "Edit mine" : "+ My triggers", async () => {
+          const { editUserGroups } = await import("../../models/details.js");
+          if (body.isConnected) editUserGroups(model);
+        }));
+        if (!words.length) panel.append(el("small", "", "No trigger groups yet"));
+        const firstMine = words.length - (model.user_groups?.length || 0);
+        let chips = el("div", "szpc-tr-chips");
+        panel.append(chips);
         words.forEach((phrase, i) => {
+          if (i === firstMine) {
+            chips = el("div", "szpc-tr-chips");
+            panel.append(el("small", "", "My triggers"), chips);
+          }
           const chip = button(phrase, () => {
             if (selected.has(i)) selected.delete(i);
             else selected.add(i);
@@ -114,7 +128,6 @@ export function openCivitaiLoadPopup({ node, anchor, onApply }) {
           chip.setAttribute("aria-pressed", String(selected.has(i)));
           chips.append(chip);
         });
-        panel.append(chips);
       }
       function addRow(model) {
         const row = el("div", "szpc-tr-line");
@@ -143,8 +156,10 @@ export function openCivitaiLoadPopup({ node, anchor, onApply }) {
         }
         row.append(info);
         scroll.append(row);
+        if (model.filename === pickedFile) pick(model, row);
       }
-      function render() {
+      function render(keepPicked = false) {
+        if (keepPicked !== true) pickedFile = "";
         hideCoverTip();
         panel.replaceChildren();
         actions.replaceChildren();
@@ -184,7 +199,7 @@ export function openCivitaiLoadPopup({ node, anchor, onApply }) {
         error = data.error || "";
         models = data.models || [];
         groups = resolveStacks(connectedStacks(node), models);
-        render();
+        render(true);
       };
       if (node) unsubscribe = subscribe(node, () => {
         const next = connectedStacks(node);

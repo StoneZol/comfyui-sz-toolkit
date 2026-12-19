@@ -16,6 +16,41 @@ const CSS = `
   gap: 6px;
 }
 
+.szsp-size-toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 28px;
+}
+
+.szsp-size-toolbar > .sz-toolbar-library {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #67558e;
+  border-radius: 6px;
+  background: #302940;
+  color: #decfff;
+}
+
+.szsp-size-toolbar > .sz-toolbar-library svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.szsp-size-toolbar > :is(.szsp-load-btn, .szsp-save-btn) {
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+.szsp-size-toolbar > button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .szsp-save-btn,
 .szsp-load-btn {
   flex: 1 1 0;
@@ -120,6 +155,60 @@ const CSS = `
   max-height: 32px;
 }
 
+.szvp-parameters .szsp-load-btn {
+  flex: 1 1 100px;
+  min-width: 0;
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.szvp-parameters .szvp-field-type {font-size:10px}
+.szvp-state-line {flex-shrink:0}
+.szvp-state-line, .szvp-state-actions {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  min-width:0;
+}
+.szvp-state-line[hidden], .szvp-state-actions[hidden] {display:none}
+.szvp-state-line > :first-child:not(button), .szvp-state-line > .szsp-pick-item,
+.szvp-state-line > select {min-width:0; flex:1; overflow-wrap:anywhere}
+.szvp-state-line > button, .szvp-state-actions > button {
+  background:var(--comfy-input-bg,#2a2a2e); color:inherit; border:1px solid var(--border-color,#555);
+  padding:4px 8px; border-radius:6px; cursor:pointer;
+}
+.szvp-state-line > button:hover {border-color:#9c85cd}
+.szvp-state-actions {flex-wrap:wrap}
+.szvp-parameters .szvp-field-value {flex:1.5 1 110px; appearance:auto}
+.szvp-parameters .szvp-field-value[type=checkbox] {height:18px; accent-color:#a78bfa}
+.szvp-parameters .szvp-field-row.invalid .szvp-field-value {border-color:#ed817f}
+.szvp-target-id {
+  flex:0 0 52px; box-sizing:border-box; padding:3px 4px; border-radius:6px;
+  background:#243744; color:#b5def7; border:1px solid #406074;
+  font:600 11px/1.35 system-ui; font-variant-numeric:tabular-nums;
+  text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.szvp-number {
+  display:flex; flex:1.5 1 124px; min-width:106px; height:28px; box-sizing:border-box;
+  overflow:hidden; border-radius:6px; border:1px solid var(--border-color,#444);
+  background:var(--comfy-input-bg,#222);
+}
+.szvp-number:focus-within {border-color:var(--sz-focus,#73b3ff)}
+.szvp-parameters .szvp-number input.szvp-field-value {
+  flex:1; min-width:0; height:100%; border:0; padding:0 2px; border-radius:0;
+  text-align:center; font-variant-numeric:tabular-nums; appearance:textfield;
+  touch-action:none; cursor:ew-resize;
+}
+.szvp-number .szvp-number-step {
+  flex:none; width:25px; padding:0; border:0; border-radius:0;
+  color:var(--input-text,#ddd); background:rgba(255,255,255,.055);
+  cursor:pointer; font:16px/1 system-ui; user-select:none;
+}
+.szvp-number .szvp-number-step:hover {background:#49405e; color:white}
+.szvp-number .szvp-number-step:active {background:#68548b}
+.szvp-parameters .szvp-field-row.invalid .szvp-number {border-color:#ed817f}
+.szvp-parameters select {background:var(--comfy-input-bg,#222);color:var(--input-text,#ddd);border-radius:5px;height:28px}
+.szvp-notice {font-size:11px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .szvp-fields {
   display: flex;
   flex-direction: column;

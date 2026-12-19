@@ -13,7 +13,7 @@ from .db import (
     _normalize_category,
 )
 
-MAX_FIELDS = 16
+MAX_FIELDS = 128
 ALLOWED_TYPES = ("INT", "FLOAT", "BOOLEAN", "STRING")
 DEFAULT_MIN = 0.0
 DEFAULT_MAX = 1_000_000_000.0

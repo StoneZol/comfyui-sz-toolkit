@@ -4,6 +4,7 @@ from aiohttp import web
 from server import PromptServer
 
 from . import db
+from .db import builds
 
 SIZES_ROUTE = "/sz_toolkit/tools/sizes/presets"
 CATEGORIES_ROUTE = "/sz_toolkit/tools/sizes/categories"
@@ -318,6 +319,27 @@ async def delete_value_field_category(request):
         return web.json_response({"ok": False, "error": str(exc)}, status=500)
     status = 200 if result.get("ok") else 400
     return web.json_response(result, status=status)
+
+
+BUILD_ROUTE = "/sz_toolkit/tools/values/builds"
+
+
+async def parameter_builds(request):
+    if request.method == "GET":
+        return web.json_response({"presets": builds.listing()})
+    payload = await _read_json(request)
+    if not payload:
+        return web.json_response({"error": "Invalid request"}, status=400)
+    try:
+        return web.json_response(builds.change(payload, delete=request.method == "DELETE"))
+    except (ValueError, OverflowError) as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
+if BUILD_ROUTE not in _existing:
+    PromptServer.instance.routes.get(BUILD_ROUTE)(parameter_builds)
+    PromptServer.instance.routes.post(BUILD_ROUTE)(parameter_builds)
+    PromptServer.instance.routes.delete(BUILD_ROUTE)(parameter_builds)
 
 
 if VALUE_FIELD_CATEGORIES_ROUTE not in _existing:

@@ -1,5 +1,8 @@
 """SZ Size Presets nodes — size pairs and named INT/FLOAT/BOOLEAN/STRING values."""
 
+import json
+
+from .db.builds import outputs
 from .db.values import MAX_FIELDS, canonicalize_fields
 
 
@@ -37,7 +40,7 @@ class SZValuePresets:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "fields_json": ("STRING", {"default": '[{"name":"value","type":"FLOAT","value":0}]', "multiline": True}),
+                "fields_json": ("STRING", {"default": '{"version":2,"fields":[]}', "multiline": True}),
             },
         }
 
@@ -51,6 +54,10 @@ class SZValuePresets:
         return fields_json
 
     def get_values(self, fields_json):
+        if isinstance(fields_json, str) and fields_json.lstrip().startswith("{"):
+            payload = json.loads(fields_json)
+            if payload.get("version") == 2:
+                return outputs(payload.get("fields"))
         parsed, error, _key = canonicalize_fields(fields_json)
         values = []
         if error or not parsed:

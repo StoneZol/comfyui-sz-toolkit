@@ -32,9 +32,16 @@ def root():
 def connect():
     with closing(sqlite3.connect(root() / "catalog.sqlite", timeout=10)) as db:
         db.row_factory = sqlite3.Row
-        if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
             db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA + "PRAGMA user_version=1;")
+            db.executescript(SCHEMA)
+        if version < 2:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+                    db.execute("ALTER TABLE assets ADD COLUMN user_groups TEXT NOT NULL DEFAULT '[]'")
+                    db.execute("PRAGMA user_version=2")
         with db:
             yield db
 
@@ -117,7 +124,7 @@ def description_html(text):
 def listing(kind, sha=None, live=False):
     with connect() as db:
         ready = bool(db.execute("SELECT 1 FROM scanned WHERE kind=?", (kind,)).fetchone())
-        query = """SELECT f.kind,f.name,f.sha,f.size,f.path,f.mtime,a.cover,a.origin,a.notes,a.custom_words,a.local,
+        query = """SELECT f.kind,f.name,f.sha,f.size,f.path,f.mtime,a.cover,a.origin,a.notes,a.custom_words,a.user_groups,a.local,
             v.id AS vid,v.model AS mid,v.name AS version,v.base,v.words,v.description AS info,v.stats,
             m.title,m.tags,m.description FROM files f JOIN assets a ON f.sha=a.sha
             LEFT JOIN versions v ON v.id=a.version LEFT JOIN models m ON m.id=v.model
@@ -133,7 +140,7 @@ def listing(kind, sha=None, live=False):
             item = dict(filename=r["name"], model_type=kind, hash=r["sha"], size=r["size"],
                         model_id=r["mid"], version_id=r["vid"], version_name=r["version"] or "",
                         civitai_model_name=r["title"] or local.get("title",""),
-                        trained_words=trained, tags=json.loads(r["tags"] or "[]"),
+                        trained_words=trained, user_groups=json.loads(r["user_groups"]), tags=json.loads(r["tags"] or "[]"),
                         base_model=r["base"] or local.get("base",""), custom=override is not None,
                         notes=r["notes"], cover_origin=r["origin"],
                         local_cover_path=("/sz_toolkit/models/cover/" + r["cover"]) if r["cover"] else "")

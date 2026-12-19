@@ -5,7 +5,7 @@ import {
   openLoraDetails,
   seedEntryDisplay,
 } from "./civitai_toolkit_info.js";
-import { makeRow } from "./lora_row.js";
+import { bindRowDragCursor, makeRow } from "./lora_row.js";
 import { isLoraMissing } from "./lora_tree.js";
 import { addOrBumpEntry, replaceEntryAt } from "./lora_stack.js";
 import {
@@ -96,7 +96,6 @@ function openEditPresetDialog(preset, { onSaved } = {}) {
         <div class="szfll-header-label strength-label">Model</div>
         <div class="szfll-header-label strength-label">Clip</div>
         <div class="szfll-header-info-slot"></div>
-        <div class="szfll-header-replace-slot"></div>
         <div class="szfll-header-remove-slot"></div>
       `;
 
@@ -112,6 +111,7 @@ function openEditPresetDialog(preset, { onSaved } = {}) {
       let working = cloneEntries(preset.entries || []);
       let missingFlags = working.map(() => false);
       let dragFrom = null;
+      bindRowDragCursor(list, () => dragFrom !== null);
 
       function paintList() {
         list.replaceChildren();

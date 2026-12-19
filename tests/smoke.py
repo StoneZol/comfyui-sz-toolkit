@@ -36,6 +36,44 @@ def check_stack(pack, nodes, root):
     assert nodes["SZSizePresets"]().get_size(640, 832) == (640, 832)
     assert nodes["SZValuePresets"]().get_values('[{"name":"n","type":"INT","value":7}]')[0] == 7
     assert pack.modules.tools.db.save_size_preset("test", 640, 832)["ok"]
+    from sz_toolkit.modules.tools.db import builds
+    controller = nodes["SZValuePresets"]()
+    items = [("STRING", "a, b"), ("COMBO", "euler"), ("BOOLEAN", False), ("FLOAT", 0), ("INT", 25)]
+    parameters = [dict(id=str(i), name="f"+str(i), type=t, value=v) for i,(t,v) in enumerate(items)]
+    result = controller.get_values(json.dumps(dict(version=2, fields=parameters)))
+    assert result[:5] == ("a, b", "euler", False, 0.0, 25) and result[2] is False and len(result)==128
+    from nodes import KSampler
+    from comfy_execution.validation import validate_node_input
+    inputs = KSampler.INPUT_TYPES()["required"]
+    assert result[1] in inputs["sampler_name"][0]
+    for slot, name in [(1, "sampler_name"), (3, "cfg"), (4, "steps")]:
+        assert validate_node_input(controller.RETURN_TYPES[slot], inputs[name][0])
+    assert controller.get_values("invalid") == (0.0,)*128
+    assert len(controller.RETURN_TYPES) == len(controller.RETURN_NAMES) == 128
+    full = [dict(type="INT", value=i) for i in range(128)]
+    assert controller.get_values(json.dumps(dict(version=2, fields=full))) == tuple(range(128))
+    for invalid in [parameters[:1]*129, [{"type":"COMBO","value":["euler"]}], [{"type":"FLOAT","value":True}]]:
+        try:
+            controller.get_values(json.dumps(dict(version=2,fields=invalid)))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid parameter accepted")
+    first = dict(name="Sampler", states=[dict(name="Default", fields=parameters)])
+    first.update(builds.change(first))
+    assert builds.listing() == [first]
+    second = {**first, "states":[*first["states"], dict(name="Fast",fields=parameters[1:])]}
+    second.update(builds.change(second))
+    assert builds.listing() == [second]
+    try:
+        builds.change(first)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Stale revision accepted")
+    builds.change(second, delete=True)
+    assert not builds.listing()
+    assert pack.modules.tools.db.list_size_presets("test")["presets"][0]["width"]==640
     path = root / "example.safetensors"
     weights = {f"blocks.{i}.lora_up.weight": torch.ones(1) for i in range(28)}
     save_file(weights, str(path))

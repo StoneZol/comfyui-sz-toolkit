@@ -32,11 +32,21 @@ Install this directory under ComfyUI's custom_nodes, restart the server and relo
 | SZ LoRA Loader | SZLoRALoader | Ordered LoRA stack, optional CLIP, SZ Models details and saved stacks. |
 | SZ Anima Smart Adapter | SZAnimaSmartAdapter | Remap a connected SZ LoRA Loader stack to Anima in memory. |
 | SZ Size Presets | SZSizePresets | Save, select and swap width and height. |
-| SZ Value Presets | SZValuePresets | Store named sets of typed values. |
+| SZ Value Presets | SZValuePresets | Drive connected widget inputs with named preset states. |
 
 Open **Settings → SZ Toolkit** for global behaviour. The gears on Prompt Manager and LoRA Loader only affect that node. Receive metadata stores a choice for a future release. It does not apply image settings yet. If both image loaders are installed, enable each canvas paste/drop override in only one extension. Both SZ overrides default to off.
 
 ComfyUI supplies torch and aiohttp. Install requirements.txt in its Python environment if necessary. The saver uses Pillow when pyvips is unavailable. For optional libvips support install `pyvips[binary]>=2.2.3`. Available encoders depend on the installed libraries.
+
+## Value Presets
+
+1. Drag **+ Connect parameter** to a widget input such as KSampler steps, cfg, sampler_name or scheduler. Up to 128 controls appear automatically. Supported inputs include INT, FLOAT, BOOLEAN, STRING and COMBO with readable scalar options.
+2. Drag a grip or edit a position number to move a control and its output together. You can rename the label. An output can feed several compatible inputs.
+3. Choose **Save state**. Enter a preset name (for example, Anima) and a state name (Quality). Change values, keep the preset name and enter another state name (Fast). Existing names show **Overwrite state**.
+4. Switch with the arrows or dropdown. The preset button shows * for edits. Reset restores the selected state. Detach keeps the live values. Browse the library to load a saved version or delete a state or preset.
+5. Disconnecting the last wire removes the live controller. Stored states skip missing inputs and retain their values even on overwrite. Reconnect the same target to recover its value. Bindings use the target node ID, class and input name, so a rebuilt graph with different IDs needs its own preset. State counts show matched and total controls. Check unavailable dropdown options before running.
+
+Workflows carry a snapshot of the loaded preset. Loading from the library refreshes that snapshot. Older value presets are available under **Legacy** and match connected controls by label and type. Save them as a new preset to use states.
 
 ## Saving Prompt Manager text
 
@@ -59,7 +69,8 @@ See [architecture and roadmap](DESIGN.md) and [release notes](changelog/CHANGELO
 Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager. Another optional input appears after connecting. Each manager reads its own linked loaders when you open **Triggers** on a pair. This works before generation. The wire alone leaves prompt text unchanged.
 
 - **Active LoRAs** groups enabled rows by loader. **All LoRAs** searches the SZ Models catalog and works without a connection.
-- Click a name to select trigger groups, then **Append** or **Replace** the positive text. **+** appends a single group immediately. **?** opens Model Details.
+- Click a name to select trigger groups, then **Append** or **Replace** the positive text. Groups start unselected. **+** appends a single group immediately. **?** opens Model Details.
+- Use **+ My triggers** in Triggers or any LoRA details card. Enter one combination per line, keeping commas inside the combination. **Save triggers** stores the groups locally for that file hash. To remove a group, delete its line and save. These groups remain searchable alongside author triggers after sync.
 - If the button is hidden, enable **Show Triggers button for LoRA stacks and SZ Models** in Prompt Manager settings.
 
 ## Linked LoRAs

@@ -5,6 +5,9 @@ import { setImmediate as flush } from "node:timers/promises";
 
 registerHooks({
   resolve(id, context, next) {
+    if (id.endsWith("/scripts/app.js")) {
+      return { shortCircuit: true, url: "data:text/javascript,export const app={}" };
+    }
     if (id.endsWith("/scripts/api.js")) {
       return { shortCircuit: true, url: "data:text/javascript,export const api=globalThis.mockApi" };
     }
@@ -15,7 +18,9 @@ registerHooks({
 class Element extends EventTarget {
   children = [];
   style = {};
-  classList = { add() {} };
+  classList = { add() {}, remove() {} };
+  setAttribute(key, value) { this[key] = value; }
+  removeAttribute(key) { delete this[key]; }
   append(...nodes) { nodes.forEach(n => this.appendChild(n)); }
   appendChild(node) { node.parent = this; this.children.push(node); }
   set innerHTML(_) { this.children = []; }
@@ -143,4 +148,31 @@ assert.equal(typeof preview.onmouseenter,"function");
 assert.equal(labels.find("szfll-entry-label-sub").textContent,"a");
 panel.find("szfll-entry").onclick();
 assert.equal(picked,active);
-console.log("LoRA browser cache, metadata and active picker checks passed");
+const { makeRow } = await import("../js/lora/ullc/lora_row.js");
+let replacements = 0;
+const row = makeRow({lora:"art/a", enabled:true}, {
+  showClipStrength:true, onReplace:() => replacements++,
+});
+row.getBoundingClientRect = () => ({left:10,bottom:40});
+const initialCount = document.body.children.length;
+function clickRow(target, start = target) {
+  row.onpointerdown({target:start});
+  row.onclick({target,detail:1,stopPropagation() {}});
+}
+for (const child of row.children) {
+  if (child === row.find("szfll-name")) continue;
+  clickRow(child);
+  for (const nested of child.children) clickRow(nested);
+  clickRow(row, child);
+}
+assert.equal(document.body.children.length, initialCount);
+for (const target of [row, row.find("szfll-name-title"), row.find("szfll-name-file")]) {
+  clickRow(target);
+  assert.equal(document.body.children.length, initialCount + 1);
+  const picker = document.body.children.at(-1);
+  picker.find("szfll-entry").onclick(); // art folder
+  picker.find("szfll-entry").onclick(); // file
+  assert.equal(picker.isConnected, false);
+}
+assert.equal(replacements, 3);
+console.log("LoRA browser cache, metadata, active picker and row swap checks passed");

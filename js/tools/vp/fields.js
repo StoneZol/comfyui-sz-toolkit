@@ -1,6 +1,6 @@
 import { GRIP_ICON_SVG } from "../sp/icons.js";
 
-export const MAX_FIELDS = 16;
+export const MAX_FIELDS = 128;
 export const DEFAULT_MIN = 0;
 export const DEFAULT_MAX = 1_000_000_000;
 export const FIELD_TYPES = ["FLOAT", "INT"];

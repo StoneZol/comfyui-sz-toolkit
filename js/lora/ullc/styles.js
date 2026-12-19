@@ -8,6 +8,7 @@ const CSS = `    .szfll-container {
     }
 
     .szfll-row {
+      cursor: pointer;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -83,8 +84,13 @@ const CSS = `    .szfll-container {
       gap: 1px;
       color: #ddd;
       font-size: 12px;
-      cursor: default;
+      cursor: pointer;
       line-height: 1.2;
+    }
+    .szfll-name:focus-visible {
+      outline: 1px solid currentColor;
+      outline-offset: 1px;
+      border-radius: 3px;
     }
     .szfll-name-title,
     .szfll-name-file {
@@ -292,29 +298,6 @@ const CSS = `    .szfll-container {
       -moz-appearance: textfield;
     }
 
-    .szfll-replace {
-      flex: 0 0 20px;
-      width: 20px;
-      height: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #999;
-      cursor: pointer;
-      border-radius: 4px;
-    }
-    .szfll-replace:hover {
-      background: #3a3a3e;
-      color: #a78bfa;
-    }
-    .szfll-replace svg {
-      width: 13px;
-      height: 13px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.6;
-    }
-
     .szfll-remove {
       flex: 0 0 20px;
       width: 20px;
@@ -370,11 +353,6 @@ const CSS = `    .szfll-container {
       width: 30px;
       display: flex;
       align-items: center;
-    }
-    .szfll-header-replace-slot {
-      flex: 0 0 20px;
-      width: 20px;
-      height: 20px;
     }
     .szfll-header-remove-slot {
       flex: 0 0 20px;

@@ -111,6 +111,51 @@ function showTags(kind,sha,filename) {
   });
 }
 
+export function editUserGroups(model, onSaved) {
+  styles();
+  const previous = model.user_groups || [];
+  openDialog({module:"Models", title:"My triggers", width:510, nested:true,
+    render(body, dialog) {
+      body.classList.add("szm-detail");
+      bindManagerWheel(body);
+      const input = el("textarea","");
+      input.rows = Math.min(12, Math.max(5, previous.length + 2));
+      input.value = previous.join("\n") + (previous.length ? "\n" : "");
+      input.placeholder = "green hair, golden eyes\nmaid dress, white apron";
+      input.setAttribute("aria-label","My trigger groups");
+      const status = el("div","szm-status");
+      const bar = el("div","szm-bar");
+      const save = button("Save triggers",async()=>{
+        const groups = input.value.split("\n").map(line=>line.trim()).filter(Boolean);
+        if (groups.length>256 || groups.some(s=>Array.from(s).length>1200)) {
+          status.textContent="Use up to 256 groups of 1200 characters each.";
+          return;
+        }
+        save.disabled = input.readOnly = true;
+        try {
+          const result = await request("user_groups",{sha:model.hash, previous, groups});
+          model.user_groups = result.groups;
+          dialog.close();
+          onSaved?.();
+          changed();
+        } catch (error) {
+          status.textContent = error.message;
+          save.disabled = input.readOnly = false;
+        }
+      },"primary");
+      bar.append(save,button("Cancel",()=>dialog.close()));
+      body.append(el("strong","",model.civitai_model_name || model.filename),
+        el("div","szm-muted","One group per line. Commas stay together. Delete a line to remove a group."),
+        input,status,bar);
+      requestAnimationFrame(()=>{
+        if (!input.isConnected) return;
+        input.focus();
+        input.setSelectionRange(input.value.length,input.value.length);
+      });
+    }
+  });
+}
+
 export function triggerGroups(phrases,title="Author triggers") {
   const box=el("div","szm-groups");
   if(!phrases?.length) return box;
@@ -301,6 +346,18 @@ export function showDetails(row) {
         } else if(!m.author_groups?.length && m.trained_words.length) {
           local.append(triggerGroups(m.trained_words,"File triggers"));
         }
+        const mine=el("div","szm-groups");
+        function renderMine() {
+          const edit=button(m.user_groups?.length ? "Edit" : "+ My triggers",()=>editUserGroups(m,renderMine));
+          if (!m.user_groups?.length) {
+            mine.replaceChildren(edit);
+            return;
+          }
+          const section=triggerGroups(m.user_groups,"My triggers");
+          section.firstElementChild.append(edit);
+          mine.replaceChildren(section);
+        }
+        if(kind==="loras") renderMine();
         const notes=el("textarea","");
         notes.rows=3;
         notes.value=m.notes;
@@ -327,7 +384,7 @@ export function showDetails(row) {
         const bar=el("div","szm-bar");
         bar.append(save,button("Delete file…",()=>confirmRemoval(m,card),"szm-danger"));
         const compatibility=compatibilityBlock(m);
-        body.replaceChildren(hero,status,...(compatibility?[compatibility]:[]),groups,local,el("strong","","Notes"),notes,bar);
+        body.replaceChildren(hero,status,...(compatibility?[compatibility]:[]),groups,local,...(kind==="loras"?[mine]:[]),el("strong","","Notes"),notes,bar);
         status.textContent="";
         if(m.tags.length) body.append(el("div","szm-muted",m.tags.join(" · ")));
         descriptions(body,m.descriptions);

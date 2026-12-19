@@ -1,12 +1,24 @@
 import { app } from "../../../../scripts/app.js";
 import { isLoraMissing } from "./lora_tree.js";
 import { openLoraBrowser } from "./lora_browser.js";
-import { IMAGE_ICON_SVG, REPLACE_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
+import { IMAGE_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
 import { displayFieldsFromEntry, seedEntryDisplay } from "./civitai_toolkit_info.js";
 import { bindPreviewHover } from "./preview_tip.js";
 // ---------------------------------------------------------------------------
 // Node widget
 // ---------------------------------------------------------------------------
+
+// Keep the native move cursor across row gaps. Only rows handle actual drops.
+export function bindRowDragCursor(list, isDragging) {
+  function showMove(event) {
+    if (!isDragging()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+  }
+  list.addEventListener("dragenter", showMove);
+  list.addEventListener("dragover", showMove);
+}
 
 export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, showClipStrength, onDragStart, onDragOver, onDrop, onDragEnd, onPriorityChange, currentPriority }) {
   const row = document.createElement("div");
@@ -124,17 +136,31 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
   if (missing) {
     name.classList.add("szfll-name-missing");
     name.title = `File not found on disk:\n${entry.lora}\n\nClick to choose a replacement.`;
-    name.onclick = (e) => {
-      e.stopPropagation();
-      if (!onReplace) return;
-      const rect = name.getBoundingClientRect();
-      openLoraBrowser(rect.left, rect.bottom + 4, (loraPath) => onReplace(loraPath));
-    };
-  } else {
-    // Avoid duplicating civitai/filename already shown — tooltip is base model only.
-    name.removeAttribute("title");
   }
 
+  if (onReplace) {
+    const isSwapArea = target => target === row || name.contains(target);
+    let startedInControl = false;
+    row.onpointerdown = e => { startedInControl = !isSwapArea(e.target); };
+    function swap(e) {
+      e.stopPropagation();
+      const rect = row.getBoundingClientRect();
+      openLoraBrowser(rect.left, rect.bottom + 4, path => onReplace(path));
+    }
+    row.onclick = e => {
+      if (e.defaultPrevented || !isSwapArea(e.target)) return;
+      if (e.detail && startedInControl) return;
+      swap(e);
+    };
+    name.tabIndex = 0;
+    name.setAttribute("role", "button");
+    name.setAttribute("aria-label", "Replace LoRA: " + shortName);
+    name.onkeydown = e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      if (!e.repeat) swap(e);
+    };
+  }
   // Paint display fields onto the row. NOTE: do NOT gate on name.isConnected —
   // makeRow runs before the row is appended to the document, so isConnected is
   // always false here. Setting textContent on a detached node is fine.
@@ -356,17 +382,6 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
     onInfoToolkit?.(entry.lora);
   };
 
-  const replace = document.createElement("div");
-  replace.className = "szfll-replace";
-  replace.innerHTML = REPLACE_ICON_SVG;
-  replace.title = "Replace LoRA";
-  replace.onclick = (e) => {
-    e.stopPropagation();
-    if (!onReplace) return;
-    const rect = replace.getBoundingClientRect();
-    openLoraBrowser(rect.left, rect.bottom + 4, (loraPath) => onReplace(loraPath));
-  };
-
   const remove = document.createElement("div");
   remove.className = "szfll-remove";
   remove.innerHTML = TRASH_ICON_SVG;
@@ -380,7 +395,7 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
   row.appendChild(modelStrength);
   if (clipStrength) row.appendChild(clipStrength);
   row.appendChild(infoToolkit);
-  row.appendChild(replace);
+
   row.appendChild(remove);
 
   return row;

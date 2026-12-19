@@ -10,8 +10,10 @@ SZSizePresets.get_size returns width then height as INT. Check Python constraint
 
 ## Values
 
-SZValuePresets.get_values reads fields_json. db/values.py → canonicalize_fields handles typed values. MAX_FIELDS is 16. Python exposes wildcard sockets in field order and pads unused outputs with 0.0. IS_CHANGED uses the serialized fields.
+SZValuePresets.get_values reads version 2 fields_json via db/builds.py. Each connected output is a scalar, including COMBO and STRING. db/values.py still handles legacy arrays. Keep MAX_FIELDS at 128 in Python and JS. Unused Python outputs are padded with 0.0.
 
-js/tools/value_presets.js wires the node. Under js/tools/vp/ inspect field_config.js, fields.js and shadow_fields.js for types, labels and serialization. api.js and the dialog files handle libraries. Distinguish individual field records from whole value presets.
+js/tools/value_presets.js reconciles graph connections after LiteGraph finishes mutations. vp/bindings.js reads widget metadata and moves output slots with their link endpoints. Snapshot wires before changing indices. Remove only disconnected slots, descending. Match by receiving node ID, class and widget name. Keep live fields separate from the workflow snapshot in properties.szParameterPreset. vp/build_library.js owns the library, state editor and legacy import. POST /sz_toolkit/tools/values/builds uses revision checks. Never drop disconnected records on overwrite. Legacy library routes remain available.
+
+Run node tests/parameters.mjs for connection, reordering and restoration tests.
 
 Run root smoke check_stack for basic dimensions, storage and INT output. For field changes also test BOOLEAN false, FLOAT zero, STRING, malformed JSON, maximum field count and a workflow reload with downstream links. Check that editing one library leaves the other intact.

@@ -248,7 +248,7 @@ export function modelMatchesQuery(model, query) {
   ) {
     return true;
   }
-  for (const tag of [...modelTags(model), ...parseTriggerGroups(model.trained_words)]) {
+  for (const tag of [...modelTags(model), ...parseTriggerGroups(model.trained_words), ...(model.user_groups || [])]) {
     if (tag.toLowerCase().includes(q)) return true;
   }
   return false;

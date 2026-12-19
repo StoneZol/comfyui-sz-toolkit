@@ -50,6 +50,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
             UNIQUE(category_id, width, height)
         );
 
+        CREATE TABLE IF NOT EXISTS parameter_builds (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            states TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 1
+        );
+
         CREATE TABLE IF NOT EXISTS value_categories (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL COLLATE NOCASE,

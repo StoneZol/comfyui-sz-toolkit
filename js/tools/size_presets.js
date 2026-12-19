@@ -138,7 +138,7 @@ registerNode(config.node_class, {
       root.addEventListener("wheel", (e) => e.stopPropagation());
 
       const libraryRow = document.createElement("div");
-      libraryRow.className = "szsp-header-row";
+      libraryRow.className = "szsp-header-row szsp-size-toolbar";
 
       const loadBtn = document.createElement("button");
       loadBtn.type = "button";
