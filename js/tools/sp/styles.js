@@ -158,10 +158,10 @@ const CSS = `
 .szvp-parameters .szsp-load-btn {
   flex: 1 1 100px;
   min-width: 0;
-  display: block;
-  text-overflow: ellipsis;
   overflow: hidden;
 }
+.szvp-parameters .szsp-load-btn svg {flex:none}
+.szvp-parameters .szsp-load-btn span {min-width:0; overflow:hidden; text-overflow:ellipsis}
 .szvp-parameters .szvp-field-name {flex:1 1 120px}
 .szvp-state-line {flex-shrink:0}
 .szvp-state-line, .szvp-state-actions {
@@ -279,49 +279,6 @@ const CSS = `
   box-sizing: border-box;
 }
 
-.szvp-field-type {
-  flex: 0 0 52px;
-  height: 28px;
-  padding: 0;
-  border-radius: 6px;
-  border: 1px solid var(--border-color, #444);
-  background: var(--comfy-input-bg, #252528);
-  color: var(--descrip-text, #bbb);
-  font-family: inherit;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  cursor: default;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  user-select: none;
-}
-
-.szvp-field-type.is-int {
-  border-color: #5a5080;
-  background: #2f2b3d;
-  color: #e0dce8;
-}
-
-.szvp-field-type.is-bool {
-  flex: 0 0 58px;
-  border-color: #3d5a4a;
-  background: #24332c;
-  color: #c8e0d4;
-}
-
-.szvp-field-type.is-string {
-  flex: 0 0 52px;
-  border-color: #5a4a3d;
-  background: #332c24;
-  color: #e0d4c8;
-}
-
-button.szvp-field-type {
-  cursor: pointer;
-}
-
 .szvp-field-value {
   flex: 0 0 76px;
   min-width: 0;
@@ -337,16 +294,6 @@ button.szvp-field-type {
   /* Native spinner arrows fight with node selection / pointer routing. */
   -moz-appearance: textfield;
   appearance: textfield;
-}
-
-.szvp-field-value-string {
-  flex: 1 1 120px;
-  min-width: 80px;
-}
-
-.szvp-field-bool {
-  flex: 0 0 30px;
-  margin: 0 4px;
 }
 
 .szsp-toggle-row {
@@ -394,23 +341,6 @@ button.szvp-field-type {
 .szvp-field-value::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
-}
-
-.szvp-field-remove {
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--descrip-text, #888);
-  cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
-  padding: 0;
 }
 
 .szvp-drag-handle {
@@ -474,97 +404,6 @@ button.szvp-field-type {
 
 .szvp-field-row.drop-below {
   box-shadow: inset 0 -2px 0 #a78bfa;
-}
-
-.szvp-field-config {
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--descrip-text, #888);
-  cursor: pointer;
-  padding: 0;
-}
-
-.szvp-field-config svg {
-  width: 14px;
-  height: 14px;
-  display: block;
-}
-
-.szvp-field-config:hover {
-  color: var(--input-text, #ddd);
-  border-color: var(--border-color, #444);
-  background: var(--comfy-menu-bg, #1e1e1e);
-}
-
-.szvp-field-remove:hover {
-  color: #e07070;
-  border-color: #7a3a3a;
-}
-
-.szvp-add-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 100%;
-  height: 26px;
-  border-radius: 6px;
-  border: 1px dashed var(--border-color, #555);
-  background: transparent;
-  color: var(--descrip-text, #aaa);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 12px;
-}
-
-.szvp-add-btn:hover {
-  color: var(--input-text, #ddd);
-  border-color: #6d5aa8;
-}
-
-.szvp-add-btn svg {
-  width: 12px;
-  height: 12px;
-  display: block;
-}
-
-.szvp-add-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.szvp-field-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.szvp-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 2px 6px;
-  border-radius: 999px;
-  border: 1px solid var(--border-color, #444);
-  background: var(--comfy-menu-bg, #1e1e1e);
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--input-text, #ddd);
-}
-
-.szvp-chip-type {
-  color: var(--descrip-text, #888);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
 }
 
 [data-testid="node-widget"]:has(.szsp-root),

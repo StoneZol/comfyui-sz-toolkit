@@ -20,13 +20,30 @@ def check_autocomplete(ac):
     ac.ingest_segments("pos", ["blue", "blue eyes", "blue hair"])
     assert matches("negative", "blue h") == ["blue hair"]
     ac.ingest_segments("neg", ["BLUE eyes", "blue blur"])
-    assert matches("str_neg", "BLU") == ["blue", "blue blur", "blue eyes", "blue hair"]
+    assert matches("str_neg", "BLU") == ["blue", "blur", "blue blur", "blue eyes", "blue hair"]
     assert matches("neg", "blue", 1) == ["blue"]
     assert matches("positive", "blue") == ["blue", "blue eyes", "blue hair"]
     assert matches("neg", "") == []
     assert not ac.delete_segment("neg", "blue hair")["ok"]
     assert ac.delete_segment("pos", "blue hair")["ok"]
     assert matches("neg", "blue h") == []
+    ac.ingest_segments("pos", ["white hair", "blue shorts", "(red coat:1.2)"])
+    assert "hair" in ac.suggestions("pos", "blue ha")["words"]
+    assert ac.suggestions("pos", "bl", 1)["items"][0]["text"] == "blue eyes"
+    assert ac.suggestions("pos", "blue ha")["items"] == []
+    assert "hair" in ac.suggestions("negative", "ha")["words"]
+    assert "blur" not in ac.suggestions("pos", "bl")["words"]
+    assert "coat" in matches("pos", "co")
+    ac.add_segment("pos", "silver mist")
+    assert matches("pos", "mist") == ["mist"]
+    assert ac.delete_segment("pos", "silver mist")["ok"]
+    assert ac.delete_segment("pos", "mist")["ok"]
+    assert "mist" not in ac.suggestions("pos", "mi")["words"]
+    # Simulate a pre-existing phrase without a standalone word.
+    ac._flush_counts("pos", "f", {"fresh snow": 1})
+    assert "snow" in ac.suggestions("pos", "blue sn")["words"]
+    assert not matches("pos", "snow")
+    assert ac.suggestions("pos", "blue ")["words"] == []
 
 
 def check_stack(pack, nodes, root):
@@ -34,7 +51,13 @@ def check_stack(pack, nodes, root):
     from safetensors.torch import save_file
 
     assert nodes["SZSizePresets"]().get_size(640, 832) == (640, 832)
-    assert nodes["SZValuePresets"]().get_values('[{"name":"n","type":"INT","value":7}]')[0] == 7
+    import sqlite3
+    from contextlib import closing
+    from sz_toolkit.modules.tools.db.db import _db_path
+    with closing(sqlite3.connect(_db_path())) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert {"categories", "size_presets", "parameter_builds"} <= tables
+        assert not any(name.startswith("value_") for name in tables)
     assert pack.modules.tools.db.save_size_preset("test", 640, 832)["ok"]
     from sz_toolkit.modules.tools.db import builds
     controller = nodes["SZValuePresets"]()
@@ -48,6 +71,12 @@ def check_stack(pack, nodes, root):
     assert result[1] in inputs["sampler_name"][0]
     for slot, name in [(1, "sampler_name"), (3, "cfg"), (4, "steps")]:
         assert validate_node_input(controller.RETURN_TYPES[slot], inputs[name][0])
+    try:
+        controller.get_values(json.dumps(parameters))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Unversioned parameter list accepted")
     assert controller.get_values("invalid") == (0.0,)*128
     assert len(controller.RETURN_TYPES) == len(controller.RETURN_NAMES) == 128
     full = [dict(type="INT", value=i) for i in range(128)]
@@ -238,6 +267,9 @@ def check(directory):
     assert all(r.path.startswith("/sz_toolkit/") for r in routes)
     assert len({(r.method, r.path) for r in routes}) == len(routes)
     assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "tools", "models"}
+    assert {r.path for r in routes if r.path.startswith("/sz_toolkit/tools/values/")} == {
+        "/sz_toolkit/tools/values/builds"
+    }
     nodes = pack.NODE_CLASS_MAPPINGS
     assert set(nodes) == {
         "SZImageSaver", "SZImageLoader", "SZPromptManager", "SZLoRALoader",

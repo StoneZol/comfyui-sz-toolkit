@@ -516,7 +516,8 @@ async def autocomplete_lookup(request):
     except Exception:
         limit = 20
     try:
-        result = db.autocomplete.lookup(side, prefix, limit=limit)
+        search = db.autocomplete.suggestions if request.query.get("words") == "1" else db.autocomplete.lookup
+        result = await asyncio.to_thread(search, side, prefix, limit)
     except ValueError as exc:
         return web.json_response({"ok": False, "error": str(exc)}, status=400)
     except Exception as exc:

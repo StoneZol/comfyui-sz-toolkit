@@ -201,6 +201,8 @@ def _flush_counts(
             raise
         finally:
             conn.close()
+    if added:
+        _invalidate_words(key, bucket)
     return added, skipped
 
 
@@ -229,16 +231,28 @@ def clear_all_dictionaries() -> Dict:
                 pass
     with _bucket_locks_guard:
         _bucket_locks.clear()
+    with _word_lock:
+        _word_cache.clear()
     return {"ok": True, "removed": removed}
+
+
+def _terms(segments):
+    # Keep identifiers (underscores, hyphens) intact. Only split on whitespace.
+    for raw in segments:
+        seg = normalize_segment(raw)
+        if len(seg) < MIN_SEGMENT_LEN:
+            continue
+        yield seg
+        if " " in seg:
+            for word in dict.fromkeys(seg.split()):
+                if len(word) >= MIN_SEGMENT_LEN and any(c.isalnum() for c in word):
+                    yield word
 
 
 def ingest_segments(side: str, segments: Sequence[str]) -> Dict:
     key = _normalize_side(side)
     by_bucket: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for raw in segments:
-        seg = normalize_segment(raw)
-        if len(seg) < MIN_SEGMENT_LEN:
-            continue
+    for seg in _terms(segments):
         by_bucket[bucket_key(seg)][seg] += 1
 
     added = 0
@@ -265,18 +279,74 @@ def ingest_pair(positive: str = "", negative: str = "") -> Dict:
     }
 
 
-def lookup(side: str, prefix: str, limit: int = DEFAULT_LIMIT) -> Dict:
+# Derived tokens make existing phrases searchable without migrating any database.
+_word_cache = {}
+_word_lock = threading.Lock()
+
+
+def _invalidate_words(side, bucket):
+    with _word_lock:
+        _word_cache.pop(_bucket_path(side, bucket), None)
+
+
+def _bucket_words(side, bucket, path):
+    with _word_lock:
+        cached = _word_cache.get(path)
+    if cached is not None:
+        return cached
+    # Match the writer lock order. Never wait for a bucket under _word_lock.
+    with _lock_for(side, bucket):
+        with _word_lock:
+            if path in _word_cache:
+                return _word_cache[path]
+        words = defaultdict(dict)
+        conn = sqlite3.connect(path, timeout=5)
+        try:
+            for text, count in conn.execute("SELECT text, use_count FROM segments"):
+                for word in _terms([text]):
+                    if " " not in word:
+                        group = words[word[0]]
+                        group[word] = group.get(word, 0) + count
+        finally:
+            conn.close()
+        with _word_lock:
+            _word_cache[path] = dict(words)
+            return _word_cache[path]
+
+
+def suggestions(side, prefix, limit=DEFAULT_LIMIT):
+    result = lookup(side, prefix, limit, phrases_only=True)
+    key = result["side"]
+    token = normalize_segment(prefix.split()[-1]) if prefix.strip() and not prefix[-1].isspace() else ""
+    scores = defaultdict(int)
+    if token:
+        for source in (("neg", "pos") if key == "neg" else ("pos",)):
+            directory = _side_dir(source)
+            for name in os.listdir(directory):
+                bucket, ext = os.path.splitext(name)
+                if ext != ".sqlite" or (bucket != _OTHER_BUCKET and not (len(bucket) == 1 and bucket.isalnum())):
+                    continue
+                group = _bucket_words(source, bucket, os.path.join(directory, name)).get(token[0], {})
+                for word, count in group.items():
+                    if word.startswith(token):
+                        scores[word] += count
+    ordered = sorted(scores, key=lambda w: (len(w), -scores[w], w))
+    result["words"] = ordered[:max(1, min(int(limit or DEFAULT_LIMIT), 50))]
+    return result
+
+
+def lookup(side: str, prefix: str, limit: int = DEFAULT_LIMIT, *, phrases_only=False) -> Dict:
     key = _normalize_side(side)
     needle = normalize_segment(prefix)
     if len(needle) < 1:
         return {"ok": True, "side": key, "prefix": needle, "items": []}
 
     lim = max(1, min(int(limit or DEFAULT_LIMIT), 50))
-    items = _lookup_side(key, needle, lim)
+    items = _lookup_side(key, needle, lim, phrases_only)
     if key == "neg":
         # Merge at read time only. Prefer the negative entry for shared terms.
         own = {item["text"].casefold() for item in items}
-        items.extend(item for item in _lookup_side("pos", needle, lim)
+        items.extend(item for item in _lookup_side("pos", needle, lim, phrases_only)
                      if item["text"].casefold() not in own)
         items.sort(key=lambda item: (
             item["text"].casefold() != needle,
@@ -288,7 +358,7 @@ def lookup(side: str, prefix: str, limit: int = DEFAULT_LIMIT) -> Dict:
     return {"ok": True, "side": key, "prefix": needle, "items": items[:lim]}
 
 
-def _lookup_side(key: str, needle: str, lim: int) -> List[Dict]:
+def _lookup_side(key: str, needle: str, lim: int, phrases_only=False) -> List[Dict]:
     bucket = bucket_key(needle)
     path = _bucket_path(key, bucket)
     if not os.path.isfile(path):
@@ -304,6 +374,7 @@ def _lookup_side(key: str, needle: str, lim: int) -> List[Dict]:
                 SELECT text, use_count
                 FROM segments
                 WHERE text LIKE ? ESCAPE '\\' COLLATE NOCASE
+                  AND (? = 0 OR instr(text, ' ') > 0)
                 ORDER BY
                     CASE WHEN text = ? COLLATE NOCASE THEN 0 ELSE 1 END,
                     length(text) ASC,
@@ -311,7 +382,7 @@ def _lookup_side(key: str, needle: str, lim: int) -> List[Dict]:
                     text COLLATE NOCASE ASC
                 LIMIT ?
                 """,
-                (like, needle, lim),
+                (like, phrases_only, needle, lim),
             ).fetchall()
             return [{"text": row["text"], "use_count": int(row["use_count"])} for row in rows]
         finally:
@@ -347,6 +418,7 @@ def delete_segment(side: str, text: str) -> Dict:
             conn.commit()
             if cur.rowcount <= 0:
                 return {"ok": False, "error": "Not found"}
+            _invalidate_words(key, bucket)
             return {"ok": True, "side": key, "text": seg}
         finally:
             conn.close()
@@ -462,6 +534,7 @@ def rename_segment(side: str, old_text: str, new_text: str) -> Dict:
                     (new_n, use_count, now),
                 )
                 conn.commit()
+                _invalidate_words(key, bucket)
             except Exception:
                 conn.rollback()
                 raise
@@ -547,7 +620,7 @@ def list_buckets(side: str) -> Dict:
 
 
 def _accumulate_prompt(acc: Dict[str, Dict[str, int]], prompt: str) -> None:
-    for seg in split_prompt_segments(prompt):
+    for seg in _terms(split_prompt_segments(prompt)):
         acc[bucket_key(seg)][seg] += 1
 
 

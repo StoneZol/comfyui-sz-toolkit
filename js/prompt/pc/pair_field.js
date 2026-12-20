@@ -1,3 +1,4 @@
+import { attachFieldFold } from "./field_fold.js";
 import { attachTagEditor } from "../../components/tag_editor.js";
 import { bindPromptAutocomplete } from "./autocomplete.js";
 
@@ -23,7 +24,7 @@ export function previewWithNotes(host, notes) {
   return section;
 }
 
-export function makeField(group, key, labelText, { onChange, onPrompt } = {}) {
+export function makeField(group, key, labelText, { onChange, onPrompt, foldable = false } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "szpc-field";
 
@@ -63,10 +64,14 @@ export function makeField(group, key, labelText, { onChange, onPrompt } = {}) {
   area.addEventListener("mouseup", commitHeight);
 
   wrap.append(label, area);
+  const syncFold = foldable && attachFieldFold({ wrap, label, area, group, key, onChange });
   const replace = attachTagEditor({
     area, label, wrap, group, key, notify, autocomplete: bindPromptAutocomplete,
   });
-  return { wrap, area, replace };
+  return { wrap, area, replace(value, keepMuted) {
+    replace(value, keepMuted);
+    if (syncFold) syncFold();
+  }};
 }
 
 // Edits stay local to the dialog until the preset has been saved successfully.

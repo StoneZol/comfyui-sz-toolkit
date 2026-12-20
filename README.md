@@ -56,7 +56,13 @@ ComfyUI supplies torch and aiohttp. Install requirements.txt in its Python envir
 
 **Width and height** form a single movable block when both are INT inputs of the same node and each has a single wire. Swap dimensions or load, save and manage sizes through the existing Size Presets library. Removing either wire restores a normal number controller.
 
-Workflows carry a snapshot of the loaded preset. Loading from the library refreshes that snapshot. Older value presets are available under **Legacy** and match connected controls by label and type. Save them as a new preset to use states.
+Workflows carry a snapshot of the loaded preset. Loading from the library refreshes that snapshot.
+
+## Prompt autocomplete
+
+Enable **Settings → SZ Toolkit → Prompt Manager → Enable prompt autocomplete**. In Text, Tags and My Triggers, use the arrows and Tab or click a suggestion. Word completes the last word. Phrase replaces the whole current comma-separated fragment. For example, with “blue shorts” and “white hair” saved, type “blue ha” and choose “hair”. Separate actions at the bottom save an unknown word or the whole phrase. Saving a phrase also indexes its words. Words in older phrases are suggested without a rebuild.
+
+**Suggest words and phrases from local LoRA triggers** adds local trained words and personal trigger groups. Hover a LoRA suggestion for its source. Catalog terms stay out of the dictionary until saved. Prompt and LoRA category fields can complete relative LoRA folders one level at a time with Tab.
 
 ## Saving Prompt Manager text
 
@@ -87,8 +93,8 @@ Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager.
 
 1. Connect the loader's **LORA_STACK** to the Prompt Manager. With multiple active loaders, choose **Linked LoRAs target** in the manager's gear menu.
 2. In **Save pair** or the library's pair editor, use **Linked LoRAs → + Add** to browse files or **Active LoRAs** to pick a loader row with both weights. Hover the image icon in either picker or the linked list to preview the cover. Selecting the same active row again resets its linked weights. Edit positive and negative in Text or Tags mode before saving. Only enabled tags go to the library. Saving updates the current pair. Closing the draft discards edits.
-3. Load or browse to the pair. Green rows are managed by the pair. An already enabled manual row keeps its position and weights. Hover for the owners. Manual weights take precedence, followed by the first requesting pair in graph order.
-4. Disable or detach the pair to release it. A shared row stays until the last owner releases it. Automatically added rows disappear. Previously disabled rows return to their old position and strengths.
+3. Save, load or browse to the pair. Green rows are linked to a pair. Dimmed green rows are disabled. An already enabled manual row keeps its position and weights. Hover for the owners. Manual weights take precedence, followed by the first requesting pair in graph order.
+4. Disabling a pair or muting/bypassing its Prompt Manager pauses its linked rows in place. A shared row stays enabled while any linked pair is active. Detaching the last pair releases the row and restores the manual stack. Automatically added rows disappear. Previously disabled rows return to their old position and strengths.
 
 **Settings → SZ Toolkit → Prompt Manager → Apply linked LoRAs from prompt pairs** controls automatic stack management. Links are optional. Missing files produce a warning. A catalog hash can recover moved files after Smart Sync. Without a hash, keep the same relative path.
 

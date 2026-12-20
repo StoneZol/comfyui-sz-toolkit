@@ -1242,6 +1242,9 @@ registerNode(config.node_class, {
                                         },
                                     );
                                     persist();
+                                    // Saving the same pair can restore a removed loader row even
+                                    // when the serialized link list has not changed.
+                                    if (group.linkedLoras?.length) refreshLinks();
                                 },
                             }),
                         onBrowsePair: (anchor, dir) =>
@@ -1467,6 +1470,8 @@ registerNode(config.node_class, {
                     negative: source.negative || "",
                     positiveTagMode: source.positiveTagMode,
                     negativeTagMode: source.negativeTagMode,
+                    positiveCollapsed: source.positiveCollapsed,
+                    negativeCollapsed: source.negativeCollapsed,
                     linkedLoras: source.linkedLoras?.slice(),
                     positiveMuted: source.positiveMuted?.slice(),
                     negativeMuted: source.negativeMuted?.slice(),

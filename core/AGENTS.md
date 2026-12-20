@@ -8,7 +8,7 @@ storage.py → data_dir(module) creates the directory under folder_paths.get_use
 | --- | --- |
 | prompt/presets.sqlite and preview assets | prompt/db/db.py |
 | prompt/autocomplete/ side and bucket databases | prompt/db/autocomplete.py |
-| tools/presets.sqlite | tools/db/db.py and tools/db/values.py |
+| tools/presets.sqlite | tools/db/db.py and tools/db/builds.py |
 | lora/lora_presets.sqlite | lora/db/db.py |
 | saver/naming.sqlite3 | saver/ais/patterns.py |
 | catalog/catalog.sqlite and catalog/covers/ | models/catalog.py and models/covers.py |

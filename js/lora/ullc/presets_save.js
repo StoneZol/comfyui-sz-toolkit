@@ -1,3 +1,4 @@
+import { wrapShelfInput } from "../../prompt/pc/shelf_paths.js";
 import { openExistingNamePicker } from "../../prompt/pc/save_name_picker.js";
 import { listCategories, listPresets, savePreset, updatePreset, skipDisabledOnSave } from "./presets_api.js";
 import { prepareEntriesForSave } from "./presets_enrich.js";
@@ -53,7 +54,8 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       chooseBtn.className = "szullc-preset-btn";
       chooseBtn.textContent = "Choose";
 
-      folderRow.append(folder, chooseBtn);
+      let categories = [];
+      folderRow.append(wrapShelfInput(folder, () => categories), chooseBtn);
 
       const desc = document.createElement("textarea");
       desc.className = "szullc-preset-textarea";
@@ -103,7 +105,6 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       let selectedId = null;
       let notesEdited = false;
       desc.addEventListener("input", () => { notesEdited = true; });
-      let categories = [];
       let pickerBusy = false;
 
       function resetOverwrite() {
@@ -244,6 +245,7 @@ export function openSavePresetDialog({ entries, loaded = null, onSaved } = {}) {
       listCategories()
         .then((res) => {
           categories = res.categories || [];
+          if (document.activeElement === folder) folder.dispatchEvent(new Event("sz-hints"));
         })
         .catch(() => {});
 

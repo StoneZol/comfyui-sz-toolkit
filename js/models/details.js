@@ -123,6 +123,9 @@ export function editUserGroups(model, onSaved) {
       input.value = previous.join("\n") + (previous.length ? "\n" : "");
       input.placeholder = "green hair, golden eyes\nmaid dress, white apron";
       input.setAttribute("aria-label","My trigger groups");
+      import("../prompt/pc/autocomplete.js").then(({bindPromptAutocomplete}) => {
+        if (input.isConnected) bindPromptAutocomplete(input,"positive");
+      });
       const status = el("div","szm-status");
       const bar = el("div","szm-bar");
       const save = button("Save triggers",async()=>{

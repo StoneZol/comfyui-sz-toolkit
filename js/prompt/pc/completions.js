@@ -1,0 +1,69 @@
+// Catalog terms stay separate from the editable user dictionary.
+const key = s => s.normalize("NFC").toLowerCase().trim().replace(/\s+/g," ");
+const indexes = new WeakMap();
+
+export function indexTriggers(models) {
+  if (indexes.has(models)) return indexes.get(models);
+  const words = new Map(), phrases = new Map();
+  function add(map, text, source) {
+    const id = key(text);
+    if (!map.has(id)) map.set(id, {id,text,source});
+  }
+  for (const field of ["user_groups","trained_words"]) {
+    for (const model of models) {
+      const source = model.civitai_model_name || model.filename || "LoRA";
+      for (const group of model[field] || []) {
+        if (typeof group !== "string") continue;
+        for (const raw of group.split(/[,\n]+/)) {
+          const text = raw.trim().replace(/\s+/g," ");
+          if (!text || text.length>1200) continue;
+          if (text.includes(" ")) add(phrases,text,source);
+          for (const word of text.split(" ")) {
+            if (word.length>=2 && /[\p{L}\p{N}]/u.test(word)) add(words,word,source);
+          }
+        }
+      }
+    }
+  }
+  const sorted = map => [...map.values()].sort((a,b)=>a.id.length-b.id.length);
+  const index = {words:sorted(words),phrases:sorted(phrases)};
+  indexes.set(models,index);
+  return index;
+}
+
+export function completions({head,lastWord,needle,wordNeedle}, dictionary, models) {
+  const words = new Map(), phrases = new Map();
+  const catalog = models && indexTriggers(models);
+  const storedWords = new Set((dictionary.words || []).map(key));
+  const storedPhrases = new Set((dictionary.items || []).map(row=>key(row.text)));
+  function addWord(text, source) {
+    const id = key(text);
+    if (!wordNeedle || id === wordNeedle || !id.startsWith(wordNeedle) || words.has(id)) return;
+    words.set(id,{kind:"word",text,head,source});
+  }
+  function addPhrase(text, source) {
+    const id = key(text);
+    if (!id.includes(" ") || id===needle || !id.startsWith(needle) || phrases.has(id)) return;
+    phrases.set(id,{kind:"phrase",text,source});
+  }
+  for (const text of storedWords) addWord(text);
+  for (const text of storedPhrases) addPhrase(text);
+  if (catalog) {
+    if (wordNeedle) for (const row of catalog.words) {
+      if (words.size>=8) break;
+      if (row.id.startsWith(wordNeedle)) addWord(row.text,row.source);
+    }
+    for (const row of catalog.phrases) {
+      if (phrases.size>=6) break;
+      if (row.id.startsWith(needle)) addPhrase(row.text,row.source);
+    }
+  }
+  const items = [...Array.from(words.values()).slice(0,8), ...Array.from(phrases.values()).slice(0,6)];
+  if (wordNeedle.length>=2 && !storedWords.has(key(wordNeedle))) {
+    items.push({kind:"create",scope:"word",text:lastWord});
+  }
+  if (needle.includes(" ") && !storedPhrases.has(key(needle))) {
+    items.push({kind:"create",scope:"phrase",text:needle});
+  }
+  return items;
+}

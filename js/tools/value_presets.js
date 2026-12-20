@@ -2,7 +2,7 @@ import { bindNumberDrag } from "../components/number_drag.js";
 import { app } from "../../../scripts/app.js";
 import { registerNode, toolbarButton } from "../ui.js";
 import { injectStyles } from "./sp/styles.js";
-import { SAVE_ICON_SVG } from "./sp/icons.js";
+import { LOAD_ICON_SVG, SAVE_ICON_SVG } from "./sp/icons.js";
 import { makeFieldOrderControls, dropItemById, moveItemToIndex } from "./vp/fields.js";
 import { hideDataWidget } from "./vp/shadow_fields.js";
 import { LIMIT, accepts, applyState, common, describe, linksAt, record, reorder } from "./vp/bindings.js";
@@ -18,8 +18,7 @@ const empty = '{"version":2,"fields":[]}';
 function read(raw) {
   try {
     const data=JSON.parse(raw);
-    const list=Array.isArray(data)?data:data.fields;
-    return list.slice(0,LIMIT).map(f=>({...f,value:Array.isArray(f.value)?f.value.join(", "):f.value}));
+    return data?.version===2 && Array.isArray(data.fields) ? data.fields.slice(0,LIMIT) : [];
   } catch { return []; }
 }
 
@@ -86,7 +85,10 @@ export function mountParameters(node) {
   root.addEventListener("wheel",e=>e.stopPropagation());
   root.addEventListener("keydown",e=>e.stopPropagation());
   const bar=element("div","szsp-header-row");
-  const preset=button("Load preset",()=>browse(preset),"szsp-load-btn");
+  const preset=button("",()=>browse(preset),"szsp-load-btn");
+  const presetLabel=element("span","","Load preset");
+  preset.innerHTML=LOAD_ICON_SVG;
+  preset.append(presetLabel);
   const manager=toolbarButton("library","Manage parameter presets");
   manager.onclick=()=>browse(manager);
   const save=button("",()=>saveState(save,build,current(),()=>fields,load),"szsp-save-btn");
@@ -189,8 +191,8 @@ export function mountParameters(node) {
     const dirty=current() && fields.some(f=>!current().fields.some(s=>
       s.id===f.id && s.value===f.value && s.name===f.name && s.type===f.type &&
       (!f.mode || (s.mode || "fixed")===f.mode)));
-    preset.textContent=build?build.name+(dirty?" *":""):"Load preset";
-    preset.title=preset.textContent;
+    presetLabel.textContent=build?build.name+(dirty?" *":""):"Load preset";
+    preset.title=presetLabel.textContent;
   }
 
   function paint() {

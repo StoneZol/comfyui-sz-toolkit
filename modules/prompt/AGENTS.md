@@ -17,6 +17,8 @@ Negative lookup includes positive suggestions with deduplication. Positive looku
 
 Run root smoke checks check_autocomplete and check_encoder_metadata. For changes to group order test one disabled group and an external pair between two enabled groups on both outputs.
 
+Word-first popup suggestions use autocomplete.py suggestions with words=1, pc/completions.js and the local SZ Models cache. Keep phrase slots separate from word slots. Invalidate the affected bucket on writes. Run node tests/autocomplete.mjs and the root smoke test after changes.
+
 ## Local model library
 
 civitai_toolkit.js reads [SZ Models](../models/AGENTS.md) directly, including before the first full scan. Retain the civitaiToolkitImport preference key for existing profiles. civitai_load.js owns the Triggers popover and opens shared Model Details via ?. Start with no selected phrases. Show user_groups separately and use editUserGroups in js/models/details.js to edit them. Test with node tests/user-triggers.mjs. stack_inputs.js maintains a spare optional input and resolves explicit loader links on demand. Never search unrelated nodes. Keep dynamic sockets lazy with rawLink in nodes.py to avoid executing the model branch for text composition. Run node tests/prompt-stacks.mjs for connection changes. Check trigger overrides, notes, tags and change notifications with node tests/models.mjs.

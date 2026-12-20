@@ -3,12 +3,13 @@ import {registerHooks} from "node:module";
 import {setImmediate as flush} from "node:timers/promises";
 
 registerHooks({resolve(id,ctx,next) {
-  const mock = id.endsWith("/scripts/api.js") ? "export const api=globalThis.api" :
+  const mock = id.endsWith("/scripts/app.js") ? "export const app={}" :
+    id.endsWith("/scripts/api.js") ? "export const api=globalThis.api" :
     id.endsWith("/dialog.js") ? "export const openDialog=globalThis.dialog" : "";
   return mock ? {shortCircuit:true,url:"data:text/javascript,"+mock} : next(id,ctx);
 }});
 class El extends EventTarget {
-  children=[]; value=""; isConnected=true;
+  children=[]; value=""; isConnected=true; dataset={};
   classList={add(){},remove(){}};
   append(...items){this.children.push(...items);}
   replaceChildren(...items){this.children=items;}

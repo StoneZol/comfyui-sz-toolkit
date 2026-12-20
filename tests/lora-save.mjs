@@ -54,7 +54,7 @@ async function choose() {
   openSavePresetDialog({entries});
   const [nameRow,folderRow,desc,,,actions] = dialogs[0].body.children;
   const [name,existing] = nameRow.children;
-  const [folder] = folderRow.children;
+  const [folder] = folderRow.children[0].children;
   const confirm = actions.children[1];
   existing.click();
   await flush();

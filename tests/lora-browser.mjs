@@ -211,6 +211,24 @@ assert.equal(source.strengthModel,0.8);
 linkedClip.children[1].valueAsNumber=0;
 linkedClip.children[1].oninput();
 assert.equal(editor.snapshot()[0].strengthClip,0);
+// Saving an existing active LoRA should mark that same row as linked.
+const {reconcile} = await import("../js/core/lora_links.js");
+const manualRows = [{...source, enabled:true}];
+const requests = editor.snapshot().map(link=>({link,owner:"Portrait"}));
+const bound = reconcile(manualRows,requests);
+assert.equal(bound.length,1);
+assert.equal(bound[0].szLink.manual,true);
+assert.equal(bound[0].strengthModel,0.8);
+assert.equal(bound[0].strengthClip,0.75);
+const linkedRow = makeRow(bound[0],{onChange(){}});
+assert.match(linkedRow.className,/\blinked-prompt\b/);
+assert.match(linkedRow.title,/Portrait/);
+const reloaded = parseLorasData(serializeLorasData(bound)).entries;
+assert.match(makeRow(reloaded[0],{onChange(){}}).className,/\blinked-prompt\b/);
+const detached = reconcile(reloaded,[]);
+assert.equal(detached.length,1);
+assert.equal(detached[0].enabled,true);
+assert.doesNotMatch(makeRow(detached[0],{onChange(){}}).className,/\blinked-prompt\b/);
 let replacements = 0;
 const row = makeRow({lora:"art/a", enabled:true}, {
   showClipStrength:true, onReplace:() => replacements++,

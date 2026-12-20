@@ -262,6 +262,7 @@ export async function autocompleteLookup(side, prefix, limit = 20) {
   const qs = new URLSearchParams({
     side: side || "pos",
     prefix: prefix || "",
+    words: "1",
     limit: String(limit),
   });
   const res = await fetch(`${AUTOCOMPLETE_URL}?${qs}`);

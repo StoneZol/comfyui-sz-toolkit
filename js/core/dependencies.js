@@ -21,10 +21,11 @@ function reconcileGraph(graph) {
     else managers.push([node,provider]);
   }
   for (const [manager, provider] of managers) {
-    const groups = provider.groups().filter(g => g.enabled !== false && g.loadedTitle &&
+    const groups = provider.groups().filter(g => g.loadedTitle &&
       Array.isArray(g.linkedLoras) && g.linkedLoras.length);
     const warnings = new Set();
-    if (groups.length && provider.enabled() && manager.mode !== 2 && manager.mode !== 4) {
+    const running = manager.mode !== 2 && manager.mode !== 4;
+    if (groups.length && provider.enabled()) {
       const connected = getConnectedLoraLoaders(manager);
       const target = loaders.get(targetLoader(manager, connected));
       if (!target) warnings.add(connected.length > 1 ?
@@ -33,6 +34,7 @@ function reconcileGraph(graph) {
         const models = target.provider.models();
         const index = models && indexModels(models);
         for (const group of groups) {
+          const enabled = running && group.enabled !== false;
           const owner = (manager.title || "Prompt Manager") + " #" + manager.id + " · " + group.loadedTitle;
           for (const item of group.linkedLoras) {
             if (!item || typeof item.lora !== "string") continue;
@@ -42,7 +44,7 @@ function reconcileGraph(graph) {
               continue;
             }
             const link = {...item, lora:model?.filename || item.lora};
-            target.requests.push({link, owner});
+            target.requests.push({link, owner, enabled});
           }
         }
       }

@@ -419,8 +419,8 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       refreshCount(name);
     };
 
-    pos = makeField(group, "positive", "positive", { onChange, onPrompt });
-    neg = makeField(group, "negative", "negative", { onChange, onPrompt });
+    pos = makeField(group, "positive", "positive", { onChange, onPrompt, foldable: true });
+    neg = makeField(group, "negative", "negative", { onChange, onPrompt, foldable: true });
 
     clearPairBtn.addEventListener("click", (e) => {
       e.stopPropagation();

@@ -1,12 +1,11 @@
 import { autocompleteAction, autocompleteLookup } from "./api.js";
 import { getUiPref } from "./prefs.js";
+import { completions } from "./completions.js";
+import { fetchCivitaiLoras } from "./civitai_toolkit.js";
 
 const DEBOUNCE_MS = 70;
 const MAX_ITEMS = 50;
 const POPUP_MAX_HEIGHT = 240;
-/** Same floor as backend segment ingest. */
-const MIN_SAVE_LEN = 2;
-
 let activePopup = null;
 let debounceTimer = null;
 /** After Esc (or while weight-editing), stay quiet until a new segment starts. */
@@ -83,7 +82,7 @@ function flashSavedCreate(state, item) {
         if (activePopup !== state) return;
         state.savedFlashKey = "";
         state.items = state.items.filter(
-            (row) => !(isCreateItem(row) && createItemKey(row) === key),
+            row => !isCreateItem(row) || (item.scope !== "phrase" && createItemKey(row) !== key),
         );
         if (!state.items.length) {
             dismissPopup();
@@ -266,10 +265,6 @@ function looksLikeWeightEdit(raw) {
     return /:\s*[\d.]*$/u.test(text) || /^\(.*:\s*[\d.]*\)?$/u.test(text);
 }
 
-function makeCreateItem(text, scope = "phrase") {
-    return { kind: "create", text, scope };
-}
-
 function isCreateItem(item) {
     return item?.kind === "create";
 }
@@ -312,18 +307,6 @@ function glueHeadWord(head, word) {
     return `${h} ${w}`;
 }
 
-/** `white office suit panties` + head `white office suit` → `panties`. */
-function suffixAfterHead(full, head) {
-    const h = String(head || "").trim();
-    const t = String(full || "").trim();
-    if (!h || !t) return t;
-    const lower = t.toLowerCase();
-    const hl = h.toLowerCase();
-    if (lower.startsWith(`${hl} `)) return t.slice(h.length).trimStart();
-    if (lower === hl) return "";
-    return t;
-}
-
 async function saveSegmentToLib(side, text) {
     const result = await autocompleteAction({
         action: "add",
@@ -362,15 +345,17 @@ function renderItems(state) {
                 ? "Saved to dictionary"
                 : `Add “${item.text}” to dictionary`;
             if (thisSaved) btn.disabled = true;
-        } else if (isWordItem(item)) {
-            // List shows only from the current space; Tab still glues onto head.
-            btn.className = "szpc-ac-item" + selectedCls;
-            btn.textContent = item.text;
-            btn.title = `Tab → ${glueHeadWord(item.head, item.text)}`;
         } else {
-            btn.className = "szpc-ac-item" + selectedCls;
-            btn.textContent = item.text;
-            btn.title = item.text;
+            btn.className = "szpc-ac-item szpc-ac-result" + selectedCls;
+            const main = document.createElement("span");
+            main.className = "szpc-ac-item-main";
+            main.textContent = item.text;
+            const hint = document.createElement("span");
+            hint.className = "szpc-ac-item-hint";
+            hint.textContent = (isWordItem(item) ? "Word" : "Phrase") + (item.source ? " · LoRA" : "");
+            btn.append(main, hint);
+            const value = isWordItem(item) ? glueHeadWord(item.head,item.text) : item.text;
+            btn.title = "Tab → " + value + (item.source ? "\n" + item.source : "");
         }
         btn.addEventListener("mousedown", (e) => {
             e.preventDefault();
@@ -460,84 +445,21 @@ async function showSuggestions(textarea, side, segment) {
     try {
         const sideKey = normalizeSide(side);
         const needle = normalizePrefix(prefix);
-        const { head, lastWord, multi } = splitLastWord(prefix);
+        const { head, lastWord } = splitLastWord(prefix);
 
         const wordNeedle = normalizePrefix(lastWord);
-        const [phraseResult, wordResult] = await Promise.all([
+        const [dictionary, catalog] = await Promise.all([
             autocompleteLookup(sideKey, prefix, MAX_ITEMS),
-            multi && lastWord.length >= 1
-                ? autocompleteLookup(sideKey, lastWord, MAX_ITEMS)
-                : Promise.resolve({ items: [] }),
+            getUiPref("autocompleteLoras") ? fetchCivitaiLoras() : null,
         ]);
-        if (activePopup !== state || abort.signal.aborted)
-            return;
-
-        const phraseRaw = phraseResult.items || [];
-        const wordRaw = wordResult.items || [];
-        const hasExactPhrase = phraseRaw.some(
-            (row) => normalizePrefix(row.text) === needle,
-        );
-        const hasExactLastWord =
-            Boolean(wordNeedle) &&
-            wordRaw.some(
-                (row) => normalizePrefix(row.text) === wordNeedle,
-            );
-
-        const phraseMatches = phraseRaw
-            .filter((row) => normalizePrefix(row.text) !== needle)
-            .slice(0, MAX_ITEMS);
-
-        // Multi-word: list only the part after the current space (panties, not
-        // "white office suit panties"). Tab still inserts the full glue.
-        let items = [];
-        if (phraseMatches.length) {
-            items = phraseMatches.map((row) => {
-                if (multi && head) {
-                    const suffix = suffixAfterHead(row.text, head);
-                    if (suffix) {
-                        return { kind: "word", text: suffix, head };
-                    }
-                }
-                return { kind: "match", text: row.text };
-            });
-        } else if (multi && lastWord.length >= 1) {
-            items = wordRaw
-                .filter(
-                    (row) =>
-                        normalizePrefix(row.text) !== wordNeedle,
-                )
-                .slice(0, MAX_ITEMS)
-                .map((row) => ({
-                    kind: "word",
-                    text: row.text,
-                    head,
-                }));
-        }
-
-        const weightEdit = looksLikeWeightEdit(prefix);
-        const offerAddWord =
-            multi &&
-            lastWord.length >= MIN_SAVE_LEN &&
-            !hasExactLastWord &&
-            !weightEdit;
-        const offerAddPhrase =
-            !hasExactPhrase &&
-            needle.length >= MIN_SAVE_LEN &&
-            !weightEdit &&
-            // Avoid duplicating the same create row for a single token.
-            (!offerAddWord || needle !== wordNeedle);
-
-        if (items.length) {
-            if (offerAddWord) items = [...items, makeCreateItem(lastWord, "word")];
-            if (offerAddPhrase) items = [...items, makeCreateItem(needle, "phrase")];
-        } else if (hasExactPhrase || weightEdit) {
+        if (activePopup !== state || abort.signal.aborted) return;
+        if (document.activeElement !== textarea || textarea.selectionStart !== segment.end ||
+            textarea.value.slice(segment.start,segment.end) !== segment.raw) {
             dismissPopup();
             return;
-        } else if (offerAddWord || offerAddPhrase) {
-            items = [];
-            if (offerAddWord) items.push(makeCreateItem(lastWord, "word"));
-            if (offerAddPhrase) items.push(makeCreateItem(needle, "phrase"));
-        } else {
+        }
+        const items = completions({head,lastWord,needle,wordNeedle}, dictionary, catalog?.models);
+        if (!items.length) {
             dismissPopup();
             return;
         }
@@ -594,6 +516,10 @@ function scheduleSuggest(textarea, side) {
         dismissPopup();
         return;
     }
+    if (activePopup && (activePopup.textarea !== textarea ||
+        activePopup.segment.raw !== segment.raw || activePopup.segment.end !== segment.end)) {
+        dismissPopup();
+    }
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
         debounceTimer = null;
@@ -643,7 +569,7 @@ export function bindPromptAutocomplete(textarea, side) {
     });
     textarea.addEventListener("blur", () => {
         setTimeout(() => {
-            if (document.activeElement !== textarea)
+            if (activePopup?.textarea === textarea && document.activeElement !== textarea)
                 dismissPopup();
         }, 120);
     });

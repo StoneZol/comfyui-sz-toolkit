@@ -1,5 +1,4 @@
 import { openPopup, openConfirmPopup } from "../sp/popup.js";
-import { listValuePresets } from "./api.js";
 import { accepts, stateFor } from "./bindings.js";
 
 const endpoint = "/sz_toolkit/tools/values/builds";
@@ -80,7 +79,7 @@ export function library(anchor,getFields,load,detach) {
     const list=element("div","szsp-pick-list");
     const status=element("div","szsp-popup-message","Reading library…");
     body.append(search,status,list);
-    let presets=[],legacy=[];
+    let presets=[];
     function remove(item,index,owner) {
       openConfirmPopup({anchor:owner,nested:true,title:index<0?"Delete preset?":"Delete state?",
         message:index<0?"Delete “"+item.name+"” and all its states?":"Delete “"+item.states[index].name+"”?",
@@ -116,27 +115,10 @@ export function library(anchor,getFields,load,detach) {
           list.append(line);
         });
       }
-      for (const old of legacy) {
-        const label=[old.category,old.name].filter(Boolean).join(" / ");
-        if (!label.toLowerCase().includes(q)) continue;
-        list.append(button("Legacy · "+label,()=>{
-          let count=0;
-          for (const field of getFields()) {
-            const match=old.fields.find(f=>f.name===field.name && f.type===field.type);
-            if (!match) continue;
-            const value=Array.isArray(match.value)?match.value.join(", "):match.value;
-            if (accepts(field,value)) {field.value=value; count++;}
-          }
-          if (!count) {status.textContent="No matching field names and types.";return;}
-          close(); load(null);
-        },"szsp-pick-item"));
-      }
       status.textContent=list.childElementCount?"":"No matching presets";
     }
     async function refresh() {
-      const [data,old]=await Promise.all([request(),listValuePresets().catch(()=>({}))]);
-      presets=data.presets;
-      legacy=old.presets || [];
+      presets=(await request()).presets;
       paint();
     }
     search.oninput=paint;

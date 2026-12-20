@@ -26,6 +26,8 @@ export function reconcile(entries, requests) {
   for (const row of entries) {
     const {szLink, ...plain} = row;
     if (!szLink || szLink.manual || szLink.path !== pathKey(row.lora)) {
+      // A prompt pause must not turn a manual row into a borrowed disabled row.
+      if (szLink?.manual && szLink.paused && szLink.path === pathKey(row.lora)) plain.enabled = true;
       base.push(plain);
     } else {
       managed.set(szLink.path, plain);
@@ -37,21 +39,32 @@ export function reconcile(entries, requests) {
   }
 
   const wanted = new Map();
-  for (const {link, owner} of requests) {
+  for (const {link, owner, enabled = true} of requests) {
     const key = pathKey(link.lora);
     if (!key) continue;
     const existing = wanted.get(key);
-    if (existing) {
-      if (!existing.owners.includes(owner)) existing.owners.push(owner);
-    } else wanted.set(key, {link, owners:[owner]});
+    if (!existing) {
+      wanted.set(key, {link, owners:[owner], enabled});
+      continue;
+    }
+    if (!existing.owners.includes(owner)) existing.owners.push(owner);
+    // Keep the row in place, but the first enabled owner supplies the weights.
+    if (!existing.enabled && enabled) {
+      existing.link = link;
+      existing.enabled = true;
+    }
   }
 
   const tail = [], hidden = new Set();
-  for (const [path, {link, owners}] of wanted) {
+  for (const [path, {link, owners, enabled}] of wanted) {
     const same = row => pathKey(row.lora) === path;
     const manual = base.find(row => same(row) && row.enabled !== false);
     if (manual) {
       manual.szLink = {path, owners, manual:true};
+      if (!enabled) {
+        manual.enabled = false;
+        manual.szLink.paused = true;
+      }
       continue;
     }
     const index = base.findIndex(same);
@@ -60,7 +73,7 @@ export function reconcile(entries, requests) {
     const [strengthModel, strengthClip] = weights(link);
     const szLink = {path, owners};
     if (original) Object.assign(szLink, {original, index});
-    tail.push({...managed.get(path), lora:link.lora, enabled:true, strengthModel, strengthClip, szLink});
+    tail.push({...managed.get(path), lora:link.lora, enabled, strengthModel, strengthClip, szLink});
   }
   return [...base.filter((_,i) => !hidden.has(i)), ...tail];
 }

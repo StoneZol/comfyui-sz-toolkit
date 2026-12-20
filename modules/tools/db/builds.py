@@ -5,7 +5,8 @@ import sqlite3
 from contextlib import closing
 
 from .db import _connect, _lock
-from .values import MAX_FIELDS
+
+MAX_FIELDS = 128
 
 
 def scalar(field):

@@ -422,6 +422,7 @@ export function bindShelfPathHints(input, getCategories) {
   box.hidden = true;
   let items = [];
   let active = 0;
+  let folders = [];
 
   function hide() {
     box.hidden = true;
@@ -443,7 +444,12 @@ export function bindShelfPathHints(input, getCategories) {
       hide();
       return;
     }
-    items = shelfChildren(getCategories?.() || [], parent).filter((child) => {
+    const own = shelfChildren(getCategories?.() || [], parent);
+    const known = new Set(own.map(item => item.path.toLowerCase()));
+    const extra = shelfChildren(folders, parent)
+      .filter(item => !known.has(item.path.toLowerCase()))
+      .map(item => ({...item, fromLora:true}));
+    items = [...own,...extra].filter((child) => {
       const leaf = child.leaf.toLowerCase();
       return leaf.startsWith(typed) && leaf !== typed;
     });
@@ -457,7 +463,7 @@ export function bindShelfPathHints(input, getCategories) {
       const row = document.createElement("button");
       row.type = "button";
       row.className = "szpc-shelf-hint" + (index === active ? " active" : "");
-      row.textContent = item.leaf;
+      row.textContent = item.leaf + (item.fromLora ? "  · LoRA" : "");
       row.title = item.path;
       row.addEventListener("mousedown", (e) => {
         e.preventDefault();
@@ -473,7 +479,15 @@ export function bindShelfPathHints(input, getCategories) {
     active = 0;
     paint();
   });
-  input.addEventListener("focus", paint);
+  input.addEventListener("sz-hints", paint);
+  input.addEventListener("focus", async () => {
+    paint();
+    const { fetchCivitaiLoras } = await import("./civitai_toolkit.js");
+    const {models} = await fetchCivitaiLoras();
+    if (!models || document.activeElement !== input) return;
+    folders = [...new Set(models.map(model => (model.filename || "").replaceAll("\\","/").split("/").slice(0,-1).join("/")).filter(Boolean))];
+    paint();
+  });
   input.addEventListener("blur", () => setTimeout(hide, 120));
   input.addEventListener("keydown", (e) => {
     if (box.hidden || !items.length) return;

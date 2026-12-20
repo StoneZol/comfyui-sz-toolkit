@@ -40,6 +40,20 @@ const CSS = `
   background:transparent; border-radius:5px; padding:2px 7px; cursor:pointer;
 }
 .szpc-field .sz-tag-mode:hover {background:#8882}
+.szpc-field .szpc-field-toggle {
+  display:flex; align-items:center; gap:4px; flex:1; min-width:0;
+  color:inherit; font:inherit; letter-spacing:inherit; padding:0; border:0;
+  background:transparent; cursor:pointer; text-align:left; min-height:18px;
+}
+.szpc-field-toggle svg {width:13px; height:13px; flex:none}
+.szpc-field-toggle:hover {filter:brightness(1.25)}
+.szpc-field-summary {
+  white-space:nowrap; text-overflow:ellipsis; overflow:hidden; min-width:0;
+  color:var(--descrip-text, #aaa); font-size:11px;
+}
+.szpc-field.szpc-folded .szpc-field-toggle svg {transform:rotate(-90deg)}
+.szpc-field.szpc-folded > :is(.szpc-textarea, .sz-tag-panel),
+.szpc-field.szpc-folded .sz-tag-mode {display:none}
 .szpc-field .sz-tag-panel[hidden],.szpc-field .szpc-textarea[hidden] {display:none}
 .szpc-field .sz-tag-panel {
   display:flex; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:4px;
@@ -1047,6 +1061,13 @@ const CSS = `
   color: #f0ecff;
 }
 
+.szpc-ac-result {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.szpc-ac-result .szpc-ac-item-hint {flex:none}
 .szpc-ac-item-create {
   display: flex;
   flex-direction: column;

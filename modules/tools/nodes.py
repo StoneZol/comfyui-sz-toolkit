@@ -1,9 +1,8 @@
-"""SZ Size Presets nodes — size pairs and named INT/FLOAT/BOOLEAN/STRING values."""
+"""Size pairs and connected parameter outputs."""
 
 import json
 
-from .db.builds import outputs
-from .db.values import MAX_FIELDS, canonicalize_fields
+from .db.builds import MAX_FIELDS, outputs
 
 
 class AnyType(str):
@@ -54,20 +53,13 @@ class SZValuePresets:
         return fields_json
 
     def get_values(self, fields_json):
-        if isinstance(fields_json, str) and fields_json.lstrip().startswith("{"):
+        try:
             payload = json.loads(fields_json)
-            if payload.get("version") == 2:
-                return outputs(payload.get("fields"))
-        parsed, error, _key = canonicalize_fields(fields_json)
-        values = []
-        if error or not parsed:
-            parsed = []
-        for i in range(MAX_FIELDS):
-            if i < len(parsed):
-                values.append(parsed[i]["value"])
-            else:
-                values.append(0.0)
-        return tuple(values)
+        except (TypeError, json.JSONDecodeError):
+            return outputs([])
+        if not isinstance(payload, dict) or payload.get("version") != 2:
+            raise ValueError("Expected SZ Parameter Manager fields version 2")
+        return outputs(payload.get("fields"))
 
 
 NODE_CLASS_MAPPINGS = {

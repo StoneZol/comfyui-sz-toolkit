@@ -1,3 +1,4 @@
+import { wrapShelfInput } from "../../prompt/pc/shelf_paths.js";
 import { CHEVRON_ICON_SVG, EDIT_ICON_SVG, TRASH_ICON_SVG } from "./icons.js";
 import { openLoraBrowser } from "./lora_browser.js";
 import {
@@ -54,7 +55,14 @@ function openEditPresetDialog(preset, { onSaved } = {}) {
       chooseBtn.type = "button";
       chooseBtn.className = "szullc-preset-btn";
       chooseBtn.textContent = "Choose";
-      folderRow.append(folder, chooseBtn);
+      let folderHints = [];
+      folder.addEventListener("focus", async () => {
+        try {
+          folderHints = (await listCategories()).categories || [];
+          if (document.activeElement === folder) folder.dispatchEvent(new Event("sz-hints"));
+        } catch { /* Local model folders can still be suggested. */ }
+      });
+      folderRow.append(wrapShelfInput(folder, () => folderHints), chooseBtn);
 
       chooseBtn.addEventListener("click", async (e) => {
         e.stopPropagation();

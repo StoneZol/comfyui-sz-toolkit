@@ -12,6 +12,7 @@ const DEFAULTS = {
   searchInPrompts: false,
   /** Suggest segments from saved pairs / autocomplete dict. */
   promptAutocomplete: false,
+  autocompleteLoras: true,
   linkedLoras: true,
   detectDuplicates: true,
   detectConflicts: true,
@@ -121,6 +122,7 @@ export async function ensureUiPrefs() {
 
 const globalToggles = {
   promptAutocomplete: "Enable prompt autocomplete",
+  autocompleteLoras: "Suggest words and phrases from local LoRA triggers",
   linkedLoras: "Apply linked LoRAs from prompt pairs",
   detectDuplicates: "Detect duplicate prompt tags",
   detectConflicts: "Detect positive / negative conflicts",

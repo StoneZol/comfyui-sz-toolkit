@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { attachFieldFold } from "../js/prompt/pc/field_fold.js";
+import { serializeGroupForPersist } from "../js/prompt/pc/external.js";
 import { adjustWeight, attachTagEditor, restoreTags, snapshot } from "../js/components/tag_editor.js";
 
 assert.equal(adjustWeight("green hair", .1), "(green hair:1.1)");
@@ -176,4 +178,35 @@ backspace();
 assert.equal(field.value, "a");
 field.fire("keydown", {key:"Escape"});
 assert.equal(chain.group.positive, "a, c");
-console.log("Tag editor checks passed");
+// Field folding is visual only, independent per side and explicit choices survive reload.
+function foldField(group, key) {
+  const wrap = new Element(), area = new Element(), label = new Element();
+  const classes = new Set();
+  wrap.classList = {
+    contains: c => classes.has(c),
+    toggle: (c, on) => on ? classes.add(c) : classes.delete(c),
+  };
+  area.value = group[key] || "";
+  label.textContent = key;
+  const sync = attachFieldFold({wrap, label, area, group, key});
+  const toggle = label.children[0];
+  return {area, sync, click: () => toggle.fire("click"), summary: toggle.children[1]};
+}
+const foldingPair = {positive:"bright", negative:"", positiveTagMode:true};
+const posField = foldField(foldingPair, "positive"), negField = foldField(foldingPair, "negative");
+assert.equal(posField.sync(), false);
+assert.equal(negField.sync(), true);
+negField.area.value = "dark";
+assert.equal(negField.sync(), false);
+negField.area.value = "";
+negField.sync();
+negField.click();
+posField.click();
+assert.equal(posField.summary.textContent, "bright");
+const restored = JSON.parse(JSON.stringify(serializeGroupForPersist(foldingPair)));
+assert.equal(foldField(restored, "positive").sync(), true);
+assert.equal(foldField(restored, "negative").sync(), false);
+assert.equal(restored.positive, "bright");
+assert.equal(restored.positiveTagMode, true);
+assert.equal(foldField({negativeMuted:[{index:0,text:"old"}]}, "negative").sync(), false);
+console.log("Tag editor and field folding checks passed");

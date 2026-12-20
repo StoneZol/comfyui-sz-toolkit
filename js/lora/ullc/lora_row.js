@@ -333,7 +333,7 @@ export function rowClassName(entry) {
   let cls = "szfll-row";
   if (!entry.enabled) cls += " disabled";
   if (entry.enabled) cls += " enabled-highlight";
-  if (entry.szLink && !entry.szLink.manual) cls += " linked-prompt";
+  if (entry.szLink) cls += " linked-prompt";
   if (isLoraMissing(entry.lora)) cls += " missing";
   return cls;
 }
