@@ -21,6 +21,7 @@ class Element extends EventTarget {
   classList = { add() {}, remove() {} };
   setAttribute(key, value) { this[key] = value; }
   removeAttribute(key) { delete this[key]; }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   append(...nodes) { nodes.forEach(n => this.appendChild(n)); }
   appendChild(node) { node.parent = this; this.children.push(node); }
   set innerHTML(_) { this.children = []; }
@@ -149,6 +150,67 @@ assert.equal(labels.find("szfll-entry-label-sub").textContent,"a");
 panel.find("szfll-entry").onclick();
 assert.equal(picked,active);
 const { makeRow } = await import("../js/lora/ullc/lora_row.js");
+const {serializeLorasData, parseLorasData} = await import("../js/lora/ullc/presets_data.js");
+const weights = {lora:"art/a", enabled:false, strengthModel:0.1, strengthClip:0.75};
+let saved;
+const weighted = makeRow(weights, {
+  showClipStrength:true, onChange:()=>{ saved=serializeLorasData([weights]); },
+});
+const [model,clip] = weighted.children.filter(el=>el.className==="szfll-strength-wrap");
+const [minus,number,plus] = model.children;
+assert.equal(Number(number.step),0.1);
+assert.deepEqual([minus.textContent,plus.textContent],["◀","▶"]);
+const point = clientX=>({clientX, pointerId:3, button:0, preventDefault(){}, stopPropagation(){}});
+number.setPointerCapture = number.releasePointerCapture = ()=>{};
+number.select = ()=>{ number.selected=true; };
+number.onpointerdown(point(100));
+number.onpointerup(point(101));
+assert(number.selected);
+number.onpointerdown(point(100));
+number.onpointermove(point(112));
+assert.equal(weights.strengthModel,0.3);
+number.onpointermove(point(88));
+number.onpointerup(point(88));
+assert.equal(weights.strengthModel,-0.1);
+plus.onclick();
+assert.equal(weights.strengthModel,0);
+minus.onclick();
+assert.equal(weights.strengthModel,-0.1);
+assert.equal(weights.strengthClip,0.75);
+const clipInput = clip.children[1];
+clipInput.valueAsNumber=0;
+clipInput.oninput();
+clipInput.valueAsNumber=NaN;
+clipInput.oninput();
+clipInput.onblur();
+assert.equal(clipInput.value,"0");
+const restored = parseLorasData(saved).entries[0];
+assert.equal(restored.strengthClip,0);
+assert.equal(restored.strengthModel,-0.1);
+assert.equal(restored.enabled,false);
+const single = makeRow(restored,{showClipStrength:false, onChange(){}});
+assert.equal(single.children.filter(el=>el.className==="szfll-strength-wrap").length,1);
+assert.equal(restored.strengthClip,0);
+
+const {linkEditor} = await import("../js/prompt/pc/linked_loras.js");
+const source = {lora:"art/a",strengthModel:0.8,strengthClip:0.75};
+const editor = linkEditor(null,[source]);
+const [,linkedModel,linkedClip] = editor.root.find("szpc-link-row szpc-link-file").children;
+const linkedInput = linkedModel.children[1];
+assert.equal(linkedInput.value,"0.8");
+assert.equal(linkedClip.children[1].value,"0.75");
+linkedModel.children[2].onclick();
+assert.equal(linkedInput.value,"0.9");
+linkedInput.setPointerCapture = linkedInput.releasePointerCapture = ()=>{};
+linkedInput.onpointerdown(point(100));
+linkedInput.onpointermove(point(88));
+linkedInput.onpointerup(point(88));
+assert.equal(editor.snapshot()[0].strengthModel,0.7);
+assert.equal(editor.snapshot()[0].strengthClip,0.75);
+assert.equal(source.strengthModel,0.8);
+linkedClip.children[1].valueAsNumber=0;
+linkedClip.children[1].oninput();
+assert.equal(editor.snapshot()[0].strengthClip,0);
 let replacements = 0;
 const row = makeRow({lora:"art/a", enabled:true}, {
   showClipStrength:true, onReplace:() => replacements++,

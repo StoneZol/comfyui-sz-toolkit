@@ -32,19 +32,29 @@ Install this directory under ComfyUI's custom_nodes, restart the server and relo
 | SZ LoRA Loader | SZLoRALoader | Ordered LoRA stack, optional CLIP, SZ Models details and saved stacks. |
 | SZ Anima Smart Adapter | SZAnimaSmartAdapter | Remap a connected SZ LoRA Loader stack to Anima in memory. |
 | SZ Size Presets | SZSizePresets | Save, select and swap width and height. |
-| SZ Value Presets | SZValuePresets | Drive connected widget inputs with named preset states. |
+| SZ Parameter Manager | SZValuePresets | Drive connected widget inputs with named preset states. |
 
 Open **Settings → SZ Toolkit** for global behaviour. The gears on Prompt Manager and LoRA Loader only affect that node. Receive metadata stores a choice for a future release. It does not apply image settings yet. If both image loaders are installed, enable each canvas paste/drop override in only one extension. Both SZ overrides default to off.
 
 ComfyUI supplies torch and aiohttp. Install requirements.txt in its Python environment if necessary. The saver uses Pillow when pyvips is unavailable. For optional libvips support install `pyvips[binary]>=2.2.3`. Available encoders depend on the installed libraries.
 
-## Value Presets
+## Parameter Manager
 
 1. Drag **+ Connect parameter** to a widget input such as KSampler steps, cfg, sampler_name or scheduler. Up to 128 controls appear automatically. Supported inputs include INT, FLOAT, BOOLEAN, STRING and COMBO with readable scalar options.
 2. Drag a grip or edit a position number to move a control and its output together. You can rename the label. An output can feed several compatible inputs.
 3. Choose **Save state**. Enter a preset name (for example, Anima) and a state name (Quality). Change values, keep the preset name and enter another state name (Fast). Existing names show **Overwrite state**.
 4. Switch with the arrows or dropdown. The preset button shows * for edits. Reset restores the selected state. Detach keeps the live values. Browse the library to load a saved version or delete a state or preset.
 5. Disconnecting the last wire removes the live controller. Stored states skip missing inputs and retain their values even on overwrite. Reconnect the same target to recover its value. Bindings use the target node ID, class and input name, so a rebuilt graph with different IDs needs its own preset. State counts show matched and total controls. Check unavailable dropdown options before running.
+
+**Flat / Grouped** switches between an ordered list and sections for each receiving node. Drag the grip in a section header onto any part of another section to move all its outputs together. Each layout remembers its own order in the workflow. State changes keep the current layout.
+
+**Locks** keep individual controls unchanged when switching presets or states and when resetting a state. Width and height have separate locks. Manual edits and automatic seed updates still work. Lock choices are saved in the workflow.
+
+**Shared parameters** have an amber warning and a wire count, including multiple inputs on the same node. Click the warning or × to choose one wire to disconnect. With a single wire, × disconnects it immediately.
+
+**Seed and noise_seed** offer fixed, increment, decrement and randomize after each successful queue submission. The dice button changes the value immediately. Saving a state also saves the mode.
+
+**Width and height** form a single movable block when both are INT inputs of the same node and each has a single wire. Swap dimensions or load, save and manage sizes through the existing Size Presets library. Removing either wire restores a normal number controller.
 
 Workflows carry a snapshot of the loaded preset. Loading from the library refreshes that snapshot. Older value presets are available under **Legacy** and match connected controls by label and type. Save them as a new preset to use states.
 
@@ -82,7 +92,7 @@ Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager.
 
 **Settings → SZ Toolkit → Prompt Manager → Apply linked LoRAs from prompt pairs** controls automatic stack management. Links are optional. Missing files produce a warning. A catalog hash can recover moved files after Smart Sync. Without a hash, keep the same relative path.
 
-Use **Load** to bind a pair. **Append** from another saved pair mixes text and clears the previous pair binding. Inserting trigger words into a linked pair keeps the binding. The frontend writes the resulting stack into the workflow. Headless API calls use the supplied stack as saved.
+Use **Load** to bind a pair. **Append** from another saved pair mixes text and clears the previous pair binding. In **Triggers**, **Append** keeps the loaded pair chip. **Replace** clears it and releases the pair’s linked LoRAs. The frontend writes the resulting stack into the workflow. Headless API calls use the supplied stack as saved.
 
 ## Anima wiring
 

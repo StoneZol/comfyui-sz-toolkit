@@ -265,6 +265,11 @@ const CSS = `    .szfll-container {
       color: #999;
       cursor: pointer;
       user-select: none;
+      appearance: none;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      font: inherit;
       font-size: 10px;
     }
     .szfll-strength-arrow:hover {
@@ -284,6 +289,7 @@ const CSS = `    .szfll-container {
       padding: 2px 0;
       box-sizing: border-box;
       cursor: pointer;
+      touch-action: none;
     }
     .szfll-strength:focus {
       outline: none;

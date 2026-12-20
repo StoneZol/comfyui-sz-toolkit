@@ -37,10 +37,12 @@ globalThis.api={async fetchApi(url,opts){
   }
   return Response.json({ready:true,models:[model]});
 }};
-const {openCivitaiLoadPopup}=await import("../js/prompt/pc/civitai_load.js");
+const {openCivitaiLoadPopup, applyTriggerText}=await import("../js/prompt/pc/civitai_load.js");
 let applied;
+let loaded = true;
+const detach = () => { loaded = false; };
 async function pick(){
-  const body=openCivitaiLoadPopup({onApply:text=>{applied=text;}});
+  const body=openCivitaiLoadPopup({onApply:(text,mode)=>{applied=applyTriggerText("old",text,mode,detach);}});
   await flush();
   const [,,,list,panel,actions]=body.children;
   list.children[0].children[0].click();
@@ -51,7 +53,8 @@ async function pick(){
 const first=await pick();
 first.panel.children[1].children[1].click();
 first.actions.children[0].click();
-assert.equal(applied,"second");
+assert.equal(applied,"old, second");
+assert.equal(loaded,true);
 const {panel,actions}=await pick();
 actions.children[2].click();
 await import("../js/models/details.js");
@@ -65,4 +68,5 @@ assert(actions.children[0].disabled);
 panel.children.at(-1).children[0].click();
 actions.children[1].click();
 assert.equal(applied,"green hair, golden eyes");
+assert.equal(loaded,false);
 console.log("Empty selection, second trigger, personal group save, refresh and replace passed");

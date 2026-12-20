@@ -1,11 +1,15 @@
+import { bindNumberDrag } from "../components/number_drag.js";
 import { app } from "../../../scripts/app.js";
 import { registerNode, toolbarButton } from "../ui.js";
 import { injectStyles } from "./sp/styles.js";
 import { SAVE_ICON_SVG } from "./sp/icons.js";
-import { makeFieldOrderControls, dropItemById, moveItemToIndex, typeBadgeClass } from "./vp/fields.js";
+import { makeFieldOrderControls, dropItemById, moveItemToIndex } from "./vp/fields.js";
 import { hideDataWidget } from "./vp/shadow_fields.js";
 import { LIMIT, accepts, applyState, common, describe, linksAt, record, reorder } from "./vp/bindings.js";
 import { button, element, library, saveState } from "./vp/build_library.js";
+
+import { destinations, flatten, makeLayout, remember, sections } from "./vp/layout.js";
+import { disconnect, isSeed, modes, nextSeed, seedBar, sizeBar, stateLock } from "./vp/controls.js";
 
 injectStyles("sz-size-presets-styles");
 
@@ -21,59 +25,17 @@ function read(raw) {
 
 const MIN_WIDTH=440;
 
-function decimals(value) {
-  const [base,exp="0"]=String(value).split("e");
-  return Math.max(0,(base.split(".")[1]?.length || 0)-Number(exp));
-}
-
 function numericControl(input,field,commit) {
   const wrap=element("div","szvp-number");
   const step=field.type==="INT"?Math.max(1,Math.round(field.step)):field.step;
-  input.step=step;
-  input.title="Drag left or right · Click to type · Step "+step;
-
-  function adjust(start,ticks) {
-    const precision=Math.min(100,Math.max(decimals(start),decimals(step)));
-    const next=Number((start+ticks*step).toFixed(precision));
+  const adjust=bindNumberDrag(input,step,()=>field.value,next=>{
     const value=Math.min(field.max,Math.max(field.min,next));
     if (!accepts(field,value)) return;
     input.value=value;
     if (value!==field.value) commit(value);
-  }
-
-  let drag=null;
-  input.onpointerdown=e=>{
-    if (e.button!==0 || drag) return;
-    e.preventDefault();
-    e.stopPropagation();
-    input.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:e.clientX,start:field.value,moved:false,ticks:0};
-  };
-  input.onpointermove=e=>{
-    if (drag?.id!==e.pointerId) return;
-    const dx=e.clientX-drag.x;
-    if (!drag.moved && Math.abs(dx)<4) return;
-    drag.moved=true;
-    const ticks=Math.round(dx/6);
-    if (ticks===drag.ticks) return;
-    drag.ticks=ticks;
-    adjust(drag.start,ticks);
-  };
-  input.onpointerup=e=>{
-    if (drag?.id!==e.pointerId) return;
-    const click=!drag.moved;
-    drag=null;
-    input.releasePointerCapture(e.pointerId);
-    if (click) {
-      input.focus({preventScroll:true});
-      input.select();
-    }
-  };
-  input.onpointercancel=input.onlostpointercapture=e=>{
-    if (drag?.id===e.pointerId) drag=null;
-  };
+  });
   function arrow(label,direction) {
-    const btn=button(label,()=>adjust(field.value,direction),"szvp-number-step");
+    const btn=button(label,()=>adjust(direction),"szvp-number-step");
     btn.setAttribute("aria-label",(direction<0?"Decrease ":"Increase ")+field.name);
     return btn;
   }
@@ -116,7 +78,8 @@ export function mountParameters(node) {
   let data=node.widgets?.find(w=>w.name==="fields_json") || node.addWidget("text","fields_json",empty,()=>{},{});
   hideDataWidget(data);
   let fields=[], pending=read(data.value), queued=false, syncing=false;
-  let build=null, index=0;
+  let build=null, index=0, extraHeight=0;
+  let layout=makeLayout(node.properties.szParameterLayout);
   const current=()=>build?.states[index];
   const root=element("div","szsp-root szvp-parameters");
   root.addEventListener("pointerdown",e=>e.stopPropagation());
@@ -128,7 +91,12 @@ export function mountParameters(node) {
   manager.onclick=()=>browse(manager);
   const save=button("",()=>saveState(save,build,current(),()=>fields,load),"szsp-save-btn");
   save.innerHTML=SAVE_ICON_SVG+"<span>Save state</span>";
-  bar.append(preset,save,manager);
+  const view=button("Flat",()=>{
+    layout.grouped=!layout.grouped;
+    arrange();
+  },"szvp-view");
+  view.title="Toggle flat list / grouped by destination";
+  bar.append(preset,save,view,manager);
   const nav=element("div","szvp-state-line");
   const selector=element("select","szsp-popup-input");
   selector.setAttribute("aria-label","Parameter state");
@@ -143,7 +111,7 @@ export function mountParameters(node) {
   const note=element("small","szvp-notice");
   root.append(bar,nav,rows,note);
   const ui=node.addDOMWidget("sz_value_ui","div",root,{serialize:false,hideOnZoom:false});
-  const height=()=>42+(build?34:0)+fields.length*34+(note.hidden?0:30);
+  const height=()=>38+extraHeight+(build?32:0)+fields.length*28+(note.hidden?0:22);
   if (ui) {
     ui.serialize=false;
     ui.options={...ui.options,serialize:false,hideInPanel:true,getMinHeight:height};
@@ -151,8 +119,9 @@ export function mountParameters(node) {
     ui.computeLayoutSize=()=>({minHeight:height(),minWidth:MIN_WIDTH});
   }
 
+  const unlocked=()=>fields.filter(f=>!layout.locked.includes(f.id));
   function browse(anchor) {
-    library(anchor,()=>fields,load,(id,next)=>{
+    library(anchor,unlocked,load,(id,next)=>{
       if (build?.id!==id) return;
       const at=next?.states.findIndex(s=>s.name===current()?.name) ?? -1;
       build=next || null;
@@ -166,29 +135,19 @@ export function mountParameters(node) {
       ...record(f), ...(accepts(f,f.value)?{}:{invalid:true})
     }))});
     // State snapshots travel with workflows. The execution payload only contains live values.
+    node.properties.szParameterLayout=layout;
     node.properties.szParameterPreset=build?{build,index}:null;
     node.setDirtyCanvas(true,true);
   }
 
-  const targetLabels=[];
   function labelOutputs() {
     fields.forEach((f,i)=>{
       const out=node.outputs[i];
-      // Resolve live destinations, not the original binding ID saved in a state.
-      const destinations=new Map();
-      const details=linksAt(node,i).map(({target_id:id,target_slot:slot})=>{
-        const target=node.graph.getNodeById(id);
-        const title=target?.title || target?.comfyClass || target?.type || "Node";
-        const label=title+" #"+id;
-        destinations.set(id,label);
-        return label+" · "+(target?.inputs?.[slot]?.name || f.name);
-      });
-      const first=destinations.values().next().value;
-      const more=destinations.size>1?" +"+(destinations.size-1):"";
-      targetLabels[i]=first?"#"+destinations.keys().next().value+more:"—";
+      const first=f.targets[0];
+      const count=f.targets.length;
       out.name=f.name;
-      out.label=first ? first+more+" · "+f.name : f.name;
-      out.tooltip=details.join("\n");
+      out.label=first.label+(count>1?" ⚠ ×"+count:"")+" · "+f.name;
+      out.tooltip=f.targets.map(t=>t.detail).join("\n");
       out.type=f.type;
     });
     const plus=node.outputs[fields.length];
@@ -199,19 +158,24 @@ export function mountParameters(node) {
     }
   }
 
-  function sort(next) {
+  function arrange(groups=sections(fields,layout),notify=true) {
+    remember(layout,groups);
+    const next=flatten(groups);
     reorder(node,fields,next);
     fields=next;
     labelOutputs();
     persist();
     paint();
-    node.graph?.change?.();
+    if (notify) node.graph?.change?.();
   }
 
   function load(next,i=0) {
     build=next;
     index=i;
-    sort(build?applyState(fields,current()):fields);
+    if (build) applyState(unlocked(),current());
+    labelOutputs();
+    persist();
+    paint();
   }
 
   function updateStatus() {
@@ -222,9 +186,9 @@ export function mountParameters(node) {
       missing?missing+" disconnected · skipped":"";
     note.hidden=!note.textContent;
     save.disabled=!fields.length || !!invalid.length;
-    const visible=current()?.fields.filter(s=>fields.some(f=>s.id===f.id && s.type===f.type));
-    const dirty=visible && fields.some((f,i)=>!visible[i] || visible[i].id!==f.id ||
-      visible[i].value!==f.value || visible[i].name!==f.name);
+    const dirty=current() && fields.some(f=>!current().fields.some(s=>
+      s.id===f.id && s.value===f.value && s.name===f.name && s.type===f.type &&
+      (!f.mode || (s.mode || "fixed")===f.mode)));
     preset.textContent=build?build.name+(dirty?" *":""):"Load preset";
     preset.title=preset.textContent;
   }
@@ -233,14 +197,26 @@ export function mountParameters(node) {
     nav.hidden=!build;
     selector.replaceChildren();
     build?.states.forEach((s,i)=>selector.add(new Option(s.name,String(i),false,i===index)));
+    view.textContent=layout.grouped?"Grouped":"Flat";
+    view.setAttribute("aria-pressed",String(layout.grouped));
     rows.replaceChildren();
-    fields.forEach((f,i)=>{
-      const row=element("div","szvp-field-row");
-      const order=makeFieldOrderControls({index:i,id:f.id,
-        onReorder:(_,pos)=>{if(pos!==i) sort(moveItemToIndex(fields,i,pos));},
-        onDrop:(from,to,after)=>sort(dropItemById(fields,from,to,after))});
-      order.wireRowDrop(row);
-      const target=element("span","szvp-target-id",targetLabels[i]);
+    extraHeight=0;
+    const groups=sections(fields,layout);
+    const drag={};
+    function grip(list,idx,replace) {
+      return makeFieldOrderControls({index:idx,id:list[idx].id,drag,scope:list,group:list===groups,
+        onReorder:(_,pos)=>{if(pos!==idx) replace(moveItemToIndex(list,idx,pos));},
+        onDrop:(from,to,after)=>{
+          if (list.some(item=>item.id===from)) replace(dropItemById(list,from,to,after));
+        }});
+    }
+    function renderRow(f,order,refresh,indent=false) {
+      const i=fields.indexOf(f);
+      const shared=f.targets.length>1;
+      const row=element("div","szvp-field-row"+(shared?" szvp-shared":""));
+      const target=shared
+        ? button("⚠ ×"+f.targets.length,()=>disconnect(node,f,i,target),"szvp-target-id")
+        : element("span","szvp-target-id","#"+f.targets[0].id);
       target.title=node.outputs[i].tooltip;
       const name=element("input","szvp-field-name");
       name.value=f.name;
@@ -251,15 +227,61 @@ export function mountParameters(node) {
         name.value=f.name;
         labelOutputs();persist();updateStatus();
       };
-      const badge=element("span",typeBadgeClass(f.type),f.type);
+      const lock=stateLock(()=>layout.locked.includes(f.id),()=>{
+        layout.locked=layout.locked.includes(f.id)
+          ?layout.locked.filter(id=>id!==f.id):[...layout.locked,f.id];
+        persist();
+      });
       const control=valueWidget(f,v=>{
         f.value=v;
         row.classList.remove("invalid");
+        refresh?.();
         persist();updateStatus();
       });
       row.classList.toggle("invalid",!accepts(f,f.value));
-      row.append(order.dragHandle,order.pos,target,name,badge,control);
-      rows.append(row);
+      const unlink=button("×",()=>disconnect(node,f,i,unlink),"szvp-unlink");
+      unlink.title=shared?"Choose a connection to remove":"Disconnect "+f.targets[0].detail;
+      if (order) row.append(order.dragHandle,order.pos);
+      else if (indent) row.append(element("span","szvp-grip-space"));
+      if (!layout.grouped || shared) row.append(target);
+      row.append(name,lock,control,unlink);
+      return row;
+    }
+    groups.forEach((g,gi)=>{
+      const container=layout.grouped?element("div","szvp-group"):rows;
+      if (layout.grouped) {
+        const head=element("div","szvp-field-row szvp-section");
+        if (groups.length>1) {
+          const order=grip(groups,gi,arrange);
+          order.wireRowDrop(container);
+          head.append(order.dragHandle,order.pos);
+        }
+        head.append(element("strong","",g.label));
+        container.append(head);
+        rows.append(container);
+        extraHeight+=28;
+      }
+      g.blocks.forEach((block,bi)=>{
+        const order=!layout.grouped || g.blocks.length>1
+          ? grip(g.blocks,bi,blocks=>{g.blocks=blocks;arrange(groups);})
+          : null;
+        const [first,second]=block.members;
+        const change=()=>{persist();paint();};
+        const sizes=second?sizeBar(first,second,change):null;
+        const row=renderRow(first,order,sizes?.refresh);
+        if (!sizes && !isSeed(first)) {
+          order?.wireRowDrop(row);
+          container.append(row);
+          return;
+        }
+        const box=element("div","szvp-block");
+        order?.wireRowDrop(box);
+        box.append(row);
+        if (sizes) box.append(renderRow(second,null,sizes.refresh,!!order),sizes.bar);
+        else box.append(seedBar(first,change));
+        container.append(box);
+        extraHeight+=32;
+      });
     });
     updateStatus();
     const h=Math.max(node.computeSize?.()[1] || 0, height()+46+node.outputs.length*21);
@@ -277,6 +299,7 @@ export function mountParameters(node) {
       for (let i=0;i<node.outputs.length;i++) {
         const links=linksAt(node,i);
         if (!links.length) {remove.push(i); continue;}
+        const targets=destinations(node,i);
         const targetSpecs=links.map(link=>describe(node.graph.getNodeById(link.target_id),link.target_slot));
         const field=targetSpecs.reduce(common);
         const old=fields[i] || pending[i];
@@ -284,16 +307,22 @@ export function mountParameters(node) {
           // A custom widget may be unavailable on restore. Keep the wire and
           // fail visibly rather than sending an unrelated parameter.
           next.push({id:old?.id || "unknown:"+i,name:old?.name || "Unsupported",
-            type:old?.type || "STRING",value:old?.value ?? "",unresolved:true});
+            type:old?.type || "STRING",value:old?.value ?? "",unresolved:true,targets});
           continue;
         }
         if (old && old.type===field.type && !old.unresolved) {
-          field.id=old.id || field.id;
+          // When the original destination is unlinked, release its binding for reuse.
+          if (old.id && targetSpecs.some(spec=>spec.id===old.id)) field.id=old.id;
           field.name=old.name || field.name;
           field.value=old.value;
         } else {
-          const saved=current()?.fields.find(s=>s.id===field.id && s.type===field.type);
+          const saved=!layout.locked.includes(field.id) && current()?.fields.find(s=>s.id===field.id && s.type===field.type);
           if (saved) {field.name=saved.name;field.value=saved.value;}
+        }
+        field.targets=targets;
+        if (isSeed(field)) {
+          const mode=old?.mode ?? (layout.locked.includes(field.id)?undefined:current()?.fields.find(s=>s.id===field.id)?.mode) ?? field.initialMode;
+          field.mode=modes.includes(mode)?mode:"fixed";
         }
         next.push(field);
       }
@@ -306,9 +335,7 @@ export function mountParameters(node) {
       }
       fields=next;
       if (spare && node.outputs.length===fields.length) node.addOutput("+ Connect parameter","*");
-      labelOutputs();
-      persist();
-      paint();
+      arrange(undefined,false);
     } finally {syncing=false;}
   }
   function schedule() {
@@ -325,6 +352,16 @@ export function mountParameters(node) {
     });
   }
 
+  function advanceSeeds() {
+    let dirty=false;
+    for (const f of fields) {
+      if (!f.mode || f.mode==="fixed" || !accepts(f,f.value)) continue;
+      f.value=nextSeed(f,f.mode);
+      dirty=true;
+    }
+    if (dirty) {persist();paint();}
+  }
+  data.afterQueued=advanceSeeds;
   const connect=node.onConnectOutput;
   node.onConnectOutput=function(slot,type,input,target,targetSlot) {
     if (connect?.apply(this,arguments)===false) return false;
@@ -350,8 +387,10 @@ export function mountParameters(node) {
     const result=configure?.apply(this,arguments);
     data=node.widgets?.find(w=>w.name==="fields_json") || data;
     hideDataWidget(data);
+    data.afterQueued=advanceSeeds;
     pending=read(data.value);
     fields=[];
+    layout=makeLayout(node.properties?.szParameterLayout);
     const stored=node.properties?.szParameterPreset;
     build=stored?.build?.states?.length?stored.build:null;
     index=build?.states[stored?.index]?stored.index:0;

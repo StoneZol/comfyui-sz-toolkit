@@ -1,3 +1,4 @@
+import { makeStrengthStepper } from "../../components/lora_strength.js";
 import { app } from "../../../../scripts/app.js";
 import { isLoraMissing } from "./lora_tree.js";
 import { openLoraBrowser } from "./lora_browser.js";
@@ -201,14 +202,11 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
     onChange?.();
   }
 
-  const STRENGTH_STEP = 0.05;
-
   function focusAndSelectDialogInput() {
     // The dialog mounts asynchronously (it's a Vue component), so grab
     // its input on the next couple of frames rather than assuming it
     // exists the instant prompt() returns. Match broadly since we don't
-    // have a stable class name to rely on. Shared by both the strength
-    // steppers and the priority field's dialog.
+    // have a stable class name to rely on.
     let attempts = 0;
     const tryFocus = () => {
       attempts++;
@@ -240,12 +238,7 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
     requestAnimationFrame(tryFocus);
   }
 
-  // Generic "click a readonly number field, get a native quick-edit
-  // dialog" helper - shared by the strength steppers and the priority
-  // field. rgthree's Power Lora Loader uses LiteGraph's canvas-native
-  // prompt() for this exact interaction (confirmed by comparing behavior
-  // directly) - it reliably autofocuses+selects its input, unlike the
-  // newer Vue-based app.extensionManager.dialog.
+  // Keep the native dialog for row priority.
   function openValueDialog({ event, label, currentValue, formatValue, applyValue }) {
     const canvas = app?.canvas;
     if (canvas?.prompt) {
@@ -281,73 +274,6 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
     if (raw !== null) applyValue(raw);
   }
 
-  function formatStrength(v) {
-    return v.toFixed(2);
-  }
-
-  // Shared factory for a strength stepper control (◀ [value] ▶), bound to
-  // whichever entry field it's given. Used once for strengthModel always,
-  // and a second time for strengthClip only when clip is actually
-  // connected to the node - showing a clip-strength control that does
-  // nothing (since Python forces strength_clip to 0 when clip is
-  // disconnected) would be confusing rather than helpful.
-  function makeStrengthStepper(getValue, setValue, promptLabel) {
-    const wrap = document.createElement("div");
-    wrap.className = "szfll-strength-wrap";
-
-    const down = document.createElement("div");
-    down.className = "szfll-strength-arrow";
-    down.textContent = "◀";
-
-    const input = document.createElement("input");
-    input.type = "number";
-    input.className = "szfll-strength";
-    input.step = String(STRENGTH_STEP);
-    input.readOnly = true;
-    input.value = formatStrength(getValue());
-
-    const up = document.createElement("div");
-    up.className = "szfll-strength-arrow";
-    up.textContent = "▶";
-
-    function apply(v) {
-      const clamped = isNaN(v) ? 1.0 : v;
-      setValue(clamped);
-      input.value = formatStrength(clamped);
-      onChange();
-    }
-
-    function openDialog(event) {
-      openValueDialog({
-        event,
-        label: promptLabel,
-        currentValue: getValue,
-        formatValue: formatStrength,
-        applyValue: (raw) => apply(parseFloat(raw)),
-      });
-    }
-
-    input.onclick = (e) => {
-      e.preventDefault();
-      input.blur();
-      openDialog(e);
-    };
-    input.onfocus = (e) => {
-      input.blur();
-      openDialog(e);
-    };
-    input.onchange = () => {
-      apply(parseFloat(input.value));
-    };
-    down.onclick = () => apply(getValue() - STRENGTH_STEP);
-    up.onclick = () => apply(getValue() + STRENGTH_STEP);
-
-    wrap.appendChild(down);
-    wrap.appendChild(input);
-    wrap.appendChild(up);
-    return wrap;
-  }
-
   // Ensure both fields exist on the entry even if only one is shown -
   // strengthClip is still stored (e.g. so it's ready if clip gets
   // connected later) even when not currently editable in the UI.
@@ -358,6 +284,7 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
     () => entry.strengthModel ?? 1.0,
     (v) => {
       entry.strengthModel = v;
+      onChange();
     },
     showClipStrength ? "Model Strength" : "Strength"
   );
@@ -368,6 +295,7 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
       () => entry.strengthClip ?? 1.0,
       (v) => {
         entry.strengthClip = v;
+        onChange();
       },
       "Clip Strength"
     );

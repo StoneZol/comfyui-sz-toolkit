@@ -22,6 +22,11 @@ export function describe(target, slot) {
   if (!supported.has(type)) return null;
   const id = JSON.stringify([target.id, target.comfyClass || target.type, name]);
   const result = {id, name, type, value:widget?.value ?? options.default};
+  if (type==="INT" && ["seed","noise_seed"].includes(name)) {
+    const control=widget?.linkedWidgets?.find(w=>w.name==="control_after_generate") ??
+      target.widgets?.find(w=>w.name==="control_after_generate");
+    result.initialMode=control?.value;
+  }
   if (type === "COMBO") {
     if (!Array.isArray(choices) || !choices.length || !choices.every(scalar)) return null;
     result.choices = [...new Set(choices)];
@@ -91,8 +96,8 @@ export function reorder(node, fields, next) {
   node.setDirtyCanvas(true,true);
 }
 
-export function record({id,name,type,value}) {
-  return {id,name,type,value};
+export function record({id,name,type,value,mode}) {
+  return {id,name,type,value,...(mode?{mode}:{})};
 }
 
 export function stateFor(name,fields,old) {
@@ -108,6 +113,7 @@ export function applyState(fields,state) {
     if (!item || item.type!==field.type) continue;
     field.name=item.name;
     field.value=item.value;
+    if (field.mode) field.mode=item.mode || "fixed";
     matches.set(item.id,field);
   }
   return [...state.fields.map(item=>matches.get(item.id)).filter(Boolean),

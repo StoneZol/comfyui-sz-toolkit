@@ -30,7 +30,7 @@ def outputs(fields):
     result = []
     for field in fields:
         if not isinstance(field, dict) or field.get("invalid"):
-            raise ValueError("Unavailable parameter option. Check SZ Value Presets.")
+            raise ValueError("Unavailable parameter option. Check SZ Parameter Manager.")
         result.append(scalar(field))
     return tuple(result + [0.0] * (MAX_FIELDS - len(result)))
 

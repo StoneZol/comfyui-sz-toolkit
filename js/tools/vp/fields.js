@@ -358,7 +358,17 @@ export function dropItemById(list, fromId, toId, after) {
 }
 
 /** Grip handle + 1-based position input (prompt-craft style). */
-export function makeFieldOrderControls({ index, id, onReorder, onDrop }) {
+export function makeFieldOrderControls({ index, id, onReorder, onDrop, drag, scope, group=false }) {
+  let surface;
+  function clearMarker() {
+    drag?.marker?.classList.remove("drop-above","drop-below");
+    if (drag) drag.marker=null;
+  }
+  function finish() {
+    clearMarker();
+    surface?.classList.remove("dragging");
+    if (drag) drag.source=null;
+  }
   const dragHandle = document.createElement("div");
   dragHandle.className = "szvp-drag-handle";
   dragHandle.title = "Drag to reorder";
@@ -370,9 +380,14 @@ export function makeFieldOrderControls({ index, id, onReorder, onDrop }) {
     e.stopPropagation();
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", String(id));
-    dragHandle.closest(".szvp-field-row")?.classList.add("dragging");
+    if (drag) {
+      drag.source={scope,id,index,finish};
+      if (group && surface) e.dataTransfer.setDragImage?.(surface,12,14);
+    }
+    surface?.classList.add("dragging");
   });
   dragHandle.addEventListener("dragend", () => {
+    if (drag) return finish();
     const row = dragHandle.closest(".szvp-field-row");
     row?.classList.remove("dragging");
     row?.parentElement?.querySelectorAll(".szvp-field-row").forEach((el) => {
@@ -414,26 +429,42 @@ export function makeFieldOrderControls({ index, id, onReorder, onDrop }) {
   return { dragHandle, pos, wireRowDrop };
 
   function wireRowDrop(row) {
-    row.addEventListener("dragover", (e) => {
+    surface=row;
+    // A group drag must bubble through every child controller to the section.
+    // List identity isolates sibling sections and other Parameter Manager nodes.
+    const acceptsDrag=()=>!drag || drag.source?.scope===scope;
+    function goesAfter(e) {
+      if (group) return drag.source.index<index;
+      const rect=row.getBoundingClientRect();
+      return e.clientY>=rect.top+rect.height/2;
+    }
+    row.addEventListener("dragover", e=>{
+      if (!acceptsDrag()) return;
       e.preventDefault();
       e.stopPropagation();
-      const rect = row.getBoundingClientRect();
-      const above = e.clientY < rect.top + rect.height / 2;
-      row.classList.toggle("drop-above", above);
-      row.classList.toggle("drop-below", !above);
+      if (drag) {
+        e.dataTransfer.dropEffect="move";
+        if (drag.marker!==row) clearMarker();
+        if (drag.source.id===id) return;
+        drag.marker=row;
+      }
+      const after=goesAfter(e);
+      row.classList.toggle("drop-above",!after);
+      row.classList.toggle("drop-below",after);
     });
-    row.addEventListener("dragleave", () => {
-      row.classList.remove("drop-above", "drop-below");
+    row.addEventListener("dragleave", e=>{
+      if (!acceptsDrag() || (e.relatedTarget && row.contains(e.relatedTarget))) return;
+      row.classList.remove("drop-above","drop-below");
     });
-    row.addEventListener("drop", (e) => {
+    row.addEventListener("drop", e=>{
+      if (!acceptsDrag()) return;
       e.preventDefault();
       e.stopPropagation();
-      row.classList.remove("drop-above", "drop-below");
-      const fromId = e.dataTransfer.getData("text/plain");
-      if (!fromId || fromId === String(id)) return;
-      const rect = row.getBoundingClientRect();
-      const after = e.clientY >= rect.top + rect.height / 2;
-      onDrop?.(fromId, String(id), after);
+      const fromId=drag?.source.id ?? e.dataTransfer.getData("text/plain");
+      const after=goesAfter(e);
+      if (drag) drag.source.finish();
+      else row.classList.remove("drop-above","drop-below");
+      if (fromId && fromId!==String(id)) onDrop?.(fromId,String(id),after);
     });
   }
 }

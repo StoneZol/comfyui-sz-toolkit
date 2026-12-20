@@ -23,7 +23,7 @@ civitai_toolkit.js reads [SZ Models](../models/AGENTS.md) directly, including be
 
 ## Linked LoRAs
 
-pc/linked_loras.js is shared by pair_save.js and manager_dialog.js. Follow linkedLoras through pc/api.js, routes.py and the additive presets.linked_loras migration in db/db.py. Preserve links during pair load, reload, browse, duplication and template round trips. Detaching the loaded name releases the pair. Trigger insertion keeps the binding. See js/core/connections.js, dependencies.js and lora_links.js for resolution and ownership. settings_dialog.js selects the target, prefs.js controls the global switch. Run node tests/linked-loras.mjs, node tests/prompt-stacks.mjs and the root smoke test.
+pc/linked_loras.js is shared by pair_save.js and manager_dialog.js. Follow linkedLoras through pc/api.js, routes.py and the additive presets.linked_loras migration in db/db.py. Preserve links during pair load, reload, browse, duplication and template round trips. Detaching the loaded name releases the pair. Triggers → Append keeps the loaded pair. Replace detaches it and releases its linked LoRAs. See js/core/connections.js, dependencies.js and lora_links.js for resolution and ownership. settings_dialog.js selects the target, prefs.js controls the global switch. Run node tests/linked-loras.mjs, node tests/prompt-stacks.mjs and the root smoke test.
 
 ## Tag editor
 

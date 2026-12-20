@@ -9,7 +9,10 @@ registerHooks({resolve(id,ctx,next) {
   return next(id,ctx);
 }});
 class El extends EventTarget {
-  children=[];style={};value="";classList={toggle(){},remove(){}};
+  children=[];style={};value="";isConnected=true;marks=new Set();
+  classList={add:k=>this.marks.add(k),toggle:(k,on)=>on?this.marks.add(k):this.marks.delete(k),
+    remove:(...keys)=>keys.forEach(k=>this.marks.delete(k))};
+  getBoundingClientRect(){return {top:0,height:40};}
   append(...items){this.children.push(...items);}
   appendChild(item){this.append(item);}
   replaceChildren(...items){this.children=items;}
@@ -53,7 +56,7 @@ delete globalThis.comfyAPI;
 function create(){
   const links=new Map();
   const node={id:1,outputs:[],widgets:[],size:[320,100],
-    graph:{getNodeById:id=>id===12?second:target,getLink:id=>links.get(id)},setDirtyCanvas(){},setSize(s){this.size=s;},
+    graph:{removeLink(id){links.delete(id);node.onConnectionsChange();},getNodeById:id=>id===12?second:target,getLink:id=>links.get(id)},setDirtyCanvas(){},setSize(s){this.size=s;},
     addWidget(type,name,value){const w={type,name,value};this.widgets.push(w);return w;},
     addDOMWidget(name,type,root){this.root=root;return {};},
     addOutput(name,type){
@@ -88,10 +91,12 @@ assert.equal(node.outputs.length,7);
 assert.equal(node.outputs[0].label,"Sampler #9 · steps");
 assert.equal(node.outputs[1].label,"Detail pass #12 · steps");
 assert.equal(fields()[1].name,"steps");
+assert(!rows()[2].children.some(c=>c.className.includes("szvp-field-type")));
+assert.equal(fields()[2].type,"COMBO");
 assert.equal(node.size[0],440);
 assert.equal(rows()[0].children[2].textContent,"#9");
 assert.equal(rows()[1].children[2].textContent,"#12");
-const [minus,num,plus]=rows()[5].children.at(-1).children;
+const [minus,num,plus]=rows()[5].children.at(-2).children;
 const pointer=clientX=>({clientX,button:0,pointerId:1,preventDefault(){},stopPropagation(){}});
 num.onpointerdown(pointer(100));
 num.onpointermove(pointer(102));
@@ -122,12 +127,19 @@ const save=async(name)=>{
 };
 await save("Default");
 assert.equal(rows()[1].children[2].textContent,"#9");
-const control=rows()[1].children.at(-1).children[1];
+const control=rows()[1].children.at(-2).children[1];
 control.valueAsNumber=30;control.oninput();
 await save("Quality");
 assert.equal(saved.states.length,2);
 const selector=node.root.children[1].children[1];
+const lockOf=row=>row.children.find(c=>c.className==="szvp-lock");
+lockOf(rows()[1]).onclick();
 selector.value="0";selector.onchange();
+assert.equal(fields()[1].value,30);
+assert.equal(lockOf(rows()[1])["aria-pressed"],"true");
+lockOf(rows()[1]).onclick();
+selector.onchange();
+assert.equal(fields()[1].value,20);
 assertWires();
 links.delete(1);node.onConnectionsChange();await flush();
 assert.equal(fields().length,5);
@@ -137,6 +149,7 @@ assert.equal(saved.states[0].fields.length,6);
 assertWires();
 await connect(1);
 assertWires();
+lockOf(rows()[links.get(0).origin_slot]).onclick();
 const snapshot={widgets_values:[]};node.onSerialize(snapshot);
 const props=structuredClone(node.properties);
 const restored=create();
@@ -146,6 +159,7 @@ for(let i=1;i<node.outputs.length;i++) restored.node.addOutput("restored","*");
 for(const [id,link] of links) restored.links.set(id,{...link});
 ({node,links}=restored);
 node.onConfigure(snapshot);await flush();
+assert.equal(lockOf(rows()[links.get(0).origin_slot])["aria-pressed"],"true");
 assertWires();
 assert.equal(node.properties.szParameterPreset.build.states.length,2);
 assert.equal(rows().length,6);
@@ -161,16 +175,22 @@ second.inputs.push({name:"more",type:"INT"});
 second.widgets.push({name:"more",value:1});
 await connect(6,links.get(0).origin_slot);
 const shared=node.outputs[links.get(6).origin_slot];
-assert.equal(shared.label,"Sampler #9 +1 · steps");
-assert.equal(rows()[links.get(6).origin_slot].children[2].textContent,"#9 +1");
+assert.equal(shared.label,"Sampler #9 ⚠ ×2 · steps");
+assert.equal(rows()[links.get(6).origin_slot].children[2].textContent,"⚠ ×2");
 assert.equal(shared.tooltip,"Sampler #9 · steps\nDetail pass #12 · more");
 assert.equal(fields().length,6);
 assert.equal(fields()[links.get(6).origin_slot].value,20);
-links.delete(0);node.onConnectionsChange();await flush();
+const sharedRow=rows()[links.get(6).origin_slot];
+assert.match(sharedRow.className,/szvp-shared/);
+sharedRow.children[2].onclick();
+assert.equal(popup.children.length,3);
+popup.children[1].children[1].onclick();
+await flush();
+assert(!links.has(0) && links.has(6));
 assert.equal(node.outputs[links.get(6).origin_slot].label,"Detail pass #12 · steps");
 assert.equal(rows()[links.get(6).origin_slot].children[2].textContent,"#12");
 assert.equal(fields().length,6);
-links.delete(6);node.onConnectionsChange();await flush();
+rows()[links.get(6).origin_slot].children.at(-1).onclick();await flush();
 assert.equal(fields().length,5);
 assertWires();
 for(let i=7;i<=129;i++){
@@ -190,5 +210,140 @@ assert.equal(node.outputs.length,128);
 await connect(11);
 assert.equal(fields().length,128);
 assert.equal(node.outputs.length,128);
-assert.equal(fields()[127].value,11);
-console.log("Parameter binding, COMBO, zero, false, states, wire order, removal, restore, fan-out and capacity passed");
+assert.equal(fields()[links.get(11).origin_slot].value,11);
+// Two wires into different inputs on the same node are also shared.
+({node,links}=create());
+await connect(0);
+await connect(7,0);
+assert.equal(rows()[0].children[2].textContent,"⚠ ×2");
+rows()[0].children.at(-1).onclick();
+popup.children[2].children[1].onclick();
+await flush();
+assert(links.has(0) && !links.has(7));
+await connect(1);
+await connect(3);
+const view=node.root.children[0].children[2];
+view.onclick();
+assert.deepEqual(fields().map(f=>f.value),[20,false,7]);
+const headers=()=>rows().map(r=>r.children[0]);
+function dragEvent(el,type,clientY=2) {
+  const event=Object.assign(new Event(type,{cancelable:true}),{clientY,dataTransfer:{setData(){},setDragImage(){}}});
+  el.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+function dragGroup(from,to) {
+  const origin=rows()[from], dest=rows()[to];
+  dragEvent(headers()[from].children[0],"dragstart");
+  assert(origin.marks.has("dragging"));
+  const child=dest.children.at(-1);
+  assert(!dragEvent(child,"dragover"));
+  assert.equal(child.marks.size,0);
+  assert(dragEvent(dest,"dragover"));
+  assert(dest.marks.has(from<to?"drop-below":"drop-above"));
+  assert(!dragEvent(child,"drop"));
+  assert(dragEvent(dest,"drop"));
+  assert(!origin.marks.has("dragging"));
+  assertWires();
+}
+dragGroup(0,1);
+assert.deepEqual(fields().map(f=>f.value),[7,20,false]);
+dragGroup(1,0);
+assert.deepEqual(fields().map(f=>f.value),[20,false,7]);
+assert.equal(headers().length,2);
+const order=headers()[1].children[1];
+order.value="1";order.dispatchEvent(new Event("blur"));
+assert.deepEqual(fields().map(f=>f.value),[7,20,false]);
+assertWires();
+view.onclick();assert.deepEqual(fields().map(f=>f.value),[20,7,false]);
+view.onclick();assert.deepEqual(fields().map(f=>f.value),[7,20,false]);
+assertWires();
+view.onclick();
+for(const [name,value] of [["height",768],["seed",21],["width",1024],["noise_seed",0]]){
+  const i=target.inputs.length;
+  target.inputs.push({name,type:"INT",widget:{name}});
+  target.widgets.push({name,value,options:{min:0,max:2048}});
+  values[i]=value;
+  types.push("INT");await connect(i);
+}
+const box=name=>rows().find(r=>r.className==="szvp-block" && r.children[0].children.find(c=>c.className==="szvp-field-name")?.value===name);
+assert.equal(box("width").children[2].children[0].textContent,"4:3");
+box("width").children[2].children[1].onclick();
+assert.equal(box("width").children[2].children[0].textContent,"3:4");
+const pair=box("width");
+const hasControl=(row,cls)=>row.children.some(c=>c.className===cls);
+assert(hasControl(pair.children[0],"szvp-field-pos"));
+assert(hasControl(pair.children[1],"szvp-grip-space"));
+dragEvent(pair.children[0].children[0],"dragstart");
+dragEvent(rows()[0],"dragover");dragEvent(rows()[0],"drop");
+assert.deepEqual(fields().slice(0,2).map(f=>f.value),[768,1024]);
+const setMode=(name,mode)=>{
+  const select=box(name).children[1].children[1];
+  select.value=mode;select.onchange();
+};
+setMode("seed","increment");
+setMode("noise_seed","decrement");
+await save("Seeds");
+node.widgets[0].afterQueued();
+const value=name=>fields().find(f=>f.name===name).value;
+assert.equal(value("seed"),22);
+assert.equal(value("noise_seed"),2048);
+setMode("seed","fixed");
+lockOf(box("seed").children[0]).onclick();
+lockOf(box("width").children[0]).onclick();
+box("width").children[2].children[1].onclick();
+node.root.children[1].children[3].onclick();
+assert.equal(value("seed"),22);
+assert.equal(fields().find(f=>f.name==="seed").mode,"fixed");
+assert.equal(value("width"),1024);
+assert.equal(value("height"),1024);
+lockOf(box("seed").children[0]).onclick();
+lockOf(box("width").children[0]).onclick();
+node.root.children[1].children[3].onclick();
+assert.equal(value("seed"),21);
+node.widgets[0].afterQueued();
+assert.equal(value("seed"),22);
+box("width").children[1].children.at(-1).onclick();
+await flush();
+assert(!box("width"));
+assert.equal(value("width"),768);
+({node,links}=create());
+for (const name of ["width","height"]) await connect(target.inputs.findIndex(t=>t.name===name));
+node.root.children[0].children[2].onclick();
+const groupedPair=()=>rows()[0].children.find(r=>r.className==="szvp-block");
+for (const cls of ["szvp-field-pos","szvp-drag-handle","szvp-grip-space","szvp-target-id"]) {
+  assert(!groupedPair().children.some(row=>hasControl(row,cls)));
+}
+await connect(0);
+for (const cls of ["szvp-field-pos","szvp-drag-handle"]) {
+  assert(hasControl(groupedPair().children[0],cls));
+  assert(!hasControl(groupedPair().children[1],cls));
+}
+assert(hasControl(groupedPair().children[1],"szvp-grip-space"));
+assertWires();
+const position=groupedPair().children[0].children[1];
+position.value="2";
+position.dispatchEvent(new Event("blur"));
+assert.deepEqual(fields().map(f=>f.name),["steps","width","height"]);
+assertWires();
+// Fan out width to another node without splitting the original size pair.
+const widthIndex=target.inputs.findIndex(t=>t.name==="width");
+const widthSlot=links.get(widthIndex).origin_slot;
+second.inputs.push({name:"width",type:"INT"});
+second.widgets.push({name:"width",value:1024});
+links.set(999,{id:999,target_id:12,target_slot:second.inputs.length-1,origin_slot:widthSlot});
+node.onConnectionsChange();
+await flush();
+assert.equal(rows().length,1);
+assert.equal(groupedPair().children[2].children[0].textContent,"4:3");
+const warning=groupedPair().children[0].children.find(c=>c.className==="szvp-target-id");
+assert.equal(warning.textContent,"⚠ ×2");
+assert.match(warning.title,/Detail pass #12/);
+assert.equal(fields().length,3);
+assert.equal(links.get(999).origin_slot,links.get(widthIndex).origin_slot);
+warning.onclick();
+popup.children[2].children[1].onclick();
+await flush();
+assert(!links.has(999));
+assert(groupedPair());
+assertWires();
+console.log("Parameters, locks, shared wires, group DnD, size pairs, queued seed modes and capacity passed");

@@ -14,6 +14,8 @@ SZValuePresets.get_values reads version 2 fields_json via db/builds.py. Each con
 
 js/tools/value_presets.js reconciles graph connections after LiteGraph finishes mutations. vp/bindings.js reads widget metadata and moves output slots with their link endpoints. Snapshot wires before changing indices. Remove only disconnected slots, descending. Match by receiving node ID, class and widget name. Keep live fields separate from the workflow snapshot in properties.szParameterPreset. vp/build_library.js owns the library, state editor and legacy import. POST /sz_toolkit/tools/values/builds uses revision checks. Never drop disconnected records on overwrite. Legacy library routes remain available.
 
-Run node tests/parameters.mjs for connection, reordering and restoration tests.
+The display name is SZ Parameter Manager. Keep SZValuePresets as the type ID. vp/layout.js builds flat and grouped sections and resolution pairs. Store display order in properties.szParameterLayout, independently of state values. Keep locked IDs in szParameterLayout.locked. Skip them on state changes without blocking manual edits or afterQueued. Scope drag events by list identity so row targets pass group drags up to the section. Count links, including multiple inputs on one destination. vp/controls.js handles single-link removal, seed controls and shared sp/ dialogs. Advance seeds only in fields_json.afterQueued. Never update target widgets or delete all links on a shared output click.
+
+Run node tests/parameters.mjs for connections, shared wire removal, group order, size pairs, queued seed modes and restoration tests.
 
 Run root smoke check_stack for basic dimensions, storage and INT output. For field changes also test BOOLEAN false, FLOAT zero, STRING, malformed JSON, maximum field count and a workflow reload with downstream links. Check that editing one library leaves the other intact.

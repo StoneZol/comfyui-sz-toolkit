@@ -44,6 +44,12 @@ function phrases(model) {
   return [...(model.trained_words || []), ...(model.user_groups || [])].filter(word => typeof word === "string" && word.trim());
 }
 
+export function applyTriggerText(current, text, mode, detach) {
+  if (mode === "append") return joinFields([current, text]);
+  detach?.();
+  return text || "";
+}
+
 export function openCivitaiLoadPopup({ node, anchor, onApply }) {
   const sources = connectedStacks(node);
   let active = sources.length > 0;

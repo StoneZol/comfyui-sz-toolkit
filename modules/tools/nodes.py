@@ -77,5 +77,5 @@ NODE_CLASS_MAPPINGS = {
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "SZSizePresets": "SZ Size Presets",
-    "SZValuePresets": "SZ Value Presets",
+    "SZValuePresets": "SZ Parameter Manager",
 }

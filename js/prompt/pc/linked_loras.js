@@ -1,3 +1,4 @@
+import { makeStrengthStepper } from "../../components/lora_strength.js";
 import { connectedStacks, targetLoader } from "../../core/connections.js";
 import { indexModels, pathKey, resolveLink } from "../../core/lora_links.js";
 import { activeMetadata, openActiveLoras, openLoraBrowser, modelIdentity } from "../../lora/ullc/lora_browser.js";
@@ -43,19 +44,14 @@ export function linkEditor(node, initial = []) {
 
   }
   function weight(link,key,label) {
-    const input = el("input", "szpc-popup-input");
-    input.type = "number";
-    input.step = "0.05";
-    input.title = label;
-    input.setAttribute("aria-label", label);
-    input.value = link[key] ?? 1;
-    input.oninput = () => {
-      if (!Number.isFinite(input.valueAsNumber)) return;
-      edited = true;
-      link[key] = input.valueAsNumber;
-    };
-    input.onblur = () => { input.value = link[key]; };
-    return input;
+    return makeStrengthStepper(
+      () => link[key] ?? 1,
+      value => {
+        edited = true;
+        link[key] = value;
+      },
+      label
+    );
   }
   function identity(link, active) {
     const model = lookup(link);

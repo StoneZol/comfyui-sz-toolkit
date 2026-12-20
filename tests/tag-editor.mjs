@@ -53,11 +53,11 @@ globalThis.window = {
   },
 };
 globalThis.document = {createElement: () => new Element()};
-function mount(group) {
+function mount(group, key = "positive") {
   const area = new Element(), label = new Element(), wrap = new Element();
-  area.value = group.positive;
-  const replace = attachTagEditor({area,label,wrap,group,key:"positive",autocomplete(){},
-    notify(){group.positive = area.value;}});
+  area.value = group[key] || "";
+  const replace = attachTagEditor({area,label,wrap,group,key,autocomplete(){},
+    notify(){group[key] = area.value;}});
   return {area, mode:label.children[0], panel:wrap.children[0], group, replace};
 }
 const a = mount({positive:"old,  text"});
@@ -123,6 +123,31 @@ assert.equal(b.group.positiveMuted,undefined);
 b.mode.fire("click");
 assert.equal(b.area.events.wheel,undefined);
 assert.equal(key("ArrowRight"),false);
+// Cross-side moves use the same editors for a pair and for separate groups.
+const pair = {positive:"sky, (fog:0.8)", negative:"", positiveTagMode:true, negativeTagMode:true};
+const pos = mount(pair);
+const neg = mount(pair, "negative");
+pos.panel.children[1].fire("dragstart", {dataTransfer});
+neg.panel.fire("drop", {dataTransfer});
+assert.equal(pair.positive, "sky");
+assert.equal(pair.negative, "(fog:0.8)");
+const other = mount({positive:"sun", positiveTagMode:true});
+neg.panel.children[0].fire("dragstart", {dataTransfer});
+other.panel.fire("drop", {dataTransfer, target:other.panel.children[0]});
+assert.equal(pair.negative, "");
+assert.equal(other.group.positive, "(fog:0.8), sun");
+other.panel.children[0].fire("dragstart", {dataTransfer});
+neg.panel.fire("drop", {dataTransfer, ctrlKey:true});
+assert.equal(other.group.positive, "(fog:0.8), sun");
+assert.equal(pair.negative, "(fog:0.8)");
+neg.panel.children[0].children[0].fire("click");
+neg.panel.children[0].fire("dragstart", {dataTransfer});
+pos.panel.fire("drop", {dataTransfer});
+assert.equal(pair.negativeMuted, undefined);
+assert.equal(pair.negative, "");
+assert.equal(pair.positive, "sky");
+assert.deepEqual(pair.positiveMuted, [{index:1, text:"(fog:0.8)"}]);
+
 // Simulate native deletion of a selected tag, then another empty Backspace.
 const chain = mount({positive:"first, second, third", positiveTagMode:true});
 const field = chain.panel.children.at(-1);

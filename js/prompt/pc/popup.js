@@ -375,7 +375,7 @@ const CSS = `
   container-type:inline-size;
 }
 .szpc-link-row {
-  display:grid; grid-template-columns:minmax(0,1fr) 64px 64px 26px;
+  display:grid; grid-template-columns:minmax(0,1fr) 74px 74px 26px;
   gap:6px; align-items:center; padding:6px 8px; font-size:12px;
 }
 .szpc-link-head {
@@ -385,14 +385,13 @@ const CSS = `
 .szpc-link-file + .szpc-link-file {margin-top:3px}
 .szpc-link-file:hover,.szpc-link-file:focus-within {background:#34343a}
 .szpc-link-identity {display:flex; min-width:0; align-items:center; gap:6px}
-.szpc-link-row input.szpc-popup-input {
-  width:100%; min-width:0; box-sizing:border-box; padding:4px;
-  font-variant-numeric:tabular-nums; background:#ffffff0b;
-}
+.szpc-link-row .szfll-strength-wrap {width:100%; min-width:0}
+.szpc-link-head small:nth-child(2),.szpc-link-head small:nth-child(3) {text-align:center}
 .szpc-link-row .szpc-popup-btn {padding:3px; min-width:0; width:26px}
 @container (max-width:430px) {
+  .szpc-link-row .szfll-strength-arrow {flex-basis:14px; width:14px}
   .szpc-link-identity .szfll-base-model {display:none}
-  .szpc-link-row {grid-template-columns:minmax(0,1fr) 54px 54px 24px; padding-inline:3px; gap:4px}
+  .szpc-link-row {grid-template-columns:minmax(0,1fr) 64px 64px 24px; padding-inline:3px; gap:4px}
 }
 .sz-dialog-body.szpc-triggers {
   display:flex; flex-direction:column; gap:8px; overflow:hidden; min-height:0;

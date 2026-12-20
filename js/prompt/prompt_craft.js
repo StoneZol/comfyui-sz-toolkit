@@ -44,7 +44,7 @@ import {
     confirmReplacePair,
     openLoadPairPopup,
 } from "./pc/pair_load.js";
-import { openCivitaiLoadPopup } from "./pc/civitai_load.js";
+import { applyTriggerText, openCivitaiLoadPopup } from "./pc/civitai_load.js";
 import { openManagerPopup } from "./pc/manager_dialog.js";
 import { openSettingsPopup } from "./pc/settings_dialog.js";
 import {
@@ -1336,28 +1336,11 @@ registerNode(config.node_class, {
                         onCivitaiLoad: (anchor) => {
                             openCivitaiLoadPopup({ node, anchor,
                                 onApply: (text, mode) => {
-                                    if (
-                                        mode === "replace"
-                                    ) {
-                                        group.positive =
-                                            text || "";
-                                    } else {
-                                        group.positive =
-                                            joinFields([
-                                                group.positive,
-                                                text,
-                                            ]);
-                                    }
-                                    // Editing triggers must not release the LoRA that supplied them.
-                                    if (!group.linkedLoras?.length) {
+                                    group.positive = applyTriggerText(group.positive, text, mode, () => {
                                         group.loadedDescription = "";
                                         card.setLoadedTitle("", "");
-                                    }
-                                    card.setField(
-                                        "positive",
-                                        group.positive,
-                                        mode !== "replace",
-                                    );
+                                    });
+                                    card.setField("positive", group.positive, mode === "append");
                                     writeShadow(
                                         group,
                                         "positive",

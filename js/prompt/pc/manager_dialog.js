@@ -61,7 +61,7 @@ import {
 import { getUiPref, setUiPref, ensureUiPrefs } from "./prefs.js";
 import { bindPromptAutocomplete } from "./autocomplete.js";
 import { mountAutocompletePanel } from "./autocomplete_manager.js";
-import { openCivitaiLoadPopup } from "./civitai_load.js";
+import { applyTriggerText, openCivitaiLoadPopup } from "./civitai_load.js";
 import { baseShelfName, nextDuplicateName } from "./titles.js";
 import {
   formatLoadedPairChip,
@@ -616,13 +616,12 @@ function makePromptField(labelText, kind, value) {
   return { wrap, area };
 }
 
-function applyCivitaiToArea(area, anchor, promptNode, replace) {
+function applyCivitaiToArea(area, anchor, promptNode, replace, detach) {
   openCivitaiLoadPopup({ anchor, node: promptNode,
     onApply: (text, mode) => {
       if (!area) return;
-      if (mode === "replace") area.value = text;
-      else area.value = joinFields([area.value, text]);
-      replace?.(area.value, mode !== "replace");
+      area.value = applyTriggerText(area.value, text, mode, detach);
+      replace?.(area.value, mode === "append");
       area.dispatchEvent(new Event("input", { bubbles: true }));
       area.focus();
     },
@@ -1222,8 +1221,16 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
 
           if (getUiPref("civitaiToolkitImport")) {
             toolbar.appendChild(
-              makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode, pos.replace)),
+              makeCivitaiBtn(btn => applyCivitaiToArea(pos.area, btn, promptNode, pos.replace, detachSlot)),
             );
+          }
+
+          function detachSlot() {
+            slot.linkedLoras = [];
+            slot.loadedTitle = "";
+            slot.loadedCategory = "";
+            slot.loadedDescription = "";
+            loadedRow.hidden = true;
           }
 
           toolbar.appendChild(clearPairBtn);
@@ -1266,10 +1273,7 @@ function openEditTemplatePopup({ promptNode, anchor, template, folders, onSaved 
             clearBtn.addEventListener("click", (e) => {
               e.stopPropagation();
               hidePromptTip();
-              slot.linkedLoras = [];
-              slot.loadedTitle = "";
-              slot.loadedCategory = "";
-              slot.loadedDescription = "";
+              detachSlot();
               paintSlots();
             });
 
