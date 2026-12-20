@@ -109,7 +109,19 @@ export function theme(){
 .szp .szml-row button{border:0;background:transparent;padding:0;text-align:left}
 .szp .szml-row button.szml-folder::before{content:"▤";font-size:17px}
 .szp .szml-row .pi{display:none}
-.szp .param-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));align-items:start;gap:12px}
+.szp .manager-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(440px,(100% - 28px)/3)),1fr));align-items:start;gap:14px}
+.szp .manager-grid>.tile{min-width:0;margin:0}
+.szp .manager-grid>.tile>.row:first-child>strong{flex-basis:210px}
+.szp .manager-grid>.tile>.row:first-child button{padding:5px 7px;font-size:12px}
+.szp .param-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr));align-items:start;gap:12px}
+.szp .manager-grid>.tile:only-child .param-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr))}
+.szp .param-block .szvp-number{display:flex;flex:0 1 152px;min-width:110px;border:1px solid var(--line);border-radius:6px;overflow:hidden;height:32px}
+.szp .param-block .szvp-number input.szvp-field-value{flex:1;min-width:0;width:0;max-width:none;appearance:textfield;cursor:ew-resize;touch-action:none;padding:0 2px;text-align:center;border:0;border-radius:0;font-variant-numeric:tabular-nums}
+.szp .param-block .szvp-number input::-webkit-inner-spin-button{appearance:none}
+.szp .param-block .szvp-number button{flex:none;padding:0;width:25px;border:0;border-radius:0;background:#ffffff0b;font-size:16px}
+.szp .param-block .szvp-number button:hover{background:#68548b}
+.szp .param-block .szvp-number[inert]{opacity:.6}
+.szp .param-block .szvp-field-value:not([type=number]):not([type=checkbox]){flex:1;min-width:0}
 .szp .param-block{min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;background:#0002}
 .szp .param-block .caption{overflow-wrap:anywhere}
 .szp .param-values+.param-values{border-top:1px solid var(--line);padding-top:10px}

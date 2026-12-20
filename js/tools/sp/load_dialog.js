@@ -22,6 +22,14 @@ function makePresetCard(preset, { onLoad }) {
   name.textContent = formatSize(preset.width, preset.height);
 
   head.appendChild(name);
+  const info=document.createElement("small");
+  const {width:w,height:h}=preset;
+  let a=w,b=h;
+  while(b)[a,b]=[b,a%b];
+  info.textContent=(w/a)+":"+(h/a)+" · "+(w*h/1e6).toFixed(2)+" MP";
+  name.appendChild(info);
+  if(preset.current)card.classList.add("current-size");
+  if(preset.disabled){card.disabled=true;card.title="Outside the connected parameter range";}
   card.appendChild(head);
 
   card.addEventListener("click", (e) => {
@@ -99,7 +107,10 @@ function paintPresetList(list, presets, query, onLoad) {
   const raw = query || "";
   const { shelf, tokens, hasShelfFilter } = parseSearchQuery(raw);
   const searching = hasShelfFilter || tokens.length > 0;
-  const matched = presets.filter((preset) => matchesPreset(preset, raw));
+  const ratio=raw.trim().match(/^(\d+)\s*:\s*(\d+)$/);
+  const matched=presets.filter(p=>ratio
+    ?Math.abs((p.width/p.height)/(Number(ratio[1])/Number(ratio[2]))-1)<0.02
+    :matchesPreset(p,raw.replace(/(\d)\s*[x×]\s*(\d)/i,"$1 $2")));
   list.replaceChildren();
   if (!matched.length) {
     const empty = document.createElement("div");
@@ -126,18 +137,18 @@ function paintPresetList(list, presets, query, onLoad) {
       makeFolder({
         title: name,
         presets: grouped.folders.get(name) || [],
-        expanded: searching,
+        expanded: searching || name==="Quick sizes · 1 MP" || grouped.folders.get(name).some(p=>p.current),
         onLoad,
       }),
     );
   }
 }
 
-export function openLoadPresetPopup({ anchor, onPick }) {
+export function openLoadPresetPopup({ anchor, onPick, width, height, allowed=()=>true }) {
   return openPopup({
     anchor,
     title: "Load preset",
-    width: 340,
+    width: 520,
     render(body, { close, reposition }) {
       const status = document.createElement("div");
       status.className = "szsp-popup-message";
@@ -152,33 +163,46 @@ export function openLoadPresetPopup({ anchor, onPick }) {
             reposition?.();
             return;
           }
-          if (!presets.length) {
-            status.textContent = "No saved presets yet.";
-            reposition?.();
-            return;
+          const sizes=[...presets];
+          for(const [w,h] of [[1024,1024],[832,1216],[768,1344],[896,1152],[1216,832],[1344,768],[1152,896]]){
+            if(!sizes.some(p=>p.width===w&&p.height===h))sizes.push({width:w,height:h,category:"Quick sizes · 1 MP"});
           }
+          const options=sizes.map(p=>({...p,current:p.width===width&&p.height===height,disabled:!allowed(p)}));
           status.remove();
 
           const search = document.createElement("input");
           search.className = "szsp-popup-input";
           search.type = "text";
-          search.placeholder = "category/size or 1024";
+          search.placeholder = "Folder, 1024×1024 or ratio like 9:16";
 
           const list = document.createElement("div");
-          list.className = "szsp-preset-list";
+          list.className = "szsp-preset-list szsp-size-grid";
 
           const onLoad = (picked) => {
             close();
             onPick?.(picked);
           };
 
-          search.addEventListener("input", () => {
-            paintPresetList(list, presets, search.value, onLoad);
+          const filters=document.createElement("div");
+          filters.className="szsp-size-filters";
+          let orientation="All";
+          function paint(){
+            const filtered=options.filter(({width:w,height:h})=>orientation==="All"||
+              orientation===(w===h?"Square":w>h?"Landscape":"Portrait"));
+            paintPresetList(list,filtered,search.value,onLoad);
+            for(const btn of filters.children)btn.setAttribute("aria-pressed",String(btn.textContent===orientation));
             reposition?.();
-          });
-
-          paintPresetList(list, presets, "", onLoad);
-          body.append(search, list);
+          }
+          for(const mode of ["All","Portrait","Square","Landscape"]){
+            const btn=document.createElement("button");
+            btn.className="szsp-popup-btn";
+            btn.type="button";btn.textContent=mode;
+            btn.onclick=()=>{orientation=mode;paint();};
+            filters.append(btn);
+          }
+          search.addEventListener("input",paint);
+          body.append(search,filters,list);
+          paint();
           reposition?.();
           requestAnimationFrame(() => search.focus());
         })

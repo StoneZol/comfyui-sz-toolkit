@@ -72,13 +72,15 @@ def validate(states):
     return data
 
 
-def listing():
+def listing(*, group=False):
+    table = "parameter_group_builds" if group else "parameter_builds"
     with _lock, closing(_connect()) as db:
         return [dict(id=r["id"], name=r["name"], revision=r["revision"], states=json.loads(r["states"]))
-                for r in db.execute("SELECT * FROM parameter_builds ORDER BY name COLLATE NOCASE")]
+                for r in db.execute(f"SELECT * FROM {table} ORDER BY name COLLATE NOCASE")]
 
 
-def change(payload, delete=False):
+def change(payload, delete=False, *, group=False):
+    table = "parameter_group_builds" if group else "parameter_builds"
     key, revision = payload.get("id"), payload.get("revision")
     if delete or key is not None:
         if type(key) is not int or type(revision) is not int:
@@ -88,12 +90,12 @@ def change(payload, delete=False):
     with _lock, closing(_connect()) as db, db:
         try:
             if delete:
-                cursor = db.execute("DELETE FROM parameter_builds WHERE id=? AND revision=?", (key, revision))
+                cursor = db.execute(f"DELETE FROM {table} WHERE id=? AND revision=?", (key, revision))
             elif key is None:
-                cursor = db.execute("INSERT INTO parameter_builds(name,states) VALUES(?,?)", (name, states))
+                cursor = db.execute(f"INSERT INTO {table}(name,states) VALUES(?,?)", (name, states))
                 key, revision = cursor.lastrowid, 0
             else:
-                cursor = db.execute("""UPDATE parameter_builds SET name=?, states=?, revision=revision+1
+                cursor = db.execute(f"""UPDATE {table} SET name=?, states=?, revision=revision+1
                     WHERE id=? AND revision=?""", (name, states, key, revision))
         except sqlite3.IntegrityError as exc:
             raise ValueError("This preset name already exists") from exc

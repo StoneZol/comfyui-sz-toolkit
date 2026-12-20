@@ -1,3 +1,5 @@
+import {initialGroups,groupEditor} from "../tools/vp/group_editor.js";
+import {valueWidget} from "../tools/vp/value_widget.js";
 import {el,button} from "./ui.js";
 import {makeGroupCard} from "../prompt/pc/group_card.js";
 import {openSavePairPopup} from "../prompt/pc/pair_save.js";
@@ -65,7 +67,7 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
       scope.overrides[n.id]={type:kind(n),groups:spec.groups};
       const head=box.firstElementChild;
       head.querySelector(".szm-pill").textContent=global?"Shared":"Scene";
-      head.append(button("Reset node",()=>{delete scope.overrides[n.id];redraw();}));
+      head.append(button("Reset overrides",()=>{delete scope.overrides[n.id];redraw();}));
     }
     return scope.overrides[n.id];
   }
@@ -201,12 +203,35 @@ function parameters(box,n,spec,redraw,dirty,base) {
   const locked=n.properties?.szParameterLayout?.locked??[];
   const fields=n.szpFields?.()??[];
   const layout=makeLayout(n.properties?.szParameterLayout);
-  box.append(row(button("Load parameter preset",event=>parameterLibrary(event.currentTarget,
-    ()=>fields.filter(f=>!locked.includes(f.id)),(build,i)=>{
-      for(const f of build.states[i].fields) if(fields.some(x=>x.id===f.id&&x.type===f.type)&&!locked.includes(f.id))
+  const extraLocks=()=>spec.groupLocks??base?.groupLocks??[];
+  const skip=f=>locked.includes(f.id)||extraLocks().includes(f.id);
+  const toolbar=row(button("Load parameter preset",event=>parameterLibrary(event.currentTarget,
+    ()=>fields.filter(f=>!skip(f)),(build,i)=>{
+      for(const f of build.states[i].fields) if(fields.some(x=>x.id===f.id&&x.type===f.type)&&!skip(f))
         spec.fields[f.id]={value:f.value,mode:f.mode};
       redraw();
-    },()=>{},true))));
+    },()=>{},true)));
+  box.append(toolbar);
+  const localGroups=()=>clone(spec.custom??base?.custom??layout.custom??initialGroups(fields));
+  if(spec.customActive??base?.customActive??layout.customActive){
+    const groups=localGroups();
+    const values=fields.map(f=>({...f,...(locked.includes(f.id)?{}:spec.fields[f.id]??base?.fields?.[f.id]??{})}));
+    groupEditor(box,{
+      fields:values,groups,locked:skip,fixed:f=>locked.includes(f.id),
+      toggleLock:f=>{
+        const ids=extraLocks();
+        spec.groupLocks=ids.includes(f.id)?ids.filter(id=>id!==f.id):[...ids,f.id];
+        dirty();
+      },
+      origin:f=>locked.includes(f.id)?"Locked":spec.fields[f.id]?"Edited":base?.fields?.[f.id]?"Shared":"Workflow",
+      change:f=>{spec.fields[f.id]={value:f.value,mode:f.mode};dirty();},
+      reset:f=>{delete spec.fields[f.id];redraw();},
+      refresh:(render=true)=>{spec.custom=groups;if(render)redraw();else dirty();},
+      exit:()=>{spec.customActive=false;redraw();}
+    });
+    return;
+  }
+  toolbar.append(button("Groups",()=>{spec.customActive=true;redraw();}));
   const grid=el("div","param-grid");
   if(fields.length)box.append(grid);
   for(const group of sections(fields,layout)){
@@ -241,10 +266,7 @@ function parameters(box,n,spec,redraw,dirty,base) {
           sizes?.refresh();
           dirty();
         };
-        const control=f.type==="BOOLEAN"?check("Enabled",f.value,change):f.choices?select(f.name,f.choices,f.value,change):
-          input(f.name,f.value,change,f.type==="STRING"?"text":"number");
-        if(f.type==="FLOAT")control.step=f.step??0.1;
-        if(f.type==="INT"||f.type==="FLOAT"){control.min=f.min;control.max=f.max;}
+        const control=valueWidget(f,change);
         control.inert=fixed;
         r.append(control);
         if(!fixed)r.append(reset);
@@ -319,13 +341,17 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
       note(global?"Choose Prompt Manager on the right, then set the character or style once.":"Keep the workflow as is or choose a node on the right. Edit only the pose, camera or other groups that change."));
     main.append(empty);
   }
+  const managers=el("div","manager-grid");
   for(const id of ids) {
     const spec=s.overrides[id], base=shared[id], type=(spec??base)?.type??"SZPromptManager";
     const n=candidates.find(v=>String(v.id)===id&&kind(v)===type);
     const box=el("div","tile stack");
     const head=row(el("strong","grow",n?title(n):"Missing "+type+" #"+id),badge(!spec?(base?"Shared":"Workflow"):global?"Shared":"Scene"));
     box.append(head);
-    main.append(box);
+    if(type==="SZValuePresets"){
+      if(!managers.parentNode)main.append(managers);
+      managers.append(box);
+    }else main.append(box);
     if(!spec&&n&&type==="SZPromptManager"){
       prompts(box,n,{groups:{}},redraw,dirty,p,global,s);
       continue;
@@ -340,7 +366,17 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
       else box.append(note(base.entries?base.entries.length+" LoRAs":base.value));
       continue;
     }
-    head.append(button("Reset node",()=>{delete s.overrides[id];redraw();}));
+    if(type==="SZValuePresets"&&n){
+      const reset=button("Reset values",()=>{spec.fields={};redraw();});
+      reset.title=base?"Revert to shared and workflow values, keeping this manager":"Revert to workflow values, keeping this manager";
+      head.append(reset);
+    }
+    const revert=type==="SZPromptManager"&&n;
+    const remove=button(revert?"Reset overrides":base?"Remove override":"Remove control",()=>{
+      delete s.overrides[id];redraw();
+    });
+    remove.title=revert?"Clear edits to prompt pairs":base?"Use shared settings for this scene":"Stop controlling this node here. The workflow node stays connected.";
+    head.append(remove);
     if(!n)continue;
     if(type==="SZPromptManager") prompts(box,n,spec,redraw,dirty,p,global,s);
     else if(type==="SZLoRALoader") loras(box,spec,redraw,dirty);

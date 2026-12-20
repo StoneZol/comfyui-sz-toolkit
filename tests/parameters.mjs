@@ -359,3 +359,44 @@ assert(!links.has(999));
 assert(groupedPair());
 assertWires();
 console.log("Parameters, locks, shared wires, group DnD, size pairs, queued seed modes and capacity passed");
+
+// Custom group order is visual and must never move LiteGraph output slots.
+{
+  const {distribute,matching,moveBlock}=await import("../js/tools/vp/group_editor.js");
+  const live=node.szpFields();
+  const wires=fields();
+  node.root.children[0].children.find(b=>b.textContent==="Groups").onclick();
+  const layout=node.properties.szParameterLayout;
+  assert(layout.customActive);
+  const editor=()=>rows()[0];
+  assert.equal(editor().className,"szvp-custom szvp-parameters");
+  editor().children[0].children[0].onclick();
+  assert.equal(layout.custom.length,2);
+  const pair=distribute(live,layout.custom)[0].blocks.find(b=>b.members.length===2);
+  moveBlock(layout.custom,pair,layout.custom[1]);
+  const restored=JSON.parse(JSON.stringify(node.properties));
+  node.properties=restored;
+  node.onConfigure({});
+  await flush();
+  const groups=distribute(node.szpFields(),node.properties.szParameterLayout.custom);
+  assert.deepEqual(groups.map(g=>g.blocks.flatMap(b=>b.members.map(f=>f.name))),[["steps"],["width","height"]]);
+  assert.deepEqual(fields(),wires);
+  assertWires();
+  const dims=groups[1].blocks[0].members;
+  const state={fields:wires.map(f=>({...f,value:512}))};
+  const edits=matching(dims,state,f=>f.name==="width");
+  assert.deepEqual(edits.map(e=>e.field.name),["height"]);
+  const seed={name:"seed",mode:"randomize",type:"INT",id:"s",min:0,max:100,value:4};
+  assert.equal(matching([seed],{fields:[{id:"s",type:"INT",value:0}]},()=>false)[0].mode,"randomize");
+  assert.equal(matching([seed],{fields:[{...seed,value:101}]},()=>false).length,0);
+  const card=editor().children[2];
+  card.children[1].children[1].onclick();
+  popup.children[1].value="Group size";
+  popup.children.at(-1).onclick();
+  await flush();
+  assert.equal(requests.at(-1),"/sz_toolkit/tools/values/groups");
+  assert.deepEqual(saved.states[0].fields.map(f=>f.name),["width","height"]);
+  assert.deepEqual(fields(),wires);
+  assertWires();
+  console.log("Custom groups, size moves, workflow restore, group save and state isolation passed");
+}

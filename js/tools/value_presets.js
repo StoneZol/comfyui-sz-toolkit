@@ -1,4 +1,5 @@
-import { bindNumberDrag } from "../components/number_drag.js";
+import {initialGroups,groupEditor} from "./vp/group_editor.js";
+import { valueWidget } from "./vp/value_widget.js";
 import { app } from "../../../scripts/app.js";
 import { registerNode, toolbarButton } from "../ui.js";
 import { injectStyles } from "./sp/styles.js";
@@ -23,54 +24,6 @@ function read(raw) {
 }
 
 const MIN_WIDTH=440;
-
-function numericControl(input,field,commit) {
-  const wrap=element("div","szvp-number");
-  const step=field.type==="INT"?Math.max(1,Math.round(field.step)):field.step;
-  const adjust=bindNumberDrag(input,step,()=>field.value,next=>{
-    const value=Math.min(field.max,Math.max(field.min,next));
-    if (!accepts(field,value)) return;
-    input.value=value;
-    if (value!==field.value) commit(value);
-  });
-  function arrow(label,direction) {
-    const btn=button(label,()=>adjust(direction),"szvp-number-step");
-    btn.setAttribute("aria-label",(direction<0?"Decrease ":"Increase ")+field.name);
-    return btn;
-  }
-  wrap.append(arrow("−",-1),input,arrow("+",1));
-  return wrap;
-}
-
-function valueWidget(field,commit) {
-  if (field.unresolved) return element("span","szvp-field-value","Unavailable");
-  const numeric=field.type==="INT" || field.type==="FLOAT";
-  const input=element(field.choices?"select":"input","szvp-field-value");
-  if (field.choices) {
-    if (!accepts(field,field.value)) input.add(new Option("Unavailable: "+field.value,"",true,true));
-    field.choices.forEach((v,i)=>input.add(new Option(String(v),String(i),false,v===field.value)));
-    input.onchange=()=>{if(input.value!=="") commit(field.choices[Number(input.value)]);};
-  } else if (field.type==="BOOLEAN") {
-    input.type="checkbox";
-    input.checked=field.value;
-    input.onchange=()=>commit(input.checked);
-  } else {
-    input.type=numeric?"number":"text";
-    input.value=field.value;
-    if (numeric) {
-      input.min=field.min;
-      input.max=field.max;
-    }
-    input.oninput=()=>{
-      const v=numeric?input.valueAsNumber:input.value;
-      if (accepts(field,v)) commit(v);
-    };
-    input.onchange=()=>{input.value=field.value;};
-    input.onkeydown=e=>{if(e.key==="Enter") input.blur();};
-  }
-  input.setAttribute("aria-label",field.name);
-  return numeric?numericControl(input,field,commit):input;
-}
 
 export function mountParameters(node) {
   node.properties ??= {};
@@ -101,7 +54,13 @@ export function mountParameters(node) {
     arrange();
   },"szvp-view");
   view.title="Toggle flat list / grouped by destination";
-  bar.append(preset,save,view,manager);
+  const custom=button("Groups",()=>{
+    layout.custom??=initialGroups(fields);
+    layout.customActive=true;
+    persist();paint();
+  },"szvp-view");
+  custom.title="Create custom parameter groups";
+  bar.append(preset,save,view,manager,custom);
   const nav=element("div","szvp-state-line");
   const selector=element("select","szsp-popup-input");
   selector.setAttribute("aria-label","Parameter state");
@@ -202,10 +161,28 @@ export function mountParameters(node) {
     nav.hidden=!build;
     selector.replaceChildren();
     build?.states.forEach((s,i)=>selector.add(new Option(s.name,String(i),false,i===index)));
+    custom.hidden=!!layout.customActive;
+    view.hidden=!!layout.customActive;
     view.textContent=layout.grouped?"Grouped":"Flat";
     view.setAttribute("aria-pressed",String(layout.grouped));
     rows.replaceChildren();
     extraHeight=0;
+    if(layout.customActive){
+      const size=groupEditor(rows,{
+        fields,groups:layout.custom,
+        locked:f=>layout.locked.includes(f.id),
+        toggleLock:f=>{
+          layout.locked=layout.locked.includes(f.id)?layout.locked.filter(id=>id!==f.id):[...layout.locked,f.id];
+          persist();
+        },
+        change:()=>{persist();updateStatus();},
+        refresh:(render=true)=>{persist();if(render)paint();node.graph?.change?.();},
+        exit:()=>{layout.customActive=false;persist();paint();}
+      });
+      extraHeight=size-fields.length*28;
+      fit();
+      return;
+    }
     const groups=sections(fields,layout);
     const drag={};
     function grip(list,idx,replace) {
@@ -288,6 +265,9 @@ export function mountParameters(node) {
         extraHeight+=32;
       });
     });
+    fit();
+  }
+  function fit(){
     updateStatus();
     const h=Math.max(node.computeSize?.()[1] || 0, height()+46+node.outputs.length*21);
     node.setSize([Math.max(MIN_WIDTH,node.size?.[0] || 0),h]);

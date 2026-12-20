@@ -252,6 +252,35 @@ const CSS = `
 .szvp-special button:hover,.szvp-parameters .szvp-view:hover {border-color:#ad9ee3}
 .szvp-block.drop-above {box-shadow:inset 0 2px #ad9ee3}
 .szvp-block.drop-below {box-shadow:inset 0 -2px #ad9ee3}
+.szvp-custom{display:flex;flex-direction:column;gap:8px;min-width:0;font:12px/1.35 system-ui;color:var(--input-text,#eee)}
+.szvp-custom .szvp-custom-line{display:flex;align-items:center;gap:6px;min-height:28px;min-width:0}
+.szvp-custom .szvp-grow{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.szvp-custom small{font-size:11px;color:#b9b6c8}
+.szvp-custom-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;border:1px solid var(--border-color,#484650);border-radius:8px;background:#0002}
+.szvp-custom-card>.szvp-custom-line:first-child input{font-weight:600;color:#d4c6ff}
+.szvp-custom .szvp-custom-line :is(input:not([type=checkbox]),button,select){height:27px;box-sizing:border-box;border:1px solid var(--border-color,#4c4958);background:var(--comfy-input-bg,#26252e);border-radius:5px;color:inherit;padding:2px 6px;font-size:12px}
+.szvp-custom .szvp-custom-line button{cursor:pointer}
+.szvp-custom .szvp-custom-action{display:inline-flex;align-items:center;gap:5px}
+.szvp-custom-action svg{width:13px;height:13px}
+.szvp-custom-line button{line-height:1}
+.szvp-custom .szvp-custom-line button:hover{border-color:#b69bf9}
+.szvp-custom .szvp-custom-line button:disabled{opacity:.5;cursor:default}
+.szvp-custom .szvp-custom-line .szvp-number{height:27px;flex:0 1 144px;min-width:105px}
+.szvp-custom .szvp-custom-line .szvp-number button{border:0;border-radius:0;padding:0;width:23px;background:#ffffff0b}
+.szvp-custom .szvp-custom-line .szvp-number input.szvp-field-value{min-width:0;width:0;max-width:none;padding:0 1px;border:0;border-radius:0;appearance:textfield;cursor:ew-resize;touch-action:none;text-align:center;flex:1}
+.szvp-custom .szvp-number input::-webkit-inner-spin-button{appearance:none}
+.szvp-custom .szvp-custom-line button.szvp-lock{padding:0}
+.szvp-custom .szvp-custom-line button.szvp-lock[aria-pressed=true]{color:#ffdc95;background:#443520}
+.szvp-custom .szvp-custom-line>.szvp-field-value:not([type=checkbox]){flex:0 1 135px;min-width:70px}
+.szvp-custom .szvp-custom-block{border-top:1px solid var(--border-color,#45424e);padding-top:5px;display:grid;gap:4px;min-width:0}
+.szvp-custom .szvp-custom-grip{flex:0 0 14px;cursor:grab;color:#aaa}
+.szvp-custom-grip svg{width:11px;fill:currentColor;pointer-events:none}
+.szvp-custom .szvp-drop{outline:2px solid #af92fa}
+.szvp-custom .szvp-custom-block.szvp-drop{outline:none;box-shadow:0 -2px #af92fa}
+.szvp-custom [inert]{opacity:.55}
+.szvp-custom .szvp-special{display:flex;gap:5px;align-items:center}
+.szvp-custom .szvp-special button{font-size:12px;padding:2px 6px}
+.szvp-parameters .szsp-header-row>[hidden]{display:none}
 .szvp-fields {
   display: flex;
   flex-direction: column;

@@ -10,6 +10,8 @@ SIZES_ROUTE = "/sz_toolkit/tools/sizes/presets"
 CATEGORIES_ROUTE = "/sz_toolkit/tools/sizes/categories"
 BUILD_ROUTE = "/sz_toolkit/tools/values/builds"
 
+GROUP_ROUTE = "/sz_toolkit/tools/values/groups"
+
 db.init_db()
 
 
@@ -123,13 +125,14 @@ if CATEGORIES_ROUTE not in _existing:
 
 
 async def parameter_builds(request):
+    group = request.path == GROUP_ROUTE
     if request.method == "GET":
-        return web.json_response({"presets": builds.listing()})
+        return web.json_response({"presets": builds.listing(group=group)})
     payload = await _read_json(request)
     if not payload:
         return web.json_response({"error": "Invalid request"}, status=400)
     try:
-        return web.json_response(builds.change(payload, delete=request.method == "DELETE"))
+        return web.json_response(builds.change(payload, delete=request.method == "DELETE", group=group))
     except (ValueError, OverflowError) as exc:
         return web.json_response({"error": str(exc)}, status=400)
 
@@ -138,3 +141,8 @@ if BUILD_ROUTE not in _existing:
     PromptServer.instance.routes.get(BUILD_ROUTE)(parameter_builds)
     PromptServer.instance.routes.post(BUILD_ROUTE)(parameter_builds)
     PromptServer.instance.routes.delete(BUILD_ROUTE)(parameter_builds)
+
+if GROUP_ROUTE not in _existing:
+    PromptServer.instance.routes.get(GROUP_ROUTE)(parameter_builds)
+    PromptServer.instance.routes.post(GROUP_ROUTE)(parameter_builds)
+    PromptServer.instance.routes.delete(GROUP_ROUTE)(parameter_builds)

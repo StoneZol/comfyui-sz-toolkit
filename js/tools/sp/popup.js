@@ -512,6 +512,11 @@ const CSS = `
   text-align: left;
 }
 
+.szsp-size-filters{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+.szsp-size-filters button[aria-pressed=true],.szsp-size-grid .current-size{background:#47396a;border-color:#a68aff;color:white}
+.szsp-size-grid .szsp-preset-folder:not(.collapsed) .szsp-preset-folder-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.szsp-size-grid .szsp-preset-name small{display:block;opacity:.72;margin-top:3px}
+.szsp-size-grid button:disabled{opacity:.45;cursor:not-allowed}
 .szsp-preset-item:hover {
   filter: brightness(1.12);
   border-color: #6d5aa8;

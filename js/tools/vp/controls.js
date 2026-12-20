@@ -85,7 +85,8 @@ export function sizeBar(width,height,change) {
   }
   const swap=button("⇄",()=>apply(height.value,width.value));
   swap.title="Swap width and height";
-  const load=button("Sizes",()=>openLoadPresetPopup({anchor:load,onPick:p=>apply(p.width,p.height)}));
+  const load=button("Sizes",()=>openLoadPresetPopup({anchor:load,width:width.value,height:height.value,
+    allowed:p=>accepts(width,p.width)&&accepts(height,p.height),onPick:p=>apply(p.width,p.height)}));
   const save=button("Save size",()=>openSavePresetPopup({anchor:save,width:width.value,height:height.value}));
   const manage=toolbarButton("library","Manage size presets");
   manage.onclick=()=>openManagerPopup({anchor:manage});

@@ -91,6 +91,11 @@ def check_stack(pack, nodes, root):
     first = dict(name="Sampler", states=[dict(name="Default", fields=parameters)])
     first.update(builds.change(first))
     assert builds.listing() == [first]
+    group = dict(name=first["name"], states=first["states"])
+    group.update(builds.change(group, group=True))
+    assert builds.listing(group=True) == [group]
+    builds.change(group, delete=True, group=True)
+    assert not builds.listing(group=True) and builds.listing() == [first]
     second = {**first, "states":[*first["states"], dict(name="Fast",fields=parameters[1:])]}
     second.update(builds.change(second))
     assert builds.listing() == [second]
@@ -268,7 +273,7 @@ def check(directory):
     assert len({(r.method, r.path) for r in routes}) == len(routes)
     assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "tools", "models", "production"}
     assert {r.path for r in routes if r.path.startswith("/sz_toolkit/tools/values/")} == {
-        "/sz_toolkit/tools/values/builds"
+        "/sz_toolkit/tools/values/builds", "/sz_toolkit/tools/values/groups"
     }
     nodes = pack.NODE_CLASS_MAPPINGS
     assert set(nodes) == {

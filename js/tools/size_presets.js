@@ -171,6 +171,7 @@ registerNode(config.node_class, {
       loadBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         openLoadPresetPopup({
+          ...readSize(node),
           anchor: loadBtn,
           onPick: (preset) => applySize(node, preset.width, preset.height),
         });

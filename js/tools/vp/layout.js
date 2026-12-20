@@ -18,7 +18,8 @@ function byOrder(items,order) {
 }
 
 export function makeLayout(stored={}) {
-  return {grouped:!!stored?.grouped,flat:stored?.flat || [],groups:stored?.groups || [],
+  return {custom:Array.isArray(stored?.custom)?stored.custom:undefined,
+    customActive:!!stored?.customActive&&Array.isArray(stored?.custom),grouped:!!stored?.grouped,flat:stored?.flat || [],groups:stored?.groups || [],
     locked:Array.isArray(stored?.locked)?[...stored.locked]:[],inner:{...stored?.inner}};
 }
 

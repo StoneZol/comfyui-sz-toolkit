@@ -48,6 +48,10 @@ ComfyUI supplies torch and aiohttp. Install requirements.txt in its Python envir
 4. Switch with the arrows or dropdown. The preset button shows * for edits. Reset restores the selected state. Detach keeps the live values. Browse the library to load a saved version or delete a state or preset.
 5. Disconnecting the last wire removes the live controller. Stored states skip missing inputs and retain their values even on overwrite. Reconnect the same target to recover its value. Bindings use the target node ID, class and input name, so a rebuilt graph with different IDs needs its own preset. State counts show matched and total controls. Check unavailable dropdown options before running.
 
+**Groups** opens the same custom editor in Parameter Manager and Producer. The first layout groups fields by their destination. Use **+ Group**, rename the group and drag fields by the grip. A resolution pair moves together. Removing a group leaves its parameters in Unassigned. **Exit groups** returns to the previous view and keeps the custom layout.
+
+Use **Save** inside a group to create a preset or add named states. **Load** opens the group library. Arrows, the state selector and reset affect only compatible unlocked members. An asterisk marks changes. Group presets and full-manager presets have separate libraries. Bindings still use the receiving node ID, class and widget. Producer inherits the layout until you customize it locally. Its edits leave graph controls unchanged. Save and delete operations in the preset library are shared.
+
 **Flat / Grouped** switches between an ordered list and sections for each receiving node. Drag the grip in a section header onto any part of another section to move all its outputs together. Each layout remembers its own order in the workflow. State changes keep the current layout.
 
 **Locks** keep individual controls unchanged when switching presets or states and when resetting a state. Width and height have separate locks. Manual edits and automatic seed updates still work. Lock choices are saved in the workflow.
