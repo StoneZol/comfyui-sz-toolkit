@@ -80,7 +80,7 @@ async function request(path, options) {
   return data;
 }
 
-export async function openNamingManager(node) {
+export async function openNamingManager(node, embedded = null) {
   if (!document.getElementById("szais-naming-styles")) {
     const style = document.createElement("style");
     style.id = "szais-naming-styles";
@@ -102,19 +102,26 @@ export async function openNamingManager(node) {
       <div class="szais-naming-list"></div>
       <p class="szais-naming-status" role="status"></p>
     </div>`;
-  document.body.append(overlay);
+  if (embedded) {
+    overlay.className = "szais-naming-embedded";
+    overlay.querySelector(".szais-naming-header").remove();
+    const modal = overlay.firstElementChild;
+    Object.assign(modal.style, {width:"100%", border:"none", padding:"0", boxShadow:"none"});
+    embedded.host.append(overlay);
+  } else document.body.append(overlay);
 
   const search = overlay.querySelector('input[type="search"]');
   const list = overlay.querySelector(".szais-naming-list");
   const status = overlay.querySelector(".szais-naming-status");
   const newButton = overlay.querySelector('[data-action="new"]');
-  const filenameWidget = node.widgets?.find((widget) => widget.name === "filename_pattern");
+  const filenameWidget = node?.widgets?.find((widget) => widget.name === "filename_pattern");
   let patterns = [];
   let editingId = null;
   let draft = { name: "", pattern: "" };
   let busy = false;
 
   function close() {
+    if (embedded) return embedded.close();
     document.removeEventListener("keydown", onKeyDown);
     overlay.remove();
   }
@@ -125,16 +132,16 @@ export async function openNamingManager(node) {
       render();
     } else close();
   }
-  document.addEventListener("keydown", onKeyDown);
+  if (!embedded) document.addEventListener("keydown", onKeyDown);
   overlay.addEventListener("click", (event) => {
     if (event.target === overlay) close();
   });
-  overlay.querySelector('[data-action="close"]').addEventListener("click", close);
+  overlay.querySelector('[data-action="close"]')?.addEventListener("click", close);
 
   function edit(item) {
     if (busy) return;
     editingId = item?.id ?? "new";
-    draft = { name: item?.name || "", pattern: item?.pattern ?? (filenameWidget?.value || "") };
+    draft = { name: item?.name || "", pattern: item?.pattern ?? (embedded?.value ?? filenameWidget?.value ?? "") };
     status.textContent = "";
     render();
     list.querySelector('[data-field="name"]')?.focus();
@@ -244,7 +251,7 @@ export async function openNamingManager(node) {
       choice.type = "button";
       choice.className = "szais-naming-choice";
       choice.title = `Use ${item.name}: ${item.pattern}`;
-      choice.disabled = busy || !filenameWidget;
+      choice.disabled = busy || (!embedded && !filenameWidget);
       const name = document.createElement("span");
       name.className = "szais-naming-name";
       name.textContent = item.name;
@@ -253,6 +260,11 @@ export async function openNamingManager(node) {
       path.textContent = item.pattern;
       choice.append(name, path);
       choice.addEventListener("click", () => {
+        if (embedded) {
+          embedded.apply(item.pattern);
+          close();
+          return;
+        }
         filenameWidget.value = item.pattern;
         filenameWidget.callback?.(filenameWidget.value);
         node.setDirtyCanvas?.(true, true);

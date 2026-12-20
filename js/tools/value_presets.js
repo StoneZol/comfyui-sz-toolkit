@@ -83,6 +83,7 @@ export function mountParameters(node) {
   let layout=makeLayout(node.properties.szParameterLayout);
   const current=()=>build?.states[index];
   const root=element("div","szsp-root szvp-parameters");
+  node.szpHost=root;
   root.addEventListener("pointerdown",e=>e.stopPropagation());
   root.addEventListener("wheel",e=>e.stopPropagation());
   root.addEventListener("keydown",e=>e.stopPropagation());

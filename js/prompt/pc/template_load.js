@@ -227,10 +227,10 @@ function paintTemplateList(list, templates, query, onLoad) {
   }
 }
 
-export function openLoadTemplatePopup({ anchor, onPick }) {
+export function openLoadTemplatePopup({ anchor, onPick, nested=false }) {
   return openPopup({
     anchor,
-    title: "Load template",
+    nested, title: "Load template",
     width: 680,
     render(body, { close, reposition }) {
       const status = document.createElement("div");
@@ -284,14 +284,14 @@ export function openLoadTemplatePopup({ anchor, onPick }) {
   });
 }
 
-export function confirmReplaceTemplate({ anchor, onConfirm }) {
+export function confirmReplaceTemplate({ anchor, onConfirm, nested=false }) {
   if (getUiPref("skipPairReplaceConfirm")) {
     onConfirm?.();
     return;
   }
   openConfirmPopup({
     anchor,
-    title: "Load template",
+    nested, title: "Load template",
     message: "Replace all pairs on this node with this template?",
     confirmLabel: "Replace",
     cancelLabel: "Cancel",

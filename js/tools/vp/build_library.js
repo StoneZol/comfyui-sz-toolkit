@@ -72,8 +72,8 @@ export function saveState(anchor,build,current,getFields,load) {
   }});
 }
 
-export function library(anchor,getFields,load,detach) {
-  openPopup({anchor,title:"Parameter presets",width:430,render(body,{close}) {
+export function library(anchor,getFields,load,detach,nested=false) {
+  openPopup({anchor,nested,title:"Parameter presets",width:430,render(body,{close}) {
     const search=element("input","szsp-popup-input");
     search.placeholder="Find preset or state…";
     const list=element("div","szsp-pick-list");
@@ -103,7 +103,7 @@ export function library(anchor,getFields,load,detach) {
       for (const preset of presets) {
         if (![preset.name,...preset.states.map(s=>s.name)].some(v=>v.toLowerCase().includes(q))) continue;
         const head=element("div","szvp-state-line");
-        head.append(element("strong","",preset.name),button("Delete",e=>remove(preset,-1,e.currentTarget)));
+        head.append(element("strong","",preset.name)); if (!nested) head.append(button("Delete",e=>remove(preset,-1,e.currentTarget)));
         list.append(head);
         preset.states.forEach((state,i)=>{
           const line=element("div","szvp-state-line");
@@ -111,7 +111,7 @@ export function library(anchor,getFields,load,detach) {
           const choose=button(state.name+" · "+count+"/"+state.fields.length,()=>{close();load(preset,i);},"szsp-pick-item");
           choose.title=state.fields.map(f=>f.name+" = "+f.value).join("\n");
           line.append(choose);
-          if (preset.states.length>1) line.append(button("×",e=>remove(preset,i,e.currentTarget)));
+          if (!nested && preset.states.length>1) line.append(button("×",e=>remove(preset,i,e.currentTarget)));
           list.append(line);
         });
       }

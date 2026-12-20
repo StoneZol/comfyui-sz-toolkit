@@ -1,0 +1,238 @@
+"""Per-image disk operations. Persistent scene covers live in toolkit user storage."""
+import asyncio
+import hashlib
+import json
+from pathlib import Path
+import re
+import threading
+from io import BytesIO
+import logging
+
+from aiohttp import web
+import folder_paths
+import numpy as np
+from PIL import Image
+from server import PromptServer
+
+from ...core.storage import data_dir
+from ..saver.ais.encode import FORMATS, encode_uint8_hwc
+from ..saver.ais.naming import apply_filename_pattern
+
+_lock = threading.Lock()
+_work = ".sz-production"
+_covers = ".sz-production-covers"
+
+
+def _root():
+    return Path(folder_paths.get_output_directory()).resolve()
+
+
+def _safe(root, *parts):
+    current = root
+    for part in parts:
+        if not part or part in (".", "..") or (part != part.strip(" .") and part not in (_work, _covers)):
+            raise ValueError("Invalid directory or filename")
+        if re.search(r'[<>:"/\\|?*\x00-\x1f]', part) or part.split(".")[0].upper() in (
+                "CON", "PRN", "AUX", "NUL", *(f"{x}{i}" for x in ("LPT", "COM") for i in range(10))):
+            raise ValueError("Invalid path component")
+        current /= part
+        if current.is_symlink() or getattr(current, "is_junction", lambda: False)() or current.resolve() != current:
+            raise ValueError("Linked paths are not supported")
+    return current
+
+
+def _source(body):
+    ids = [body[k] for k in ("session", "scene", "slot")]
+    name = body["filename"]
+    if not all(re.fullmatch("[0-9a-f]{32}", key) for key in ids) or not re.fullmatch(r"[a-f0-9]{32}_\d{5,}_\.png", name):
+        raise ValueError("Invalid working image")
+    return _safe(_root(), _work, *ids, name)
+
+
+def _destination(relative):
+    parts = relative.replace("\\", "/").split("/")
+    if parts[0].lower().startswith(".sz-production"):
+        raise ValueError("Choose a destination outside working storage")
+    return _safe(_root(), *parts)
+
+
+def _write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as stream:
+        try:
+            stream.write(data)
+            stream.flush()
+        except Exception:
+            stream.close()
+            path.unlink(missing_ok=True)
+            raise
+    with Image.open(path) as check:
+        check.verify()
+
+
+def _digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _export(src, body):
+    opts = body["settings"]
+    fmt = opts["format"]
+    if fmt not in FORMATS:
+        raise ValueError("Unsupported format")
+    pattern = opts["pattern"].strip()
+    if not pattern or len(pattern)>180 or re.search(r"\d{4,}", "".join(re.findall(r"{[^{}]*}", pattern))):
+        raise ValueError("Check filename pattern and token widths")
+    counter = int(body["number"])
+    if not 1 <= counter <= 10000000:
+        raise ValueError("Invalid sequence number")
+    folder = opts["folder"].strip().replace("\\", "/")
+    _destination(folder)
+    with Image.open(src) as img:
+        prompt = json.loads(img.info.get("prompt","null"))
+        extra = {}
+        for key, value in img.info.items():
+            if key != "prompt" and isinstance(value, str):
+                try:
+                    extra[key] = json.loads(value)
+                except ValueError:
+                    pass
+        prefix = apply_filename_pattern(pattern, prompt=prompt, width=img.width, height=img.height,
+            counter=counter, batch_index=counter-1, batch_size=int(body["total"]), image_format=fmt)
+        if not re.search(r"{counter[:}]", pattern, re.I):
+            prefix += f"_{counter:05d}"
+        data = encode_uint8_hwc(np.asarray(img.convert("RGBA" if "A" in img.getbands() else "RGB")),
+            fmt=fmt, quality=max(1,min(100,int(opts["quality"]))), lossless=bool(opts["lossless"]),
+            png_compress_level=max(0,min(9,int(opts["compression"]))), effort=max(0,min(9,int(opts["effort"]))),
+            remove_metadata=not opts["metadata"], prompt=prompt, extra_pnginfo=extra)
+    for i in range(10000):
+        suffix = "" if not i else f"_{i}"
+        relative = f"{folder}/{prefix}{suffix}.{fmt}"
+        target = _destination(relative)
+        try:
+            _write(target, data)
+        except FileExistsError:
+            continue
+        if _digest(target) != hashlib.sha256(data).hexdigest():
+            raise ValueError("Export verification failed")
+        return {"path": relative, "digest": hashlib.sha256(data).hexdigest()}
+    raise ValueError("Choose another filename pattern")
+
+
+def _cover_path(name):
+    if not re.fullmatch(r"(?:[a-f0-9]{32}|[a-f0-9]{64})\.webp", name):
+        raise ValueError("Invalid scene cover")
+    return _safe(Path(data_dir("production")).resolve(), "previews", name)
+
+
+def _save_cover(src, legacy_id=None):
+    with Image.open(src) as image:
+        image.thumbnail((600, 600), Image.Resampling.LANCZOS)
+        buf = BytesIO()
+        image.save(buf, format="WEBP", quality=85, method=5)
+    raw = buf.getvalue()
+    target = _cover_path((legacy_id or hashlib.sha256(raw).hexdigest()) + ".webp")
+    if not target.exists():
+        _write(target, raw)
+    return target
+
+
+def _migrate_covers():
+    # Keep old UUIDs so unopened workflows and browser-local plans still resolve.
+    old = _safe(_root(), _covers)
+    if not old.is_dir():
+        return
+    for path in old.glob("*.png"):
+        if not re.fullmatch(r"[a-f0-9]{32}\.png", path.name):
+            continue
+        try:
+            if not _cover_path(path.stem + ".webp").exists():
+                _save_cover(_safe(old, path.name), path.stem)
+        except Exception:
+            logging.exception("SZ Producer could not migrate %s", path.name)
+
+
+@PromptServer.instance.routes.get("/sz_toolkit/production/cover/{name}")
+async def scene_cover(request):
+    try:
+        path = _cover_path(request.match_info["name"])
+        if not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path)
+    except ValueError:
+        raise web.HTTPNotFound()
+
+
+def operate(body):
+    with _lock:
+        src = _source(body)
+        action = body["action"]
+        if action == "export":
+            receipt = body.get("receipt")
+            if receipt:
+                existing = _destination(receipt["path"])
+                if existing.is_file() and _digest(existing) == receipt["digest"]:
+                    return {"path": receipt["path"], "digest": receipt["digest"]}
+            return _export(src, body)
+        if action == "cover":
+            target = _save_cover(src)
+            return {"filename": target.name, "type": "sz-cover"}
+        if action not in ("delete", "release"):
+            raise ValueError("Unknown operation")
+        if action == "release":
+            receipt = body["receipt"]
+            if _digest(_destination(receipt["path"])) != receipt["digest"]:
+                raise ValueError("Export changed. Original retained.")
+        thumb = src.with_suffix(".thumb.webp")
+        if not thumb.is_symlink():
+            thumb.unlink(missing_ok=True)
+        src.unlink(missing_ok=True)
+        for directory in list(src.parents)[:3]:
+            try:
+                directory.rmdir()
+            except OSError:
+                break
+        return {"removed": True}
+
+
+@PromptServer.instance.routes.post("/sz_toolkit/production/image")
+async def image_operation(request):
+    try:
+        body = await request.json()
+        result = await asyncio.to_thread(operate, body)
+        return web.json_response(result)
+    except Exception as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+def _thumbnail(query):
+    src = _source(query)
+    dest = src.with_suffix(".thumb.webp")
+    with _lock:
+        if not src.is_file() or dest.is_symlink():
+            raise ValueError("Invalid working image")
+        if not dest.is_file():
+            with Image.open(src) as image:
+                image.thumbnail((512, 512))
+                with dest.open("xb") as stream:
+                    try:
+                        image.save(stream, format="WEBP", quality=82)
+                    except Exception:
+                        stream.close()
+                        dest.unlink(missing_ok=True)
+                        raise
+    return dest
+
+
+@PromptServer.instance.routes.get("/sz_toolkit/production/thumb")
+async def thumbnail(request):
+    try:
+        path = await asyncio.to_thread(_thumbnail, dict(request.query))
+        return web.FileResponse(path)
+    except Exception:
+        raise web.HTTPNotFound()
+
+
+try:
+    _migrate_covers()
+except Exception:
+    logging.exception("SZ Producer could not check old scene covers")

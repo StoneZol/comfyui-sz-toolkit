@@ -1561,7 +1561,7 @@ export function injectPopupStyles() {
 
 export function openPopup(opts) {
     injectPopupStyles();
-    return openDialog({ module: "Prompts", ...opts });
+    return openDialog({ module: "Prompts", ...opts, nested: opts.nested || !!opts.anchor?.closest?.(".szp-window") });
 }
 
 export function openInputPopup({

@@ -625,7 +625,7 @@ function injectPopupStyles() {
 
 export function openPopup(opts) {
     injectPopupStyles();
-    return openDialog({ module: "Tools", blocking: false, trackSize: true, ...opts });
+    return openDialog({ module: "Tools", blocking: false, trackSize: true, ...opts, nested: opts.nested || !!opts.anchor?.closest?.(".szp-window") });
 }
 
 export function openInputPopup({

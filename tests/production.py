@@ -35,4 +35,61 @@ with tempfile.TemporaryDirectory() as root:
             assert len(images) == 2
             with Image.open(Path(root)/images[0]["subfolder"]/images[0]["filename"]) as img:
                 assert "workflow" in img.info and "prompt" in img.info
-print("Production executor, isolation, two batches and PNG metadata passed")
+    from sz_toolkit.modules.production.files import operate
+    base = dict(session="a"*32, scene="b"*32, slot="c"*32, filename=images[0]["filename"])
+    opts = dict(folder="Final", pattern="shot_{counter:03d}", format="png", quality=90,
+                compression=4, effort=4, lossless=False, metadata=True)
+    job = dict(base, action="export", settings=opts, number=1, total=2)
+    src = Path(root)/images[0]["subfolder"]/base["filename"]
+    receipt = operate(job)
+    target = Path(root)/receipt["path"]
+    assert src.exists() and target.name == "shot_001.png"
+    with Image.open(target) as img:
+        assert "workflow" in img.info and "prompt" in img.info
+    assert operate(dict(job, receipt=receipt)) == receipt
+    assert operate(job)["path"] != receipt["path"]
+    target.unlink()
+    assert operate(dict(job, receipt=receipt)) == receipt
+    for folder in ("../escape", "C:/outside", ".sz-production", "/root", "test/../other"):
+        try:
+            operate(dict(job, settings=dict(opts, folder=folder)))
+        except ValueError:
+            continue
+        raise AssertionError(folder)
+    try:
+        operate(dict(base, action="release", receipt=dict(receipt, digest="wrong")))
+    except ValueError:
+        pass
+    assert src.exists()
+    from sz_toolkit.modules.production.files import _thumbnail
+    thumb = _thumbnail(base)
+    assert thumb.is_file()
+    cover = operate(dict(base, action="cover"))
+    operate(dict(base, action="release", receipt=receipt))
+    assert target.exists() and not src.exists() and not thumb.exists()
+    assert cover["type"] == "sz-cover"
+    directory = Path(root)/"sz-toolkit"/"production"/"previews"
+    with Image.open(directory/cover["filename"]) as saved:
+        assert saved.format == "WEBP" and max(saved.size) <= 600
+    from sz_toolkit.modules.production.files import _migrate_covers, _cover_path
+    old = Path(root)/".sz-production-covers"/("f"*32+".png")
+    old.parent.mkdir()
+    Image.new("RGB", (800, 400)).save(old)
+    _migrate_covers()
+    old.unlink()
+    _migrate_covers()
+    with Image.open(_cover_path(old.stem+".webp")) as saved:
+        assert saved.format == "WEBP" and saved.size == (600, 300)
+    try:
+        _cover_path("../bad.webp")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid cover accepted")
+    second = Path(root)/images[1]["subfolder"]/images[1]["filename"]
+    other = dict(base, filename=second.name)
+    jpg = operate(dict(job, filename=second.name, settings=dict(opts, format="jpg", metadata=False)))
+    assert (Path(root)/jpg["path"]).is_file()
+    operate(dict(other, action="delete"))
+    assert not second.exists() and target.exists()
+print("Production executor, isolation, export, verified release and cleanup passed")

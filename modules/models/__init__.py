@@ -142,7 +142,7 @@ async def training_tags(request):
 @routes.get(PREFIX + "/cover/{name}")
 async def cover(request):
     name = request.match_info["name"]
-    check(re.fullmatch(r"[a-f0-9]{64}\.png", name), "Invalid cover")
+    check(re.fullmatch(r"[a-f0-9]{64}\.(?:png|webp)", name), "Invalid cover")
     file = catalog.root() / "covers" / name
     if not file.is_file():
         raise web.HTTPNotFound()

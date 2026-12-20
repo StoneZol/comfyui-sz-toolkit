@@ -10,6 +10,7 @@ storage.py → data_dir(module) creates the directory under folder_paths.get_use
 | prompt/autocomplete/ side and bucket databases | prompt/db/autocomplete.py |
 | tools/presets.sqlite | tools/db/db.py and tools/db/builds.py |
 | lora/lora_presets.sqlite | lora/db/db.py |
+| production/previews/ | production/files.py |
 | saver/naming.sqlite3 | saver/ais/patterns.py |
 | catalog/catalog.sqlite and catalog/covers/ | models/catalog.py and models/covers.py |
 | anima/index.json | anima/nodes.py and anima/adapter.py |

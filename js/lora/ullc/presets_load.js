@@ -114,9 +114,9 @@ function appendFolderNode(host, node, onApply, depth = 0, { expandAll = false } 
   }
 }
 
-export function openLoadPresetDialog({ currentEntries, onLoad } = {}) {
+export function openLoadPresetDialog({ currentEntries, onLoad, nested=false } = {}) {
   return openPopup({
-    title: "Load LoRA preset",
+    nested, title: "Load LoRA preset",
     width: 480,
     render(body, { close }) {
       const search = document.createElement("input");

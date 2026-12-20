@@ -74,6 +74,8 @@ The connected model determines the target. For each enabled LoRA the adapter use
 
 ## Planned SZ Producer and SZ Batch Saver
 
+See the [current Production TODO](TODO.md) for node UI reuse, iteration-based review and the required in-dialog gallery. Its review flow supersedes the original take navigation below.
+
 Status — first prototype shipped in the working tree. See README for the implemented subset. The following sections describe the target design. Keep SZ Image Saver and its single-frame Iterate workflow available independently. The new pair targets directed sequences, contact sheets and selective retakes. A user should be able to plan a series with existing chips, pairs and LoRAs without writing wildcard expressions or editing JSON. Random wildcard expansion is outside this milestone.
 
 ### Graph and shared workspace

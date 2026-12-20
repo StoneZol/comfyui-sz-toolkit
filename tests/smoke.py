@@ -266,7 +266,7 @@ def check(directory):
     spec.loader.exec_module(pack)
     assert all(r.path.startswith("/sz_toolkit/") for r in routes)
     assert len({(r.method, r.path) for r in routes}) == len(routes)
-    assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "tools", "models"}
+    assert {r.path.split("/")[2] for r in routes} == {"prompt", "loader", "saver", "lora", "tools", "models", "production"}
     assert {r.path for r in routes if r.path.startswith("/sz_toolkit/tools/values/")} == {
         "/sz_toolkit/tools/values/builds"
     }
@@ -299,6 +299,18 @@ def check(directory):
     assert db.update_preset(original["id"], linked_loras=[])["ok"]
     assert db.list_presets()["presets"][0]["linkedLoras"] == []
     assert pack.modules.saver.ais.api.list_patterns() == []
+    # Save to Assets adds a completed history entry, not a pending queue item.
+    from threading import RLock
+    from comfy_execution.jobs import get_all_jobs
+    queue = SimpleNamespace(history={}, mutex=RLock())
+    sys.modules["server"].PromptServer.instance.prompt_queue = queue
+    preview = {"filename": "promoted.png", "subfolder": "", "type": "output"}
+    result = pack.modules.saver.ais.api._inject_history_job("promoted", "42", preview)
+    assert result["ok"]
+    jobs, total = get_all_jobs([], [], queue.history)
+    assert total == 1 and jobs[0]["id"] == "promoted"
+    assert jobs[0]["status"] == "completed" and jobs[0]["outputs_count"] == 1
+    assert jobs[0]["preview_output"]["filename"] == preview["filename"]
     extra = {"workflow": {"nodes": []}}
     prompt = {"1": {"class_type": "SZPromptManager", "inputs": {}}}
     blocks = [{"positive": "apple", "negative": "snow"}]

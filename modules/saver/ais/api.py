@@ -228,7 +228,8 @@ def _inject_history_job(job_id: str, node_id: str, image: dict[str, Any]) -> dic
     """
     now_ms = int(time.time() * 1000)
     item = {
-        "prompt": (0, job_id, {}, {"create_time": now_ms}, [node_id], {}),
+        # ComfyUI strips the queue-only sensitive data field before storing history.
+        "prompt": (0, job_id, {}, {"create_time": now_ms}, [node_id]),
         "outputs": {node_id: {"images": [image]}},
         "status": {
             "status_str": "success",

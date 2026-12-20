@@ -53,7 +53,7 @@ export function makeField(group, key, labelText, { onChange, onPrompt, foldable 
   // heights on Comfy restart / fillDom reflow and wiping saved sizes.
   function commitHeight() {
     // Auto-sized fields must not overwrite saved manual canvas heights.
-    if (area.closest("[data-testid='node-widget'], .lg-node-widget, .szpc-save-pair") &&
+    if (area.closest("[data-testid='node-widget'], .lg-node-widget, .szpc-save-pair, .szpc-auto-size") &&
         CSS.supports("field-sizing", "content")) return;
     const h = clampTextareaHeight(area.getBoundingClientRect().height);
     if (!h || group[heightKey] === h) return;

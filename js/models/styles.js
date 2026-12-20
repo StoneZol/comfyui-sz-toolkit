@@ -14,7 +14,7 @@ export function styles() {
 .szm strong,.szm-detail strong{font-weight:600}
 .szm>div:first-child strong{font-size:15px}
 .szm-pill,.szm-base{background:#393457;color:#e3dafd;font-size:11px;padding:2px 7px;border-radius:8px}
-:is(.szm,.szm-detail) :is(select,input:not([type=checkbox]),textarea,button){border:1px solid var(--edge);background:var(--bg);color:inherit;border-radius:7px;padding:7px 9px;min-width:0;font:inherit;box-sizing:border-box}
+:is(.szm,.szm-detail) :is(select,input:not([type=checkbox]),textarea,button):not(:where(.szpc-group *)){border:1px solid var(--edge);background:var(--bg);color:inherit;border-radius:7px;padding:7px 9px;min-width:0;font:inherit;box-sizing:border-box}
 :is(.szm,.szm-detail) :is(button,select){cursor:pointer}
 :is(.szm,.szm-detail) button:hover{border-color:#ad9cec}
 :is(.szm,.szm-detail) button.primary{background:#6850af;color:white;border-color:#9679f1}

@@ -382,6 +382,7 @@ registerNode(config.node_class, {
 
             const root = document.createElement("div");
             root.className = "szpc-root";
+            node.szpHost = root;
             root.addEventListener("pointerdown", (e) =>
                 e.stopPropagation(),
             );

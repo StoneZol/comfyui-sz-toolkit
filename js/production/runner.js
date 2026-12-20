@@ -1,7 +1,8 @@
 import {getUiPref} from "../prompt/pc/prefs.js";
 import {app} from "../../../scripts/app.js";
 import {api} from "../../../scripts/api.js";
-import {sourceFor} from "./project.js";
+import {displayView,clearView} from "./monitor.js";
+import {sourceFor,effective,promptGroups} from "./project.js";
 import {getConnectedLoraLoaders,targetLoader} from "../core/connections.js";
 import {reconcile} from "../core/lora_links.js";
 import {nextSeed} from "../tools/vp/controls.js";
@@ -31,19 +32,15 @@ function advance(p,scene,node,field,bounds,updates) {
 // Change only the serialized prompt. Never dispatch widget callbacks on the live graph.
 export function prepare(producer,p,scene,output) {
   const updates={}, targets=new Set();
-  for(const [id,spec] of Object.entries(scene.overrides)) {
+  const overrides=effective(p,scene);
+  for(const [id,spec] of Object.entries(overrides)) {
     const n=graphNodes(producer).find(item=>String(item.id)===id);
     const key=keys[spec.type], data=output[id];
     if(!n||!key||kind(n)!==spec.type||data?.class_type!==spec.type) throw Error("Missing or bypassed "+spec.type+" #"+id);
     const input=data.inputs[key];
     if(Array.isArray(input)) throw Error("#"+id+" "+key+" is driven by another node. Edit its source.");
     if(spec.type==="SZPromptManager") {
-      const current=groups(input);
-      for(const [gid,edit] of Object.entries(spec.groups)) {
-        const g=current.find(g=>g.id===gid);
-        if(!g) throw Error("Prompt group no longer exists on #"+id+". Reset this override.");
-        Object.assign(g,edit);
-      }
+      const current=promptGroups(groups(input),spec,true);
       data.inputs[key]=JSON.stringify(current);
       const target=targetLoader(n,getConnectedLoraLoaders(n));
       if(!getUiPref("linkedLoras")) continue;
@@ -71,7 +68,7 @@ export function prepare(producer,p,scene,output) {
       const data=JSON.parse(inputs.fields_json);
       const fields=n.szpFields?.()??[];
       const locked=n.properties?.szParameterLayout?.locked??[];
-      const changes=scene.overrides[n.id]?.fields??{};
+      const changes=overrides[n.id]?.fields??{};
       for(const id of Object.keys(changes)) if(!fields.some(f=>f.id===id)) throw Error("Disconnected parameter on #"+n.id);
       for(const f of data.fields) {
         const bounds=fields.find(item=>item.id===f.id);
@@ -126,6 +123,11 @@ export async function collect(id,saverId) {
     return (entry.outputs?.[saverId]?.images??[]).map(({filename,subfolder,type})=>({filename,subfolder,type}));
   }
 }
+export async function previewScene(node,p,scene){
+  const {output}=JSON.parse(JSON.stringify(await app.graphToPrompt(node.graph)));
+  prepare(node,p,scene,output);
+  displayView(node,output,"Preview · "+scene.name);
+}
 export async function submit(node,p,{scene,slot}) {
   if(!slot.request) {
     if(!node.graph||node.graph!==(app.rootGraph??app.graph)||node.graph.getNodeById(node.id)!==node) throw uncertain("Open the original root workflow to continue.");
@@ -150,6 +152,8 @@ export async function submit(node,p,{scene,slot}) {
     slot.request={id:response.prompt_id,saverId:saver.id};
     Object.assign(p.seeds,updates);
     node.szpRefresh?.();
+    try {displayView(node,output,scene.name+" · Frame "+(scene.slots.indexOf(slot)+1));}
+    catch (e) {console.warn("[SZ Producer] Graph preview unavailable",e);}
   }
   try {
     const images=await collect(slot.request.id,slot.request.saverId);
@@ -158,5 +162,5 @@ export async function submit(node,p,{scene,slot}) {
   } catch(e) {
     if(!e.uncertain) delete slot.request;
     throw e;
-  }
+  } finally {clearView(node);}
 }

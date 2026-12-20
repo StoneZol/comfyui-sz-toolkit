@@ -166,6 +166,7 @@ registerNode(config.node_class, {
 
       const container = document.createElement("div");
       container.className = "szfll-container";
+      node.szpHost = container;
       container.style.boxSizing = "border-box";
 
       const headerRow = document.createElement("div");

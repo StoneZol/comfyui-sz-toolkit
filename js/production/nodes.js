@@ -1,3 +1,4 @@
+import {clearView} from "./monitor.js";
 import {registerNode} from "../ui.js";
 import {workspace} from "./workspace.js";
 import {stylesForDemo,el,button} from "./ui.js";
@@ -10,6 +11,7 @@ function resolve(node) {
   if(!producer) return null;
   producer.properties??={};
   const p=producer.properties.szProduction??=project();
+  p.overrides??={};
   let q=sessions.get(producer);
   if(q?.p!==p) {
     q?.pause();
@@ -42,15 +44,16 @@ function install(node,batch) {
     const a=stats(q.p);
     name.textContent=q.p.name+" · "+q.state;
     progress.hidden=false;
-    progress.max=a.total;
+    progress.max=batch?Math.max(1,a.files):a.total;
     progress.value=batch?a.approved:a.total-a.pending-a.retake-a.failed;
     count.textContent=batch?a.approved+" approved · "+a.review+" to review":q.p.scenes.length+" scenes · "+a.total+" slots";
-    status.textContent=a.pending+" pending · "+a.retake+" retakes · "+a.failed+" skipped";
+    status.textContent=a.pending+" pending · "+a.retake+" queued frames · "+a.failed+" skipped";
     pause.hidden=!q.busy;
     pause.disabled=q.state!=="Running";
   }
   const launch=button(batch?"Open Batch Saver":"Open Producer",()=>{
     const q=resolve(node);
+    if(q){clearView(sourceFor(node));}
     if(q) workspace(sourceFor(node),q,batch);
   },"primary");
   const pause=button("Pause after current job",()=>resolve(node)?.pause());
@@ -76,6 +79,7 @@ for(const id of ["SZProducer","SZBatchSaver"]) registerNode(id,{
     const removed=proto.onRemoved;
     proto.onRemoved=function(...args) {
       sessions.get(this)?.pause();
+      clearView(this);
       return removed?.apply(this,args);
     };
     for(const key of ["onConnectionsChange","onConfigure","onAdded"]) {

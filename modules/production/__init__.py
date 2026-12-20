@@ -3,6 +3,7 @@ import re
 from uuid import uuid4
 
 from ..saver.ais.prompt_metadata import encoder_prompt
+from . import files  # Register disk operations.
 
 
 class Producer:

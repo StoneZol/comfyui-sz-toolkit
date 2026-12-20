@@ -462,14 +462,14 @@ const CSS = `
 }
 
 /* The entire pair scrolls as one unit, including long inline edits. */
-:is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair) .szpc-field .sz-tag-panel {
+:is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair, .szpc-auto-size) .szpc-field .sz-tag-panel {
   max-height: none;
   overflow: visible;
   resize: none;
 }
 
 @supports (field-sizing: content) {
-  :is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair) .szpc-field :is(.szpc-textarea, .sz-tag-input) {
+  :is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair, .szpc-auto-size) .szpc-field :is(.szpc-textarea, .sz-tag-input) {
     field-sizing: content;
     height: auto !important;
     max-height: none;
@@ -477,7 +477,7 @@ const CSS = `
     resize: none;
     overflow-wrap: anywhere;
   }
-  :is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair) .szpc-field .szpc-textarea {
+  :is([data-testid="node-widget"], .lg-node-widget, .szpc-save-pair, .szpc-auto-size) .szpc-field .szpc-textarea {
     box-sizing: border-box;
     width: 100%;
   }

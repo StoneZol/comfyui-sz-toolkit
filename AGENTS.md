@@ -34,6 +34,8 @@ node tests/lora-browser.mjs
 node tests/lora-save.mjs
 node tests/models.mjs
 node tests/model-loaders.mjs
+node tests/production.mjs
+& $Python -B tests/production.py $Comfy
 & $Python -B tests/test_models.py $Comfy
 ~~~
 

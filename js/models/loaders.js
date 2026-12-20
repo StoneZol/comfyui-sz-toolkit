@@ -99,13 +99,13 @@ function fileTree(rows) {
   return tree;
 }
 
-function browse(node,id,anchor,rows) {
+function browse(node,id,anchor,rows,onChoose) {
   const [kind,name,label]=specs[id];
   const field=widget(node,name);
   const position=anchor.getBoundingClientRect();
   const tree=fileTree(choices(rows,field,kind));
   const metadata=new Map(rows.map(row=>[key(row.filename),row]));
-  openModelBrowser(position.left,position.bottom+4,filename=>assign(node,{[name]:filename}),{
+  openModelBrowser(position.left,position.bottom+4,onChoose??(filename=>assign(node,{[name]:filename})),{
     label,
     cachedTree:()=>tree,
     metadata:filename=>metadata.get(key(filename)),
@@ -133,18 +133,14 @@ function hideFilename(field) {
   field.mouse=()=>false;
 }
 
-function mount(node,id) {
-  const [kind,name,label]=specs[id];
-  const field=widget(node,name);
-  if(!field || !node.addDOMWidget) return;
-  injectStyles();
-  styles();
-  hideFilename(field);
+// The graph and Producer share a card. Draft edits never call the live widget.
+export function modelCard(node,id,field,onChoose) {
+  const [kind,,label]=specs[id];
   let rows=[],current,revision=0;
   const panel=el("div","szfll-row szml-row");
   const title=el("span","szfll-name-title");
   const file=el("span","szfll-name-file");
-  const folder=button("",()=>browse(node,id,folder,rows),"szml-folder");
+  const folder=button("",()=>browse(node,id,folder,rows,onChoose),"szml-folder");
   folder.title="Choose "+label;
   folder.setAttribute("aria-label",folder.title);
   folder.append(el("i","pi pi-folder-open"));
@@ -163,14 +159,6 @@ function mount(node,id) {
   const badge=el("div","szml-badge");
   panel.append(folder,badge,info);
   panel.addEventListener("pointerdown",e=>e.stopPropagation());
-  const dom=node.addDOMWidget("sz_model_card","div",panel,{
-    serialize:false,hideOnZoom:false,hideInPanel:true,getMinHeight:()=>42
-  });
-  dom.serialize=false;
-  dom.computeSize=width=>[width||320,42];
-  dom.computeLayoutSize=()=>({minHeight:42,maxHeight:42,minWidth:0});
-  node.szPreset=preset(node,id,()=>current);
-
   function paint() {
     const filename=key(field.value);
     const short=filename.split("/").pop();
@@ -194,6 +182,27 @@ function mount(node,id) {
       paint();
     } catch { /* The native combo still supplies local filenames. */ }
   }
+
+  refresh();
+  return {panel,refresh,current:()=>current,dispose:()=>revision++};
+}
+
+function mount(node,id) {
+  const [kind,name,label]=specs[id];
+  const field=widget(node,name);
+  if(!field || !node.addDOMWidget) return;
+  injectStyles();
+  styles();
+  hideFilename(field);
+  const {panel,refresh,current,dispose}=modelCard(node,id,field);
+  const dom=node.addDOMWidget("sz_model_card","div",panel,{
+    serialize:false,hideOnZoom:false,hideInPanel:true,getMinHeight:()=>42
+  });
+  dom.serialize=false;
+  dom.computeSize=width=>[width||320,42];
+  dom.computeLayoutSize=()=>({minHeight:42,maxHeight:42,minWidth:0});
+  node.szPreset=preset(node,id,current);
+
   const callback=field.callback;
   field.callback=function(...args) {
     const result=callback?.apply(this,args);
@@ -209,7 +218,7 @@ function mount(node,id) {
   };
   const removed=node.onRemoved;
   node.onRemoved=function(...args) {
-    revision++;
+    dispose();
     if(panel.matches?.(":hover")) hidePreviewTip();
     events.removeEventListener("change",refresh);
     return removed?.apply(this,args);
@@ -222,7 +231,6 @@ function mount(node,id) {
   };
   events.addEventListener("change",refresh);
   node.setSize?.([Math.max(node.size?.[0]||0,320),node.computeSize?.()[1]||120]);
-  refresh();
 }
 
 for(const id of Object.keys(specs)) registerNode(id,{

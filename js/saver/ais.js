@@ -1,3 +1,4 @@
+import { revealOutput } from "./output.js";
 import { registerNode, previewWidget, showInfoDialog } from "../ui.js";
 import { app } from "../../../scripts/app.js";
 import { api } from "../../../scripts/api.js";
@@ -226,24 +227,6 @@ async function promoteToAssets(node) {
   }
 }
 
-async function tryDesktopOpenPath(absPath) {
-  if (!absPath) return false;
-  const bridges = [window.electronAPI, window.api].filter(Boolean);
-  for (const bridge of bridges) {
-    try {
-      if (typeof bridge.openPath === "function") {
-        await bridge.openPath(absPath);
-        return true;
-      }
-    } catch (err) {
-      console.warn("[AIS] desktop openPath failed", err);
-    }
-  }
-  // Fallback: relative to Comfy basePath via openFolder-style helpers is not
-  // exposed for arbitrary subfolders — server open handles that.
-  return false;
-}
-
 async function openOutputFolder(node) {
   const payload = {
     unique_id: String(node.id),
@@ -255,30 +238,7 @@ async function openOutputFolder(node) {
     format: widgetValue(node, "format", "png"),
   };
   try {
-    // Resolve + mkdir only; Desktop electron open brings Explorer to foreground
-    const res = await api.fetchApi("/sz_toolkit/saver/open_output", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, open: false }),
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      console.error("[AIS] open_output failed", data);
-      return;
-    }
-    if (await tryDesktopOpenPath(data.folder)) {
-      return;
-    }
-    // Browser / no electronAPI: open from Python (Windows focus-restored)
-    const res2 = await api.fetchApi("/sz_toolkit/saver/open_output", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, open: true }),
-    });
-    const data2 = await res2.json();
-    if (!data2.ok) {
-      console.error("[AIS] open_output failed", data2);
-    }
+    await revealOutput(payload);
   } catch (err) {
     console.error("[AIS] open_output exception", err);
   }

@@ -36,7 +36,7 @@ def candidates(images):
         yield url
 
 
-def png(data):
+def preview_webp(data):
     if len(data) > LIMIT:
         raise ValueError("Cover exceeds 16 MiB")
     try:
@@ -47,19 +47,19 @@ def png(data):
             clean = ImageOps.exif_transpose(im).convert("RGBA" if "A" in im.getbands() else "RGB")
             clean.info.clear()
             out = BytesIO()
-            clean.save(out, format="PNG")
+            clean.save(out, format="WEBP", quality=85, method=5)
             return out.getvalue()
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValueError("Not a readable static image") from exc
 
 
 def store(sha, data, origin):
-    raw = png(data)
-    filename = hashlib.sha256(raw).hexdigest() + ".png"
+    raw = preview_webp(data)
+    filename = hashlib.sha256(raw).hexdigest() + ".webp"
     directory = root() / "covers"
     directory.mkdir(exist_ok=True)
     target = directory / filename
-    # Serialize writers before touching the shared content-addressed PNG.
+    # Serialize writers before touching the shared content-addressed preview.
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT cover,origin FROM assets WHERE sha=?", (sha,)).fetchone()
@@ -83,7 +83,7 @@ def store(sha, data, origin):
 
 
 def release_unused(db, previous):
-    if re.fullmatch(r"[a-f0-9]{64}\.png", previous or ""):
+    if re.fullmatch(r"[a-f0-9]{64}\.(?:png|webp)", previous or ""):
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM assets WHERE cover=? LIMIT 1", (previous,)).fetchone():
             try:

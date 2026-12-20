@@ -186,7 +186,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert (root/"one/a.png").read_bytes()==picture()
     for path in cache.glob("*"):
         with Image.open(path) as im:
-            assert im.format=="PNG" and not im.is_animated
+            assert im.format=="WEBP" and not im.is_animated
     (root/names[1]).write_bytes(b"replacement")
     assert hashes[1] not in sync.installed("loras","","")
     names.pop()
@@ -355,4 +355,4 @@ with tempfile.TemporaryDirectory() as temp:
     keys.append("model.diffusion_model.llm_adapter.blocks.0.cross_attn.q_proj.weight")
     result=inspect_file("checkpoints","base.safetensors",keys)
     assert result["native"]==40 and result["sources"]==[28] and not result["targets"]
-print("Catalog, SHA identity, scope, static PNG and offline import checks passed")
+print("Catalog, SHA identity, scope, static WebP and offline import checks passed")

@@ -9,7 +9,7 @@ import { injectPopupStyles } from "./popup.js";
 import { normalizeShelfPath, SHELF_SEP } from "./shelf_paths.js";
 
 const MAX_EDGE = 512;
-const JPEG_QUALITY = 0.85;
+const WEBP_QUALITY = 0.85;
 
 let coverTip = null;
 
@@ -167,7 +167,7 @@ function loadImage(url) {
   });
 }
 
-/** Resize pasted/file image → JPEG blob (max edge 512). */
+/** Resize pasted/file image → WebP blob (max edge 512). */
 export async function compressPreviewBlob(blob) {
   const source = blob || null;
   if (!source || !String(source.type || "").startsWith("image/")) {
@@ -185,7 +185,7 @@ export async function compressPreviewBlob(blob) {
     const ctx = canvas.getContext("2d");
     ctx.drawImage(img, 0, 0, width, height);
     const out = await new Promise((resolve) => {
-      canvas.toBlob((b) => resolve(b), "image/jpeg", JPEG_QUALITY);
+      canvas.toBlob((b) => resolve(b), "image/webp", WEBP_QUALITY);
     });
     if (!out) throw new Error("Failed to encode preview");
     return out;
@@ -443,7 +443,7 @@ export function mountPreviewEditor(
       if (!id) return { ok: true };
       if (pendingBlob) {
         const dataUrl = await blobToDataUrl(pendingBlob);
-        return setPreview({ id, data: dataUrl, mime: "image/jpeg" });
+        return setPreview({ id, data: dataUrl, mime: pendingBlob.type });
       }
       if (clearExisting) {
         return clearPreview(id);

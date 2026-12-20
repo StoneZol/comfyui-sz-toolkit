@@ -1,0 +1,230 @@
+import {openNamingManager} from "../saver/naming.js";
+import {revealOutput} from "../saver/output.js";
+import {api} from "../../../scripts/api.js";
+import {openDialog} from "../dialog.js";
+import {el,button} from "./ui.js";
+import {row,text,label,note,input,check,select} from "./editor.js";
+import {images,flag,markScene} from "./project.js";
+import {defaults,operation,discard,exportFiles,clearSession,blocked} from "./files.js";
+
+export function imageURL(f,small=false){
+  if(f.type==="sz-cover"||f.subfolder===".sz-production-covers")
+    return api.apiURL("/sz_toolkit/production/cover/"+encodeURIComponent(f.filename.replace(/\.png$/, ".webp")));
+  return api.apiURL("/view?"+new URLSearchParams({
+  filename:f.filename,subfolder:f.subfolder,type:"output",...(small?{preview:"webp;80"}:{})
+}));
+}
+function thumb(item,p) {
+  const {file}=item;
+  const img=el("img","szp-art");
+  img.alt=file.filename;
+  img.loading="lazy";
+  img.onerror=()=>{img.onerror=null;img.src=imageURL(file,true);};
+  img.src=api.apiURL("/sz_toolkit/production/thumb?"+new URLSearchParams({
+    session:p.id,scene:item.scene.id,slot:item.slot.id,filename:file.filename
+  }));
+  return img;
+}
+function actions(item,update) {
+  const line=row();
+  for(const [key,on,off,active] of [["approve","✓ Approved","Approve",item.approved],["delete","Undo delete","Delete",item.file.deleted]]) {
+    const b=button(active?on:off,()=>{flag(item,key);update();},"grow "+key);
+    b.setAttribute("aria-pressed",String(!!active));
+    line.append(b);
+  }
+  return line;
+}
+
+export function previewCovers(scenes,start=0){
+  const items=scenes.filter(s=>s.cover).map(scene=>{
+    const original=scene.slots.flatMap(slot=>slot.takes??[]).find(f=>f.filename===scene.coverSource);
+    return {scene,file:original??scene.cover};
+  });
+  if(items.length)gallery(items,start);
+}
+
+function gallery(items,index,update,dirty) {
+  const covers=!update;
+  const abort=new AbortController();
+  openDialog({module:"Production",nested:true,title:"Gallery",onClose(){abort.abort();update?.();},render(body,dialog){
+    dialog.root.classList.add("szp-window");
+    body.classList.add("szp","szm-detail");
+    const viewport=el("div","viewer"),img=el("img","");
+    const bar=el("div","row bar");
+    viewport.append(img);body.append(viewport,bar);
+    let scale=0;
+    function zoom(value){
+      scale=Math.max(0,Math.min(5,value));
+      img.style.width=scale?Math.round(img.naturalWidth*scale)+"px":"";
+      img.classList.toggle("zoomed",!!scale);
+    }
+    function step(delta){
+      index=(index+delta+items.length)%items.length;
+      const item=items[index];
+      img.onerror=()=>{
+        img.onerror=null;
+        if(covers&&item.file!==item.scene.cover)img.src=imageURL(item.scene.cover);
+      };
+      img.src=imageURL(item.file);img.alt=item.scene.name||item.file.filename;zoom(0);
+      dialog.setTitle(covers?item.scene.name:item.scene.name+" · Pass "+item.pass+" · Frame "+(item.frame+1));
+      paint();
+    }
+    function paint(){
+      bar.replaceChildren(button("‹",()=>step(-1)),note((index+1)+" / "+items.length),button("›",()=>step(1)),
+        button("−",()=>zoom((scale||1)-.25)),button("Fit",()=>zoom(0)),button("+",()=>zoom(scale?scale+.25:1)),
+        ...(covers?[]:[text(""),actions(items[index],()=>{dirty();paint();})]));
+    }
+    img.title="Close preview";img.onclick=()=>dialog.close();
+    document.addEventListener("keydown",event=>{
+      if(!["ArrowLeft","ArrowRight"].includes(event.key))return;
+      event.stopPropagation();event.preventDefault();step(event.key==="ArrowLeft"?-1:1);
+    },{signal:abort.signal,capture:true});
+    step(0);
+  }});
+}
+
+export async function begin(q,failedOnly,redraw) {
+  if(q.filesBusy||q.active)return;
+  const marked=images(q.p).filter(v=>v.file.deleted);
+  if(marked.length&&!blocked(q)) {
+    if(!confirm("Delete "+marked.length+" marked working images before starting? Exported copies stay on disk."))return;
+    q.filesBusy=true;
+    redraw();
+    try {await discard(q.p,marked,()=>{});}
+    catch(e){alert(e.message);return;}
+    finally {q.filesBusy=false;redraw();}
+  }
+  q.start(failedOnly);
+}
+
+export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
+  main.inert=side.inert=false;
+  const p=q.p, all=images(p), local=all.filter(item=>item.scene===s);
+  const approved=all.filter(i=>i.approved&&!i.file.deleted);
+  const selected=all.filter(i=>i.file.selected&&!i.file.deleted);
+  const removed=all.filter(i=>i.file.deleted);
+  const unknown=all.length-approved.length-removed.length;
+  const filtered=local.filter(i=>view.filter==="All"||(
+    view.filter==="Approved"?i.approved:view.filter==="Marked"?i.file.deleted:!i.approved&&!i.file.deleted));
+  const order=filtered.slice().sort((a,b)=>b.pass-a.pass);
+  const ready=!s.slots.some(v=>["Pending","Failed"].includes(v.status)||v.request||v.remaining);
+  const next=check("Generate another batch",!!s.nextBatch,()=>{markScene(s);redraw();});
+  next.querySelector("input").disabled=!!q.active||!ready||q.filesBusy;
+  main.append(row(el("h2","grow",s.name),act("Edit scene →",edit)),
+    row(next,note(s.slots.length+" frame"+(s.slots.length===1?"":"s")+" × "+(s.repeats??1)+" run"+((s.repeats??1)===1?"":"s"))),
+    row(...["All","Review","Approved","Marked"].map(f=>pick(f,()=>view.filter=f,view.filter===f)),
+      text(""),act("−",()=>view.zoom=Math.max(135,view.zoom-40)),act("+",()=>view.zoom=Math.min(440,view.zoom+40))));
+  if(!order.length)main.append(note(local.length?"No matching images.":"Run this scene in Producer to see the first batch."));
+  let pass,grid;
+  order.forEach((item,index)=>{
+    if(pass!==item.pass) {
+      pass=item.pass;
+      grid=el("div","grid");
+      grid.style.setProperty("--thumb",view.zoom+"px");
+      const summary=el("summary","","Pass "+pass+" · "+order.filter(i=>i.pass===pass).length+" images");
+      const group=el("details","pass");
+      view.folded??=new Set();
+      const key=s.id+"/"+pass;
+      group.open=!view.folded.has(key);
+      group.ontoggle=()=>{if(group.isConnected)group.open?view.folded.delete(key):view.folded.add(key);};
+      group.append(summary,grid);
+      main.append(group);
+    }
+    const {file}=item;
+    const card=el("div","review-card"+(file.deleted?" deleted":item.approved?" approved":""));
+    const open=button("",()=>gallery(order,index,redraw,dirty),"open-image");
+    open.title="Open gallery";open.append(thumb(item,p));
+    const selectFile=check("Frame "+(item.frame+1),!!file.selected,v=>{file.selected=v;redraw();});
+    selectFile.querySelector("input").disabled=!!file.deleted;
+    const cover=button(s.coverSource===file.filename?"✓ Cover":"Cover",async()=>{
+      try{
+        const copy=await operation(p,item,"cover");
+        s.cover=copy;s.coverSource=file.filename;redraw();
+      }catch(e){alert(e.message);}
+    });
+    cover.disabled=file.deleted||q.filesBusy||s.coverSource===file.filename;
+    const original=el("a","","PNG ↗");
+    original.href=imageURL(file);original.target="_blank";original.rel="noopener";
+    card.append(open,actions(item,redraw),row(selectFile,text(""),original,cover));
+    grid.append(card);
+  });
+
+  const settings=p.exportSettings??={...defaults};
+  const paths=button("Load path preset",()=>openDialog({
+    module:"Production",title:"Path presets",width:560,nested:true,
+    render(host,dialog){
+      host.append(note("Shared with Image Saver. New starts with the current folder and filename pattern. Patterns without a fixed folder keep the current destination."));
+      openNamingManager(null,{host,close:()=>dialog.close(),
+        value:[settings.folder.trim(),settings.pattern.trim()].filter(Boolean).join("/"),
+        apply:value=>{
+          const parts=value.replaceAll("\\","/").split("/");
+          const prefix=[];
+          while(parts.length>1&&parts[0]&&!/[{%]/.test(parts[0]))prefix.push(parts.shift());
+          if(prefix.length)settings.folder=prefix.join("/");
+          settings.pattern=parts.join("/");
+          redraw();
+        }
+      });
+    }
+  }),"grow");
+  const reveal=button("Open Output Folder",async()=>{
+    const folder=settings.folder.trim().replaceAll("\\","/");
+    if(folder.toLowerCase().startsWith(".sz-production")||
+      folder.split("/").some(part=>!part||part==="."||part===".."||/[{}%:*?"<>|]/.test(part)))
+      return alert("Choose a relative folder inside output, for example Approved/Portraits.");
+    try{await revealOutput({filename_pattern:folder+"/image",format:settings.format});}
+    catch(e){alert(e.message);}
+  },"grow");
+  const info=button("Info",()=>openDialog({module:"Production",title:"SZ Batch Saver",nested:true,width:510,render(host){
+    host.classList.add("szm-detail");
+    for(const [title,description] of [
+      ["Review each pass","Open a preview to browse with the arrow keys. Approve keeps an image for export. Delete marks a working copy for removal at the next confirmed run."],
+      ["Export","Save approved exports all approved images. Save selected exports your selection. Both keep the working originals."],
+      ["Output folder","Use a relative path such as Approved/Portraits. Open Output Folder creates and opens this destination under ComfyUI output. Pattern subfolders live inside it."],
+      ["Filename pattern","Try {date:%Y-%m-%d}/{seed}_{counter:04d}. A sequence number is added when the pattern omits {counter}. Existing files are never overwritten."],
+      ["Format and metadata","PNG compression affects size and speed. For lossy formats, higher quality usually means larger files. Turn off Keep prompt and workflow before sharing if you want to omit these details."],
+      ["Finalize and clear","Decide on every image first. This saves approved images, verifies the exports, removes working files and resets the production."]
+    ])host.append(label(title),el("p","",description));
+  }}));
+  side.append(label("Batch export"),note(approved.length+" approved · "+selected.length+" selected · "+removed.length+" marked for deletion"),
+    el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;dirty();})),row(reveal,info),row(paths),
+    el("div","caption","Filename pattern"),row(input("Pattern",settings.pattern,v=>{settings.pattern=v;dirty();})),
+    row(text("Format"),select("Format",["png","jpg","webp","avif","tiff"],settings.format,v=>{settings.format=v;redraw();})));
+  for(const [key,name] of settings.format==="png"?[["compression","Compression"]]:[["quality","Quality"],["effort","Effort"]]){
+    const ctrl=input(name,settings[key],v=>{settings[key]=v;dirty();},"number");
+    ctrl.min=key==="quality"?1:0;ctrl.max=key==="quality"?100:9;
+    side.append(row(text(name),ctrl));
+  }
+  if(["webp","avif"].includes(settings.format))side.append(check("Lossless",settings.lossless,v=>{settings.lossless=v;dirty();}));
+  side.append(check("Keep prompt and workflow",settings.metadata,v=>{settings.metadata=v;dirty();}));
+  const status=el("div","notice",q.fileStatus??"");
+  async function save(items,final=false) {
+    if(blocked(q))return;
+    if(final&&unknown)return alert("Approve or mark "+unknown+" undecided images for deletion first.");
+    const msg="Save "+items.length+" images to output/"+settings.folder+"?";
+    if(!confirm(final?msg+" Remove "+removed.length+" marked files and clear the entire current production after verification?":msg))return;
+    q.filesBusy=true;
+    const report=v=>{status.textContent=q.fileStatus=v;};
+    redraw();
+    try{
+      const progress=v=>{report(v);side.querySelector(".notice")?.replaceChildren(v);};
+      await exportFiles(p,items,{...settings},progress,dirty);
+      if(final){
+        await discard(p,all,dirty);
+        reset();
+        clearSession(q);
+        report("Production cleared. Exported files are safe.");
+      } else report("Saved "+items.length+" to output/"+settings.folder);
+    }catch(e){report(e.message);alert(e.message);}
+    finally{q.filesBusy=false;q.render?.();dirty();}
+  }
+  for(const [name,items] of [["Save approved",approved],["Save selected",selected]]){
+    const b=button(name+" ("+items.length+")",()=>save(items),"grow primary");
+    b.disabled=!items.length||!!blocked(q);
+    side.append(row(b));
+  }
+  side.append(status,label("Finish production"),note(unknown+" undecided · working originals are removed only after verification."));
+  const finish=button("Finalize and clear",()=>save(approved,true),"grow");
+  finish.disabled=!!blocked(q);
+  side.append(row(finish));
+}
