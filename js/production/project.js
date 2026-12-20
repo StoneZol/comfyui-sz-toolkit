@@ -3,7 +3,7 @@ export function uid(){
 }
 export const slot=()=>({id:uid(),status:"Pending",takes:[],index:0});
 export function scene(name="Scene 01",from={}) {
-  return {id:uid(),name,repeats:from.repeats??1,overrides:JSON.parse(JSON.stringify(from.overrides??{})),cover:from.cover,
+  return {id:uid(),name,notes:from.notes??"",repeats:from.repeats??1,overrides:JSON.parse(JSON.stringify(from.overrides??{})),cover:from.cover,
     slots:Array.from({length:from.slots?.length||1},slot)};
 }
 export function project() {
@@ -169,7 +169,7 @@ export function runCount(p){
 }
 export function templatePlan(p){
   return JSON.parse(JSON.stringify({name:p.name,autoSkip:p.autoSkip,overrides:p.overrides??{},
-    scenes:p.scenes.map(s=>({name:s.name,cover:s.cover,repeats:s.repeats??1,
+    scenes:p.scenes.map(s=>({name:s.name,notes:s.notes??"",cover:s.cover,repeats:s.repeats??1,
       overrides:s.overrides,slots:s.slots.map(()=>({}))}))}));
 }
 export function fromPlan(plan) {

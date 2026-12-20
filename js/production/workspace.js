@@ -3,7 +3,7 @@ import {begin,review,previewCovers,imageURL} from "./review.js";
 import {openDialog} from "../dialog.js";
 import {el,button,stylesForDemo} from "./ui.js";
 import {previewScene} from "./runner.js";
-import {scene,slot,stats,images,runCount,templatePlan,fromPlan,effective} from "./project.js";
+import {scene,slot,stats,images,runCount,templatePlan,fromPlan} from "./project.js";
 import {editor,row,text,note,label,input,check} from "./editor.js";
 
 const quantity=(n,unit)=>n+" "+unit+(n===1?"":"s");
@@ -27,9 +27,6 @@ function coverButton(scenes,cls,index=0){
   return btn;
 }
 const libraryKey="SZToolkit.Production.presets.v1";
-function preset(s) {
-  return {name:s.name,cover:s.cover,repeats:s.repeats??1,overrides:s.overrides,slots:s.slots.map(()=>({}))};
-}
 function loadPresets(){
   try{return JSON.parse(localStorage.getItem(libraryKey))??[];}catch{return [];}
 }
@@ -38,7 +35,7 @@ export function workspace(node,q,batch) {
   stylesForDemo();
   const p=q.p;
   let index=Math.min(q.index??0,p.scenes.length-1);
-  const view={filter:"All",zoom:210};
+  const view={filter:"All"};
   let global=false, library=false;
   const positions=new Map();
   const dirty=()=>{node.setDirtyCanvas(true,true);node.graph?.change?.();node.szpRefresh?.();};
@@ -82,7 +79,7 @@ export function workspace(node,q,batch) {
           el("span","szm-pill",quantity(a.total,"frame")+" · "+quantity(runCount(p),"run")+" left"),
           check("Auto-skip failed scenes",p.autoSkip,v=>{p.autoSkip=v;dirty();}));
         rail.replaceChildren();
-        if(!batch) rail.append(act("Load production",()=>library="productions","primary",planLocked||q.busy),pick("Shared settings",()=>global=true,global,"shared-pick"));
+        if(!batch) rail.append(pick("Shared settings",()=>global=true,global,"shared-pick"));
         rail.append(row(label("Scenes"),text(""),note(String(p.scenes.length))));
         let dragged=null;
         function clearDrop(){
@@ -193,7 +190,7 @@ export function workspace(node,q,batch) {
         } else {
         const rename=input("Scene name",s.name,v=>{s.name=v;rail.querySelector(".current-name").textContent=number(index)+"  "+v;dirty();});
         main.append(row(label("Scene "+number(index)),text(""),act("View results →",()=>batch=true)));
-        const header=el("div","scene-header"), controls=el("div","stack");
+        const header=el("div","scene-header"), controls=el("div","stack scene-controls");
         header.append(controls);
         main.append(header);
         if(s.cover){
@@ -237,11 +234,19 @@ export function workspace(node,q,batch) {
           s.slots.splice(count);
           while(s.slots.length<count)s.slots.push(slot());
         });
-        countField("Generations per frame",s.repeats??1,count=>s.repeats=count);
+        countField("Runs per frame",s.repeats??1,count=>s.repeats=count);
         summary.append(note("Planned runs"),el("strong","",String(s.slots.length*(s.repeats??1))));
         fields.append(summary);
-        controls.append(fields);
-        main.append(note("Each generation runs the workflow once. Batch images are kept as takes of the same frame. Completed frames stay unchanged."));
+        const details=el("div","scene-details");
+        const notes=el("label","scene-notes");
+        const area=el("textarea","");
+        area.placeholder="Describe the action, camera, lighting or continuity…";
+        area.value=s.notes??"";
+        area.oninput=()=>{s.notes=area.value;dirty();};
+        notes.append(label("Scene notes"),area);
+        details.append(fields,notes);
+        controls.append(details);
+        main.append(note("Frames × runs per frame = workflow runs. Each run keeps the entire image batch. Completed frames stay unchanged."));
         const preview=button("Preview on graph ↗",async()=>{
           preview.disabled=true;
           try{await previewScene(node,p,s);dialog.close();}
@@ -254,7 +259,7 @@ export function workspace(node,q,batch) {
         editor(node,s,main,library?el("div",""):side,redraw,dirty,p,global);
         main.inert=q.busy;
         side.inert=q.busy;
-        function save(full,update=false){
+        function save(update=false){
           if(update){
             const presets=loadPresets();
             const i=presets.findIndex(v=>v.full&&v.name===q.editing.name&&v.category===q.editing.category);
@@ -264,46 +269,50 @@ export function workspace(node,q,batch) {
             try{localStorage.setItem(libraryKey,JSON.stringify(presets));}
             catch{return alert("Cannot save preset in this browser.");}
             p.name=q.editing.name;
-            library="productions";
+            library=true;
             return;
           }
-          openDialog({module:"Production",title:full?"Save production":"Save scene",nested:true,width:430,render(host,modal){
+          openDialog({module:"Production",title:"Save production",nested:true,width:430,render(host,modal){
             host.classList.add("szm-detail","szp-save");
-            const nameField=input("Name",full?p.name:s.name,()=>{});
+            const nameField=input("Name",p.name,()=>{});
             const category=input("Category",q.category??"",()=>{});
             const saveButton=button("Save",()=>{
               const name=nameField.value.trim();
               if(!name){nameField.focus();return;}
               q.category=category.value.trim();
-          const presets=loadPresets();
-          const entry={...(full?templatePlan(p):{scenes:[preset({...s,overrides:effective(p,s)})]}),name,category:q.category,full};
-          const old=presets.findIndex(v=>v.category===entry.category&&v.name===entry.name&&v.full===full);
-          if(old>=0&&!confirm("Overwrite "+entry.name+"?"))return;
-          if(old>=0)presets.splice(old,1);
-          presets.push(entry);
-          try{localStorage.setItem(libraryKey,JSON.stringify(presets));}
+              const presets=loadPresets();
+              const entry={...templatePlan(p),name,category:q.category,full:true};
+              const old=presets.findIndex(v=>v.category===entry.category&&v.name===entry.name&&v.full);
+              if(old>=0&&!confirm("Overwrite "+entry.name+"?"))return;
+              if(old>=0)presets.splice(old,1);
+              presets.push(entry);
+              try{localStorage.setItem(libraryKey,JSON.stringify(presets));}
               catch{alert("Cannot save preset in this browser.");return;}
-              if(full){p.name=name;q.editing={name,category:q.category};}
+              p.name=name;q.editing={name,category:q.category};
               library=true;
               modal.close();redraw();
             },"primary");
             host.append(note("Name"),nameField,note("Category"),category,
-              note(full?"Includes shared settings and all scenes. Takes stay in the current session.":"Includes inherited production settings."),saveButton);
+              note("Includes shared settings, scenes and notes. Takes stay in the current session."),saveButton);
             nameField.focus();nameField.select();
           }});
         }
-        rail.append(el("div","divider"),act("Save production",()=>save(true),"primary",q.busy));
-        if(q.editing)rail.append(act("Update production",()=>save(true,true),"",q.busy),note("Editing "+[q.editing.category,q.editing.name].filter(Boolean).join(" / ")));
-        if(!global)rail.append(act("Save scene",()=>save(false),"",q.busy));
-        if(!locked) rail.append(act("Clone production",()=>{
+        const actions=[
+          act("Load production",()=>library=true,"primary",locked||q.busy),
+          act("Save production",()=>save(),"",q.busy)
+        ];
+        if(q.editing)actions.push(act("Update production",()=>save(true),"",q.busy));
+        actions.push(act("Clone production",()=>{
           if(!confirm("Start a fresh copy with shared settings and all scenes? Save your workflow first to retain the old review history. PNGs stay on disk."))return;
           const copy=fromPlan(templatePlan(p));
           copy.name+=" copy";q.editing=null;
           Object.assign(p,copy);jump(0);global=true;q.reset();
-        }));
+        },"",locked||q.busy));
+        if(q.editing)actions.push(note("Editing "+[q.editing.category,q.editing.name].filter(Boolean).join(" / ")));
+        rail.prepend(...actions,el("div","divider"));
         if(!library)return;
-        side.append(label(library==="productions"?"Load production":"Saved on this browser"),note("Edit to update a preset, or open a separate copy. Changes stay local until saved."));
-        const presets=loadPresets().filter(v=>library!=="productions"||v.full).sort((x,y)=>x.category.localeCompare(y.category)||x.name.localeCompare(y.name));
+        side.append(label("Load production"),note("Edit to update a preset, or open a separate copy. Changes stay local until saved."));
+        const presets=loadPresets().filter(v=>v.full).sort((x,y)=>x.category.localeCompare(y.category)||x.name.localeCompare(y.name));
         const search=input("Search folders and presets","",v=>{
           const query=v.trim().toLowerCase();
           for(const folder of side.querySelectorAll("details")){
@@ -334,22 +343,19 @@ export function workspace(node,q,batch) {
             covers.forEach((_,i)=>strip.append(coverButton(entry.scenes,"library-cover",i)));
             card.append(strip);
           }
-          card.append(row(text(entry.name),note(entry.full?quantity(entry.scenes.length,"scene"):"Scene")));
-          if(entry.full){
-            function open(copy){
-              if(!confirm("Replace the current plan and review history? Save your work first. PNGs stay on disk."))return;
-              q.category=entry.category;
-              q.editing=copy?null:{name:entry.name,category:entry.category};
-              Object.assign(p,fromPlan(entry));
-              if(copy)p.name+=" copy";
-              jump(0);global=true;q.reset();
-            }
-            card.append(row(act("Edit",()=>open(false),"primary",locked),act("Open copy",()=>open(true),"",locked)));
+          card.append(row(text(entry.name),note(quantity(entry.scenes.length,"scene"))));
+          function open(copy){
+            if(!confirm("Replace the current plan and review history? Save your work first. PNGs stay on disk."))return;
+            q.category=entry.category;
+            q.editing=copy?null:{name:entry.name,category:entry.category};
+            Object.assign(p,fromPlan(entry));
+            if(copy)p.name+=" copy";
+            jump(0);global=true;q.reset();
           }
-          else card.append(act("+ Add scene",()=>{p.scenes.push(scene(entry.name,entry.scenes[0]));jump(p.scenes.length-1);},"",locked));
+          card.append(row(act("Edit",()=>open(false),"primary",locked),act("Open copy",()=>open(true),"",locked)));
           section.append(card);
         }
-        if(!presets.length)side.append(note("Save a production or scene to see it here."));
+        if(!presets.length)side.append(note("Save a production to see it here."));
       }
       q.render=redraw;
       redraw();

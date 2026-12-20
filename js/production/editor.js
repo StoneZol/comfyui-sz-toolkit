@@ -207,33 +207,54 @@ function parameters(box,n,spec,redraw,dirty,base) {
         spec.fields[f.id]={value:f.value,mode:f.mode};
       redraw();
     },()=>{},true))));
+  const grid=el("div","param-grid");
+  if(fields.length)box.append(grid);
   for(const group of sections(fields,layout)){
-    if(layout.grouped)box.append(label(group.label));
+    const panel=el("div","param-block stack");
+    if(layout.grouped){
+      panel.append(label(group.label));
+      grid.append(panel);
+    }
     for(const block of group.blocks){
       const values=block.members.map(f=>({...f,...(spec.fields[f.id]??base?.fields?.[f.id]??{})}));
       const save=()=>{
         for(const f of values)if(!locked.includes(f.id))spec.fields[f.id]={value:f.value,mode:f.mode};
         redraw();
       };
-      const controls=el("div","param-block stack");
-      box.append(controls);
+      const controls=el("div",layout.grouped?"param-values stack":"param-block stack");
+      (layout.grouped?panel:grid).append(controls);
+      let sizes;
       for(const f of values) {
         const fixed=locked.includes(f.id);
         const original=fields.find(item=>item.id===f.id);
         if(fixed)Object.assign(f,original);
-        const r=row(text(f.name),badge(fixed?"🔒 Workflow":spec.fields[f.id]?"Edited":base?.fields?.[f.id]?"Shared":"Workflow"));
-        const change=v=>{f.value=v;spec.fields[f.id]={value:v,mode:f.mode};dirty();};
+        const source=badge(fixed?"🔒 Workflow":spec.fields[f.id]?"Edited":base?.fields?.[f.id]?"Shared":"Workflow");
+        const r=row(text(f.name),source);
+        const reset=button("↺",()=>{delete spec.fields[f.id];redraw();});
+        reset.title="Reset "+f.name;
+        reset.disabled=!spec.fields[f.id];
+        const change=v=>{
+          f.value=v;
+          spec.fields[f.id]={value:v,mode:f.mode};
+          source.textContent="Edited";
+          reset.disabled=false;
+          sizes?.refresh();
+          dirty();
+        };
         const control=f.type==="BOOLEAN"?check("Enabled",f.value,change):f.choices?select(f.name,f.choices,f.value,change):
           input(f.name,f.value,change,f.type==="STRING"?"text":"number");
         if(f.type==="FLOAT")control.step=f.step??0.1;
         if(f.type==="INT"||f.type==="FLOAT"){control.min=f.min;control.max=f.max;}
         control.inert=fixed;
         r.append(control);
-        if(!fixed)r.append(button("↺",()=>{delete spec.fields[f.id];redraw();}));
+        if(!fixed)r.append(reset);
         controls.append(r);
         if(f.mode){const bar=seedBar(f,save);bar.inert=fixed;controls.append(bar);}
       }
-      if(values.length===2&&!values.some(f=>locked.includes(f.id)))controls.append(sizeBar(...values,save).bar);
+      if(values.length===2&&!values.some(f=>locked.includes(f.id))){
+        sizes=sizeBar(...values,save);
+        controls.append(sizes.bar);
+      }
     }
   }
   if(!fields.length) box.append(note("Connect parameters on the graph first."));

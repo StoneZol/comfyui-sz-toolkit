@@ -140,3 +140,13 @@ console.log("Scene passes, per-image approvals, deletion marks and reload passed
   assert.equal(base[0].positive,"Base");
   assert.throws(()=>promptGroups([],{groups:{missing:{}}},true),/no longer exists/);
 }
+
+{
+  const original=project();
+  original.scenes[0].notes="Wide shot\nKeep the same light";
+  original.scenes.push(scene("Copy",original.scenes[0]));
+  original.scenes[0].notes="Changed";
+  const restored=fromPlan(JSON.parse(JSON.stringify(templatePlan(original))));
+  assert.deepEqual(restored.scenes.map(s=>s.notes),["Changed","Wide shot\nKeep the same light"]);
+  assert.equal(fromPlan({scenes:[{name:"Old"}]}).scenes[0].notes,"");
+}

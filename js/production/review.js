@@ -1,3 +1,4 @@
+import {browseOutput} from "./folders.js";
 import {openNamingManager} from "../saver/naming.js";
 import {revealOutput} from "../saver/output.js";
 import {api} from "../../../scripts/api.js";
@@ -97,8 +98,19 @@ export async function begin(q,failedOnly,redraw) {
   q.start(failedOnly);
 }
 
+const thumbKey="SZToolkit.BatchSaver.thumbnailSize";
+const minSize=135,maxSize=440;
 export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
   main.inert=side.inert=false;
+  if(view.zoom==null){
+    let saved;
+    try{saved=Number(localStorage.getItem(thumbKey));}catch{}
+    view.zoom=saved>=minSize&&saved<=maxSize?saved:210;
+  }
+  function resize(delta){
+    view.zoom=Math.min(maxSize,Math.max(minSize,view.zoom+delta));
+    try{localStorage.setItem(thumbKey,String(view.zoom));}catch{}
+  }
   const p=q.p, all=images(p), local=all.filter(item=>item.scene===s);
   const approved=all.filter(i=>i.approved&&!i.file.deleted);
   const selected=all.filter(i=>i.file.selected&&!i.file.deleted);
@@ -109,11 +121,12 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
   const order=filtered.slice().sort((a,b)=>b.pass-a.pass);
   const ready=!s.slots.some(v=>["Pending","Failed"].includes(v.status)||v.request||v.remaining);
   const next=check("Generate another batch",!!s.nextBatch,()=>{markScene(s);redraw();});
+  next.classList.add("next-batch");
   next.querySelector("input").disabled=!!q.active||!ready||q.filesBusy;
   main.append(row(el("h2","grow",s.name),act("Edit scene →",edit)),
     row(next,note(s.slots.length+" frame"+(s.slots.length===1?"":"s")+" × "+(s.repeats??1)+" run"+((s.repeats??1)===1?"":"s"))),
     row(...["All","Review","Approved","Marked"].map(f=>pick(f,()=>view.filter=f,view.filter===f)),
-      text(""),act("−",()=>view.zoom=Math.max(135,view.zoom-40)),act("+",()=>view.zoom=Math.min(440,view.zoom+40))));
+      text(""),act("−",()=>resize(-40),"",view.zoom===minSize),act("+",()=>resize(40),"",view.zoom===maxSize)));
   if(!order.length)main.append(note(local.length?"No matching images.":"Run this scene in Producer to see the first batch."));
   let pass,grid;
   order.forEach((item,index)=>{
@@ -167,27 +180,41 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
       });
     }
   }),"grow");
+  const browse=button("Browse",()=>browseOutput(settings.folder,folder=>{
+    settings.folder=folder;redraw();
+  }));
   const reveal=button("Open Output Folder",async()=>{
     const folder=settings.folder.trim().replaceAll("\\","/");
-    if(folder.toLowerCase().startsWith(".sz-production")||
-      folder.split("/").some(part=>!part||part==="."||part===".."||/[{}%:*?"<>|]/.test(part)))
+    if(folder&&(folder.toLowerCase().startsWith(".sz-production")||
+      folder.split("/").some(part=>!part||part==="."||part===".."||/[{}%:*?"<>|]/.test(part))))
       return alert("Choose a relative folder inside output, for example Approved/Portraits.");
-    try{await revealOutput({filename_pattern:folder+"/image",format:settings.format});}
+    try{await revealOutput({filename_pattern:folder?folder+"/image":"image",format:settings.format});}
     catch(e){alert(e.message);}
   },"grow");
-  const info=button("Info",()=>openDialog({module:"Production",title:"SZ Batch Saver",nested:true,width:510,render(host){
+  const info=button("Info",()=>openDialog({module:"Production",title:"SZ Batch Saver",nested:true,width:610,render(host){
     host.classList.add("szm-detail");
     for(const [title,description] of [
       ["Review each pass","Open a preview to browse with the arrow keys. Approve keeps an image for export. Delete marks a working copy for removal at the next confirmed run."],
       ["Export","Save approved exports all approved images. Save selected exports your selection. Both keep the working originals."],
-      ["Output folder","Use a relative path such as Approved/Portraits. Open Output Folder creates and opens this destination under ComfyUI output. Pattern subfolders live inside it."],
+      ["Output folder","Browse opens the folder picker under ComfyUI output. Click a folder to enter it, use New folder to create a subfolder, then Select folder. An empty destination means output itself. Put dynamic subfolders in the filename pattern."],
       ["Filename pattern","Try {date:%Y-%m-%d}/{seed}_{counter:04d}. A sequence number is added when the pattern omits {counter}. Existing files are never overwritten."],
+      ["Numbering","{counter} starts at 00001. Use {counter:03d} for 001. The file extension is added automatically."],
+      ["Export batch","{batch_index} or {batch_num} counts from 1. {batch_size} is the number of images in this export. {batch} gives 1-of-4, 2-of-4, etc. and is empty for one image."],
+      ["Image","{width} or {w}, {height} or {h} use the saved image dimensions. {format}, {fmt} and {ext} give the output format without a dot."],
+      ["Date and time","{date} YYYY-MM-DD · {time} HHMMSS · {datetime} YYYYMMDD-HHMMSS. These use export time. Try {date:%Y-%m}/{time:%H-%M-%S}."],
+      ["Generation settings","{seed} {steps} {cfg} {sampler} {scheduler} {denoise} {model} {checkpoint}. Numeric examples include {seed:05d} and {cfg:.1f}."],
+      ["Other inputs","Use a simple input name such as {noise_seed}. The first matching scalar value in the saved prompt is used. Missing values become unknown."],
       ["Format and metadata","PNG compression affects size and speed. For lossy formats, higher quality usually means larger files. Turn off Keep prompt and workflow before sharing if you want to omit these details."],
       ["Finalize and clear","Decide on every image first. This saves approved images, verifies the exports, removes working files and resets the production."]
-    ])host.append(label(title),el("p","",description));
+    ]){
+      const paragraph=el("p","");
+      for(const part of description.split(/(\{[^}]+\})/g))
+        paragraph.append(part.startsWith("{")?el("code","szp-token",part):part);
+      host.append(label(title),paragraph);
+    }
   }}));
   side.append(label("Batch export"),note(approved.length+" approved · "+selected.length+" selected · "+removed.length+" marked for deletion"),
-    el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;dirty();})),row(reveal,info),row(paths),
+    el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;dirty();}),browse),row(reveal,info),row(paths),
     el("div","caption","Filename pattern"),row(input("Pattern",settings.pattern,v=>{settings.pattern=v;dirty();})),
     row(text("Format"),select("Format",["png","jpg","webp","avif","tiff"],settings.format,v=>{settings.format=v;redraw();})));
   for(const [key,name] of settings.format==="png"?[["compression","Compression"]]:[["quality","Quality"],["effort","Effort"]]){

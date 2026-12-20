@@ -56,6 +56,50 @@ def _destination(relative):
     return _safe(_root(), *parts)
 
 
+def _folders(folder, create=None):
+    if not isinstance(folder, str) or len(folder) > 2048:
+        raise ValueError("Invalid output folder")
+    root = _root()
+    current = _destination(folder) if folder else root
+    if not current.is_dir():
+        raise FileNotFoundError()
+    if create is not None:
+        if not isinstance(create, str) or not create or len(create) > 255 or re.search(r"[/\\]", create):
+            raise ValueError("Enter one folder name")
+        current = _destination(f"{folder}/{create}" if folder else create)
+        current.mkdir()
+    children = []
+    for child in current.iterdir():
+        try:
+            if child.name.startswith(".") or not child.is_dir():
+                continue
+            _safe(current, child.name)
+        except (ValueError, OSError, RuntimeError):
+            continue
+        children.append(child.name)
+    return {"folder": current.relative_to(root).as_posix() if current != root else "",
+            "children": sorted(children, key=str.casefold)}
+
+
+@PromptServer.instance.routes.post("/sz_toolkit/production/folders")
+async def browse_folders(request):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError("Invalid folder request")
+        result = await asyncio.to_thread(_folders, body.get("folder", ""), body.get("create"))
+        return web.json_response(result)
+    except FileExistsError:
+        message = "That name already exists. Choose another name."
+    except FileNotFoundError:
+        message = "Folder not found. Refresh or choose another folder."
+    except (OSError, RuntimeError):
+        message = "Cannot access this folder. Check the name and permissions."
+    except ValueError as exc:
+        message = str(exc)
+    return web.json_response({"error": message}, status=400)
+
+
 def _write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("xb") as stream:
@@ -87,7 +131,8 @@ def _export(src, body):
     if not 1 <= counter <= 10000000:
         raise ValueError("Invalid sequence number")
     folder = opts["folder"].strip().replace("\\", "/")
-    _destination(folder)
+    if folder:
+        _destination(folder)
     with Image.open(src) as img:
         prompt = json.loads(img.info.get("prompt","null"))
         extra = {}
@@ -107,7 +152,7 @@ def _export(src, body):
             remove_metadata=not opts["metadata"], prompt=prompt, extra_pnginfo=extra)
     for i in range(10000):
         suffix = "" if not i else f"_{i}"
-        relative = f"{folder}/{prefix}{suffix}.{fmt}"
+        relative = (folder + "/" if folder else "") + f"{prefix}{suffix}.{fmt}"
         target = _destination(relative)
         try:
             _write(target, data)

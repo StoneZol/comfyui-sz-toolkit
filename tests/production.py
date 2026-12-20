@@ -41,6 +41,22 @@ with tempfile.TemporaryDirectory() as root:
                 compression=4, effort=4, lossless=False, metadata=True)
     job = dict(base, action="export", settings=opts, number=1, total=2)
     src = Path(root)/images[0]["subfolder"]/base["filename"]
+    from sz_toolkit.modules.production.files import _folders
+    assert ".sz-production" not in _folders("")["children"]
+    assert _folders("", "Albums")["folder"] == "Albums"
+    assert _folders("Albums", "Сцена 01")["folder"] == "Albums/Сцена 01"
+    assert _folders("Albums")["children"] == ["Сцена 01"]
+    for folder, name in [("../", None), (".sz-production", None), ("", "../escape"),
+                         ("Albums", "a/b"), ("Albums", "a\\b"), ("Albums", "Сцена 01"),
+                         ("", "CON"), ("", ".sz-production"), ("C:/outside", None)]:
+        try:
+            _folders(folder, name)
+        except (ValueError, FileExistsError):
+            continue
+        raise AssertionError((folder, name))
+    for folder in ("", "Albums/Сцена 01"):
+        saved = operate(dict(job, settings=dict(opts, folder=folder)))
+        assert (Path(root)/saved["path"]).parent == Path(root)/folder
     receipt = operate(job)
     target = Path(root)/receipt["path"]
     assert src.exists() and target.name == "shot_001.png"
