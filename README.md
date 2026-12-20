@@ -22,6 +22,8 @@ Install this directory under ComfyUI's custom_nodes, restart the server and relo
 
 | Node | ID | Purpose |
 | --- | --- | --- |
+| SZ Producer | SZProducer | Build scenes, override selected workflow nodes and submit one job at a time. |
+| SZ Batch Saver | SZBatchSaver | Review and approve PNG takes, mark retakes and set scene covers. |
 | SZ Prompt Manager | SZPromptManager | Compose text from groups, external inputs, pairs, presets and templates. Keep separate str_pos and str_neg outputs. |
 | SZ Image Loader | SZImageLoader | Load into RAM or input storage. Output IMAGE, MASK and raw metadata as DICT. |
 | SZ Image Saver | SZImageSaver | Save to output or preview in iterate mode and promote selected results to Assets. |
@@ -129,3 +131,12 @@ In Model Details, **Anima Adapter** shows the native block count and forward des
 ## Model selectors
 
 Add a node from **SZ Toolkit → Loaders**. Use the folder button on the left to browse and search. Hover over the image badge for a preview. Click the model name or **?** for details and descriptions. Run **Smart Sync** in SZ Models to populate names, previews and descriptions. The details action can index a single file locally and open its shared card. Missing metadata does not prevent generation. The original ComfyUI loaders are unchanged.
+
+## Producer and Batch Saver — first prototype
+
+1. Restart ComfyUI, refresh the browser and add both nodes under SZ Toolkit / Production on the root graph. Connect Producer project to Batch Saver project. Branch the final IMAGE into Batch Saver images. Leave existing savers connected. Ordinary Queue runs do not write production takes.
+2. Open Producer. A new scene inherits the workflow. Choose a node on the right, then Edit a prompt group or edit a loader or parameter. Removing an override restores inheritance. Use the existing Prompt Manager → LoRA stack connections for linked pairs. Locked parameter fields inherit the workflow, including non-fixed seed modes. A fixed seed and identical inputs can yield identical results.
+3. Set Queue jobs per scene. Clone a scene or append a saved scene or production. Named presets are local to this browser and reference node IDs. The workflow stores the plan, take paths and review decisions in Producer properties. Save the workflow to keep them. Keep this browser tab open while running. Closing the workspace is safe.
+4. Run submits real jobs to the connected Batch Saver output using partial execution. Each job rereads the root graph. The original widget values remain unchanged. Each job occupies one slot. A multi-image batch adds multiple takes to that slot, with one approved choice. Use batch size 1 for independent approval of every image.
+5. Pause after job lets the submitted job finish. Resume continues pending jobs. Retry rereads the graph after a reported error. Skip scene marks only unfinished jobs in that scene. Auto-skip is initially off. If a submission loses contact, check ComfyUI before retrying. Producer checks known prompt IDs before resubmitting. Reset queue clears the current run and errors while preserving scenes, files and review decisions. New session from plan starts fresh slots and keeps old files on disk.
+6. In Batch Saver select a take, Approve or mark Retake. Run processes pending, skipped and retake slots. Approved choices stay protected until reopened. Open original PNG reads the disk file under output/.sz-production/<session>/<scene>/<slot>/. This build does not move or automatically delete files. Monitor disk use. Final export, server-side queue recovery and cross-workflow preset remapping are deferred.

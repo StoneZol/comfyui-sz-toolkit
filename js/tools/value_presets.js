@@ -77,6 +77,8 @@ export function mountParameters(node) {
   let data=node.widgets?.find(w=>w.name==="fields_json") || node.addWidget("text","fields_json",empty,()=>{},{});
   hideDataWidget(data);
   let fields=[], pending=read(data.value), queued=false, syncing=false;
+  // Producer reads live bounds and choices without storing graph references in the plan.
+  node.szpFields=()=>fields;
   let build=null, index=0, extraHeight=0;
   let layout=makeLayout(node.properties.szParameterLayout);
   const current=()=>build?.states[index];

@@ -272,7 +272,7 @@ def check(directory):
     }
     nodes = pack.NODE_CLASS_MAPPINGS
     assert set(nodes) == {
-        "SZImageSaver", "SZImageLoader", "SZPromptManager", "SZLoRALoader",
+        "SZProducer", "SZBatchSaver", "SZImageSaver", "SZImageLoader", "SZPromptManager", "SZLoRALoader",
         "SZAnimaSmartAdapter", "SZSizePresets", "SZValuePresets",
         "SZCheckpointLoader", "SZCLIPLoader", "SZVAELoader", "SZDiffusionModelLoader",
     }
