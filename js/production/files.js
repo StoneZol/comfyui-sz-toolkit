@@ -1,7 +1,7 @@
 import {api} from "../../../scripts/api.js";
-import {images,project} from "./project.js";
+import {images,project,libraryKey} from "./project.js";
 
-export const defaults={folder:"Approved",pattern:"{counter:04d}",format:"png",quality:90,compression:4,effort:4,lossless:false,metadata:true};
+export const defaults={folder:"Approved/{production}",pattern:"{counter:04d}",format:"png",quality:90,compression:4,effort:4,lossless:false,metadata:true};
 export async function operation(p,item,action,options={}) {
   const {file,scene,slot}=item;
   const path=[".sz-production",p.id,scene.id,slot.id].join("/");
@@ -24,7 +24,6 @@ export async function discard(p,items,update) {
     if(!file.deleted&&!file.receipt)throw Error("Review all images first.");
     // Old saved covers point to the working image. Move that reference before pruning.
     const matches=s=>s.cover?.filename===file.filename&&s.cover?.subfolder===file.subfolder;
-    const libraryKey="SZToolkit.Production.presets.v1";
     const saved=JSON.parse(localStorage.getItem(libraryKey)??"[]");
     const old=saved.flatMap(entry=>entry.scenes).filter(matches);
     const current=p.scenes.filter(matches);
@@ -45,7 +44,7 @@ export async function exportFiles(p,items,settings,progress,update) {
   const errors=[];
   for(const item of items){
     index++;
-    const key=JSON.stringify(settings);
+    const key=JSON.stringify([settings,index,items.length]);
     const receipt=item.file.receipt?.settings===key?item.file.receipt:undefined;
     progress("Saving "+index+" / "+items.length);
     try {

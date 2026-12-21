@@ -2,7 +2,7 @@ import {getUiPref} from "../prompt/pc/prefs.js";
 import {app} from "../../../scripts/app.js";
 import {api} from "../../../scripts/api.js";
 import {displayView,clearView} from "./monitor.js";
-import {sourceFor,effective,promptGroups} from "./project.js";
+import {sourceFor,controls,promptGroups} from "./project.js";
 import {getConnectedLoraLoaders,targetLoader} from "../core/connections.js";
 import {reconcile} from "../core/lora_links.js";
 import {nextSeed} from "../tools/vp/controls.js";
@@ -32,7 +32,7 @@ function advance(p,scene,node,field,bounds,updates) {
 // Change only the serialized prompt. Never dispatch widget callbacks on the live graph.
 export function prepare(producer,p,scene,output) {
   const updates={}, targets=new Set();
-  const overrides=effective(p,scene);
+  const overrides=controls(producer,p,scene);
   for(const [id,spec] of Object.entries(overrides)) {
     const n=graphNodes(producer).find(item=>String(item.id)===id);
     const key=keys[spec.type], data=output[id];
@@ -44,7 +44,7 @@ export function prepare(producer,p,scene,output) {
       data.inputs[key]=JSON.stringify(current);
       const target=targetLoader(n,getConnectedLoraLoaders(n));
       if(!getUiPref("linkedLoras")) continue;
-      if(target) targets.add(target);
+      if(target){if(overrides[target.id])targets.add(target);}
       else if(Object.values(spec.groups).some(g=>g.linkedLoras?.length)) throw Error("Choose a linked LoRA loader on #"+id);
     } else if(spec.type==="SZLoRALoader") data.inputs[key]=serializeLorasData(spec.entries);
     else if(spec.type!=="SZValuePresets") data.inputs[key]=spec.value;
@@ -65,6 +65,7 @@ export function prepare(producer,p,scene,output) {
     const inputs=output[n.id]?.inputs;
     if(!inputs) continue;
     if(kind(n)==="SZValuePresets") {
+      if(!overrides[n.id])continue;
       const data=JSON.parse(inputs.fields_json);
       const fields=n.szpFields?.()??[];
       const locked=n.properties?.szParameterLayout?.locked??[];
@@ -126,7 +127,7 @@ export async function collect(id,saverId) {
 export async function previewScene(node,p,scene){
   const {output}=JSON.parse(JSON.stringify(await app.graphToPrompt(node.graph)));
   prepare(node,p,scene,output);
-  displayView(node,output,"Preview · "+scene.name);
+  displayView(node,output,controls(node,p,scene),"Preview · "+scene.name);
 }
 export async function submit(node,p,{scene,slot}) {
   if(!slot.request) {
@@ -152,7 +153,7 @@ export async function submit(node,p,{scene,slot}) {
     slot.request={id:response.prompt_id,saverId:saver.id};
     Object.assign(p.seeds,updates);
     node.szpRefresh?.();
-    try {displayView(node,output,scene.name+" · Frame "+(scene.slots.indexOf(slot)+1));}
+    try {displayView(node,output,controls(node,p,scene),scene.name+" · Frame "+(scene.slots.indexOf(slot)+1));}
     catch (e) {console.warn("[SZ Producer] Graph preview unavailable",e);}
   }
   try {

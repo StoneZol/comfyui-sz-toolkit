@@ -237,14 +237,14 @@ def clear_all_dictionaries() -> Dict:
 
 
 def _terms(segments):
-    # Keep identifiers (underscores, hyphens) intact. Only split on whitespace.
+    # Preserve the full tag alongside its words. Hyphenated words stay intact.
     for raw in segments:
         seg = normalize_segment(raw)
         if len(seg) < MIN_SEGMENT_LEN:
             continue
         yield seg
-        if " " in seg:
-            for word in dict.fromkeys(seg.split()):
+        if " " in seg or "_" in seg:
+            for word in dict.fromkeys(re.split(r"[ _]+", seg)):
                 if len(word) >= MIN_SEGMENT_LEN and any(c.isalnum() for c in word):
                     yield word
 
@@ -304,7 +304,7 @@ def _bucket_words(side, bucket, path):
         try:
             for text, count in conn.execute("SELECT text, use_count FROM segments"):
                 for word in _terms([text]):
-                    if " " not in word:
+                    if " " not in word and "_" not in word:
                         group = words[word[0]]
                         group[word] = group.get(word, 0) + count
         finally:
@@ -317,7 +317,7 @@ def _bucket_words(side, bucket, path):
 def suggestions(side, prefix, limit=DEFAULT_LIMIT):
     result = lookup(side, prefix, limit, phrases_only=True)
     key = result["side"]
-    token = normalize_segment(prefix.split()[-1]) if prefix.strip() and not prefix[-1].isspace() else ""
+    token = normalize_segment(re.split(r"[\s_]+", prefix)[-1])
     scores = defaultdict(int)
     if token:
         for source in (("neg", "pos") if key == "neg" else ("pos",)):
@@ -364,17 +364,19 @@ def _lookup_side(key: str, needle: str, lim: int, phrases_only=False) -> List[Di
     if not os.path.isfile(path):
         return []
 
-    like = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    search = needle.replace("_", " ") if phrases_only else needle
+    like = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     with _lock_for(key, bucket):
         conn = _connect_bucket(key, bucket)
         try:
+            column = "replace(text, '_', ' ')" if phrases_only and " " in search else "text"
             # Closest first: exact → shorter (whit→white before white hair) → popularity.
             rows = conn.execute(
-                """
+                f"""
                 SELECT text, use_count
                 FROM segments
-                WHERE text LIKE ? ESCAPE '\\' COLLATE NOCASE
-                  AND (? = 0 OR instr(text, ' ') > 0)
+                WHERE {column} LIKE ? ESCAPE '\\' COLLATE NOCASE
+                  AND (? = 0 OR instr(text, ' ') > 0 OR instr(text, '_') > 0)
                 ORDER BY
                     CASE WHEN text = ? COLLATE NOCASE THEN 0 ELSE 1 END,
                     length(text) ASC,

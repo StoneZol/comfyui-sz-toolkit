@@ -29,6 +29,16 @@ export function registerNode(id, extension) {
     async beforeRegisterNodeDef(type, data, ...args) {
       if (data.name !== id) return;
       await beforeRegisterNodeDef.call(this, type, data, ...args);
+      // Old workflows can replace the definition's inputs with the saved slot list.
+      if (data.input?.optional?.producer?.[0] === "SZ_PROJECT") {
+        const configure = type.prototype.onConfigure;
+        type.prototype.onConfigure = function (...params) {
+          const result = configure?.apply(this, params);
+          if (!this.inputs?.some(slot => slot.name === "producer"))
+            this.addInput("producer", "SZ_PROJECT", {shape: 7});
+          return result;
+        };
+      }
       const created = type.prototype.onNodeCreated;
       type.prototype.onNodeCreated = function (...params) {
         const result = created?.apply(this, params);

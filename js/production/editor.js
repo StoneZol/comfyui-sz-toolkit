@@ -5,7 +5,7 @@ import {makeGroupCard} from "../prompt/pc/group_card.js";
 import {openSavePairPopup} from "../prompt/pc/pair_save.js";
 import {baseShelfName,nextDuplicateTitle} from "../prompt/pc/titles.js";
 import {isInShelfTree} from "../prompt/pc/shelf_paths.js";
-import {effective,promptGroups,uid} from "./project.js";
+import {effective,promptGroups,uid,wiredTo} from "./project.js";
 import {listPresets} from "../prompt/pc/api.js";
 import {isExternalGroup} from "../prompt/pc/external.js";
 import {parseLorasData} from "../lora/ullc/presets_data.js";
@@ -71,7 +71,7 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
     }
     return scope.overrides[n.id];
   }
-  const inherited=global?{}:p.overrides[n.id]?.groups??{};
+  const inherited=global||p.overrides[n.id]?.enabled===false?{}:p.overrides[n.id]?.groups??{};
   const merged=(global?p.overrides:effective(p,sceneTarget))[n.id]??spec;
   const all=promptGroups(groups(widget(n,"blocks_data")?.value),merged);
   const grid=el("div","szpc-root szpc-auto-size pair-grid");
@@ -191,6 +191,7 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
       const overrides=p.scenes.filter(s=>s.overrides[n.id]?.groups?.[g.id]);
       if(overrides.length&&!confirm("Make "+draft.title+" shared and remove "+overrides.length+" local edits?"))return;
       const base=p.overrides[n.id]??={type:kind(n),groups:{}};
+      base.enabled=true;
       base.groups[g.id]=clone(draft);
       for(const item of overrides)delete item.overrides[n.id].groups[g.id];
       redraw();
@@ -316,25 +317,36 @@ function loras(box,spec,redraw,dirty) {
   prefetchCivitaiMeta().then(()=>{if(list.isConnected&&!list.matches(":focus-within"))render();}).catch(()=>{});
 }
 export function editor(node,s,main,side,redraw,dirty,p,global) {
-  const candidates=graphNodes(node).filter(n=>Object.hasOwn(keys,kind(n)));
-  const shared=global?{}:p.overrides;
-  side.append(label("Workflow nodes"),note(global?"Choose values for every scene.":"Add a local change. Shared settings follow the production."));
+  const candidates=graphNodes(node).filter(n=>Object.hasOwn(keys,kind(n))&&wiredTo(n,node));
+  const shared=global?{}:Object.fromEntries(Object.entries(p.overrides).filter(([,v])=>v.enabled!==false));
+  side.append(label("Connected nodes"),note(global?"Control across all scenes.":"Switch control on or off for this scene."));
+  const ids=new Set();
   for(const n of candidates) {
-    const type=kind(n), key=keys[type], w=widget(n,key);
-    const active=!!s.overrides[n.id];
-    const add=button("",()=>{
-      const base=shared[n.id];
-      s.overrides[n.id]={type,...(type==="SZPromptManager"?{groups:{}}:type==="SZValuePresets"?{fields:{}}:
-        type==="SZLoRALoader"?{entries:clone(base?.entries??parseLorasData(w.value).entries)}:{value:base?.value??w.value})};
+    const type=kind(n), w=widget(n,keys[type]), own=s.overrides[n.id], base=shared[n.id];
+    const current=own??base;
+    const match=!current||current.type===type;
+    const active=!!current&&match&&current.enabled!==false;
+    if(active)ids.add(String(n.id));
+    const toggle=button("",()=>{
+      if(own?.inherit)delete s.overrides[n.id];
+      else if(own)own.enabled=!active;
+      else if(base)s.overrides[n.id]={type,enabled:false,inherit:true};
+      if(!active&&!s.overrides[n.id]&&!base){
+        s.overrides[n.id]={type,...(type==="SZPromptManager"?{groups:{}}:type==="SZValuePresets"?{fields:{}}:
+          type==="SZLoRALoader"?{entries:clone(parseLorasData(w.value).entries)}:{value:w.value})};
+      }
       redraw();
     },"node-pick");
-    add.append(el("span","",active?"✓":"+"),text(title(n)));
-    add.disabled=active||!w;
-    side.append(add);
+    toggle.setAttribute("role","switch");
+    toggle.setAttribute("aria-checked",String(active));
+    toggle.append(el("span",""),text(title(n)));
+    toggle.disabled=!match||!w;
+    toggle.title=match?"Toggle control without losing edits":"Saved settings belong to a different node type";
+    side.append(toggle);
   }
-  if(!candidates.length) side.append(note("Add a supported SZ manager or loader to the workflow."));
-  const ids=new Set([...Object.keys(s.overrides),...Object.keys(shared)]);
-  for(const n of candidates) if(kind(n)==="SZPromptManager"&&widget(n,keys[kind(n)]))ids.add(String(n.id));
+  side.append(note("Wire Producer.project to the producer input on each SZ manager or loader."));
+  const detached=Object.keys({...shared,...s.overrides}).filter(id=>!candidates.some(n=>String(n.id)===id));
+  if(detached.length)side.append(note("Inactive settings for disconnected nodes: #"+detached.join(", #")));
   if(!ids.size) {
     const empty=el("div","tile stack empty-plan");
     empty.append(el("h2","",global?"What stays the same?":"What changes in this scene?"),
@@ -372,8 +384,11 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
       head.append(reset);
     }
     const revert=type==="SZPromptManager"&&n;
-    const remove=button(revert?"Reset overrides":base?"Remove override":"Remove control",()=>{
-      delete s.overrides[id];redraw();
+    const remove=button(revert?"Reset overrides":base?"Remove override":"Disable control",()=>{
+      if(revert&&!base)s.overrides[id]={type,groups:{}};
+      else if(base)delete s.overrides[id];
+      else spec.enabled=false;
+      redraw();
     });
     remove.title=revert?"Clear edits to prompt pairs":base?"Use shared settings for this scene":"Stop controlling this node here. The workflow node stays connected.";
     head.append(remove);

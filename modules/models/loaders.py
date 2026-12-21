@@ -2,19 +2,32 @@
 from nodes import CheckpointLoaderSimple, CLIPLoader, UNETLoader, VAELoader
 
 
-class SZCheckpointLoader(CheckpointLoaderSimple):
+class _Controlled:
+    FUNCTION = "load_controlled"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        spec = super().INPUT_TYPES()
+        return {**spec, "optional": {**spec.get("optional", {}), "producer": ("SZ_PROJECT",)}}
+
+    def load_controlled(self, producer=None, **inputs):
+        native = super()
+        return getattr(native, native.FUNCTION)(**inputs)
+
+
+class SZCheckpointLoader(_Controlled, CheckpointLoaderSimple):
     CATEGORY = "SZ Toolkit/Loaders"
 
 
-class SZCLIPLoader(CLIPLoader):
+class SZCLIPLoader(_Controlled, CLIPLoader):
     CATEGORY = "SZ Toolkit/Loaders"
 
 
-class SZVAELoader(VAELoader):
+class SZVAELoader(_Controlled, VAELoader):
     CATEGORY = "SZ Toolkit/Loaders"
 
 
-class SZDiffusionModelLoader(UNETLoader):
+class SZDiffusionModelLoader(_Controlled, UNETLoader):
     CATEGORY = "SZ Toolkit/Loaders"
 
 

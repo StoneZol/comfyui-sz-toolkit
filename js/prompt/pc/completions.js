@@ -17,8 +17,8 @@ export function indexTriggers(models) {
         for (const raw of group.split(/[,\n]+/)) {
           const text = raw.trim().replace(/\s+/g," ");
           if (!text || text.length>1200) continue;
-          if (text.includes(" ")) add(phrases,text,source);
-          for (const word of text.split(" ")) {
+          if (/[ _]/.test(text)) add(phrases,text,source);
+          for (const word of text.split(/[ _]+/)) {
             if (word.length>=2 && /[\p{L}\p{N}]/u.test(word)) add(words,word,source);
           }
         }
@@ -43,7 +43,7 @@ export function completions({head,lastWord,needle,wordNeedle}, dictionary, model
   }
   function addPhrase(text, source) {
     const id = key(text);
-    if (!id.includes(" ") || id===needle || !id.startsWith(needle) || phrases.has(id)) return;
+    if (!/[ _]/.test(id) || id===needle || !id.replaceAll("_"," ").startsWith(needle.replaceAll("_"," ")) || phrases.has(id)) return;
     phrases.set(id,{kind:"phrase",text,source});
   }
   for (const text of storedWords) addWord(text);
@@ -55,14 +55,14 @@ export function completions({head,lastWord,needle,wordNeedle}, dictionary, model
     }
     for (const row of catalog.phrases) {
       if (phrases.size>=6) break;
-      if (row.id.startsWith(needle)) addPhrase(row.text,row.source);
+      addPhrase(row.text,row.source);
     }
   }
   const items = [...Array.from(words.values()).slice(0,8), ...Array.from(phrases.values()).slice(0,6)];
   if (wordNeedle.length>=2 && !storedWords.has(key(wordNeedle))) {
     items.push({kind:"create",scope:"word",text:lastWord});
   }
-  if (needle.includes(" ") && !storedPhrases.has(key(needle))) {
+  if (/[ _]/.test(needle) && !storedPhrases.has(key(needle))) {
     items.push({kind:"create",scope:"phrase",text:needle});
   }
   return items;

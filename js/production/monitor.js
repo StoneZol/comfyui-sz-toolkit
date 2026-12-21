@@ -23,14 +23,14 @@ function lines(data) {
 }
 
 // Read-only DOM layers keep the editing state and API widgets independent.
-export function displayView(owner,output,caption) {
+export function displayView(owner,output,controls,caption) {
   clearView(owner);
   const undo=[];
   const close=()=>clearView(owner);
   previews.set(owner,()=>{for(const fn of undo)fn();owner.setDirtyCanvas(true,true);});
   for(const n of owner.graph?.nodes??owner.graph?._nodes??[]) {
     const host=n.szpHost, data=output[n.id];
-    if(!host||!data)continue;
+    if(!controls[n.id]||!host||!data)continue;
     const panel=el("div","szp-monitor");
     const header=el("div","szp-monitor-top");
     header.append(el("strong","",caption),button("×",close));

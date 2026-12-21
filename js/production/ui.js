@@ -11,7 +11,7 @@ const custom={
   CONTROLS:glyph("M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8z M13 15h4v4h-4z")
 };
 const actions=[
-  [/^Browse|^Open Output|^Library|^Load production/,"FOLDER"],[/^Producer/,"FILM"],[/^Shared|^Nodes/,"CONTROLS"],
+  [/^Browse|^Open Output|^Library|^Load production/,"FOLDER"],[/^Producer|^New production/,"FILM"],[/^Shared|^Nodes/,"CONTROLS"],
   [/^Load/,"LOAD"],[/^Save|^Update|^Finalize/,"SAVE"],
   [/^Clone|^Open copy/,"COPY"],[/^Edit|^Customize|^Use in/,"EDIT"],
   [/^Reset|^Retry|^Restore/,"RESET"],[/^Remove|^Delete/,"TRASH"],

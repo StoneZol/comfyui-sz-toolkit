@@ -10,7 +10,7 @@ import threading
 from aiohttp import web
 from server import PromptServer
 
-from . import db
+from . import db, tag_import
 from .whats_new import get_whats_new, resolve_asset_file
 
 SAVE_ROUTE = "/sz_toolkit/prompt/layouts"
@@ -802,6 +802,7 @@ if WHATS_NEW_ROUTE not in _existing:
 if ASSET_ROUTE not in _existing:
     PromptServer.instance.routes.get(ASSET_ROUTE)(asset_route)
 if AUTOCOMPLETE_ROUTE not in _existing:
+    PromptServer.instance.routes.post(f"{AUTOCOMPLETE_ROUTE}/import")(tag_import.upload)
     PromptServer.instance.routes.get(AUTOCOMPLETE_ROUTE)(autocomplete_lookup)
     PromptServer.instance.routes.get(f"{AUTOCOMPLETE_ROUTE}/list")(autocomplete_list)
     PromptServer.instance.routes.get(f"{AUTOCOMPLETE_ROUTE}/buckets")(autocomplete_buckets)

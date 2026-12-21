@@ -24,6 +24,10 @@ with tempfile.TemporaryDirectory() as root:
     for i in range(3):
         if i:
             graph["3"]["_meta"] = {"sz_job": dict(producer="1", session="a"*32, scene="b"*32, slot="c"*32)}
+        if i == 2:
+            graph["5"] = {"class_type": "SZValuePresets", "inputs": {
+                "producer": ["1", 0], "fields_json": '{"version":2,"fields":[{"type":"INT","value":24}]}' }}
+            graph["2"]["inputs"]["width"] = ["5", 0]
         result = asyncio.run(execution.validate_prompt(str(i), graph, ["3"]))
         assert result[0] and list(result[2]) == ["3"], result
         worker.execute(deepcopy(graph), str(i), {"extra_pnginfo": {"workflow": {"nodes": []}}}, ["3"])
@@ -34,6 +38,7 @@ with tempfile.TemporaryDirectory() as root:
             images = worker.history_result["outputs"]["3"]["images"]
             assert len(images) == 2
             with Image.open(Path(root)/images[0]["subfolder"]/images[0]["filename"]) as img:
+                assert img.width == (24 if i == 2 else 16)
                 assert "workflow" in img.info and "prompt" in img.info
     from sz_toolkit.modules.production.files import operate
     base = dict(session="a"*32, scene="b"*32, slot="c"*32, filename=images[0]["filename"])

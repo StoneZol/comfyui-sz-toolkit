@@ -46,6 +46,30 @@ def check_autocomplete(ac):
     assert ac.suggestions("pos", "blue ")["words"] == []
 
 
+    import io, zipfile
+    from sz_toolkit.modules.prompt.tag_import import import_tags
+    data = io.BytesIO()
+    with zipfile.ZipFile(data,"w") as archive:
+        archive.writestr("tags/list.csv","name,category,count,aliases\nviolet_braid,0,500,alias\n")
+        archive.writestr("more.txt","gold_lace, summer_hat\nblue_lace")
+    result = import_tags("tags.zip",data.getvalue(),"pos")
+    assert result["tags"] == 4 and result["files"] == 2
+    assert import_tags("tags.zip",data.getvalue(),"pos")["added"] == 0
+    assert "braid" in ac.suggestions("pos","blue_br")["words"]
+    assert "violet_braid" not in ac.suggestions("pos","vio")["words"]
+    assert ac.suggestions("pos","violet br")["items"][0]["text"] == "violet_braid"
+    assert not matches("pos","alias")
+    assert not ac.suggestions("pos","violet_")["words"]
+    assert import_tags("negative.txt",b"bad_fingers","neg")["added"] > 0
+    assert "fingers" not in ac.suggestions("pos","fi")["words"]
+    try:
+        import_tags("bad.zip",b"bad","pos")
+    except zipfile.BadZipFile:
+        pass
+    else:
+        raise AssertionError("Invalid archive accepted")
+
+
 def check_stack(pack, nodes, root):
     from unittest.mock import patch
     from safetensors.torch import save_file
@@ -288,9 +312,16 @@ def check(directory):
                        ("SZCLIPLoader", native.CLIPLoader), ("SZVAELoader", native.VAELoader),
                        ("SZDiffusionModelLoader", native.UNETLoader)]:
         loader = nodes[name]
-        assert loader is not base and loader.INPUT_TYPES() == base.INPUT_TYPES()
+        spec = loader.INPUT_TYPES()
+        assert spec["optional"].pop("producer") == ("SZ_PROJECT",)
+        if not spec["optional"] and "optional" not in base.INPUT_TYPES():
+            del spec["optional"]
+        assert spec == base.INPUT_TYPES()
         assert loader.RETURN_TYPES == base.RETURN_TYPES
-        assert getattr(loader, loader.FUNCTION) is getattr(base, base.FUNCTION)
+        from unittest.mock import patch
+        with patch.object(base, base.FUNCTION) as load:
+            getattr(loader(), loader.FUNCTION)(producer="project", name="example")
+            load.assert_called_once_with(name="example")
     check_stack(pack, nodes, Path(directory))
     db = pack.modules.prompt.routes.db
     check_autocomplete(db.autocomplete)

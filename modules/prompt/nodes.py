@@ -88,6 +88,7 @@ class SZPromptManager:
                 "external_pos": ("STRING", {"forceInput": True, "default": ""}),
                 "external_neg": ("STRING", {"forceInput": True, "default": ""}),
                 "lora_stack": _STACK,
+                "producer": ("SZ_PROJECT",),
             }),
             "hidden": {
                 "blocks_data": ("STRING", {"default": "[]"}),

@@ -1,3 +1,4 @@
+import { tagImportControl } from "./tag_import.js";
 import { app } from "../../../../scripts/app.js";
 import { getUiPrefs, updateUiPrefs, rebuildAutocomplete } from "./api.js";
 
@@ -154,6 +155,12 @@ export const promptSettings = Object.entries(globalToggles).map(([key, name]) =>
     window.dispatchEvent(new CustomEvent(UI_PREFS_EVENT, { detail: { key } }));
   },
 }));
+
+promptSettings.push({
+  id: settingId("importTags"), name:"Import autocomplete tags",
+  category:["SZ Toolkit","Prompt Manager","Import autocomplete tags"],
+  type:tagImportControl,defaultValue:""
+});
 
 export function getUiPref(key) {
   if (Object.hasOwn(globalToggles, key)) {

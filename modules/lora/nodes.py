@@ -158,6 +158,7 @@ class SZLoRALoader:
                 # which calls load_lora_for_models(model, None, ..., strength_clip=0)
                 # - clip=None is an explicitly supported case, not a hack).
                 "clip": ("CLIP",),
+                "producer": ("SZ_PROJECT",),
             },
             "hidden": {"unique_id": "UNIQUE_ID"},
         }
@@ -186,7 +187,7 @@ class SZLoRALoader:
             files.append((path, stat.st_size, stat.st_mtime_ns) if stat else None)
         return str(files)
 
-    def load_loras(self, model, loras_data, clip=None, unique_id=None):
+    def load_loras(self, model, loras_data, clip=None, unique_id=None, producer=None):
         try:
             entries = stack_entries(loras_data)
         except (ValueError, TypeError):

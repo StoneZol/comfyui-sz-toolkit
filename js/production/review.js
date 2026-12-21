@@ -5,7 +5,7 @@ import {api} from "../../../scripts/api.js";
 import {openDialog} from "../dialog.js";
 import {el,button} from "./ui.js";
 import {row,text,label,note,input,check,select} from "./editor.js";
-import {images,flag,markScene} from "./project.js";
+import {frameCount,plannedSlots,assignCover,images,flag,markScene,storyboard,moveShot,resetStory,productionFolder} from "./project.js";
 import {defaults,operation,discard,exportFiles,clearSession,blocked} from "./files.js";
 
 export function imageURL(f,small=false){
@@ -38,13 +38,13 @@ function actions(item,update) {
 
 export function previewCovers(scenes,start=0){
   const items=scenes.filter(s=>s.cover).map(scene=>{
-    const original=scene.slots.flatMap(slot=>slot.takes??[]).find(f=>f.filename===scene.coverSource);
+    const original=(scene.slots??[]).flatMap(slot=>slot.takes??[]).find(f=>f.filename===scene.coverSource);
     return {scene,file:original??scene.cover};
   });
   if(items.length)gallery(items,start);
 }
 
-function gallery(items,index,update,dirty) {
+function gallery(items,index,update,dirty,story=false) {
   const covers=!update;
   const abort=new AbortController();
   openDialog({module:"Production",nested:true,title:"Gallery",onClose(){abort.abort();update?.();},render(body,dialog){
@@ -73,9 +73,14 @@ function gallery(items,index,update,dirty) {
     function paint(){
       bar.replaceChildren(button("‹",()=>step(-1)),note((index+1)+" / "+items.length),button("›",()=>step(1)),
         button("−",()=>zoom((scale||1)-.25)),button("Fit",()=>zoom(0)),button("+",()=>zoom(scale?scale+.25:1)),
-        ...(covers?[]:[text(""),actions(items[index],()=>{dirty();paint();})]));
+        ...(covers?[]:[text(""),story?button("Unapprove",()=>{
+          flag(items[index],"approve");
+          dirty();
+          items.splice(index,1);
+          if(items.length)step(0);else dialog.close();
+        }):actions(items[index],()=>{dirty();paint();})]));
     }
-    img.title="Close preview";img.onclick=()=>dialog.close();
+    viewport.title="Close preview";viewport.onclick=()=>dialog.close();
     document.addEventListener("keydown",event=>{
       if(!["ArrowLeft","ArrowRight"].includes(event.key))return;
       event.stopPropagation();event.preventDefault();step(event.key==="ArrowLeft"?-1:1);
@@ -98,6 +103,87 @@ export async function begin(q,failedOnly,redraw) {
   q.start(failedOnly);
 }
 
+function showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resize}){
+  const reader=view.reader;
+  const open=i=>gallery(approved.slice(),i,redraw,dirty,true);
+  const empty=[...groups.values()].filter(group=>!group.length).length;
+  const galleryButton=button("Gallery",()=>open(0));
+  galleryButton.disabled=!approved.length;
+  const nav=row(label("Storyboard"),text(approved.length+" approved · "+empty+" empty scenes"),
+    pick("Grid",()=>view.reader=false,!reader),pick("Reader",()=>view.reader=true,!!reader),
+    ...(!reader?[act("−",()=>resize(-40),"",view.zoom===minSize),act("+",()=>resize(40),"",view.zoom===maxSize)]:[]),
+    galleryButton,act("Reset order",()=>{
+      if(confirm("Restore scene and frame order for the whole storyboard?"))resetStory(p);
+    }));
+  nav.classList.add("story-nav");
+  main.append(nav);
+  if(!reader)main.append(note("Drag to reorder or drop on a scene heading to append. Source opens the original scene. Save approved follows this order."));
+  let dragging=null,number=0,highlight;
+  function clear(){
+    if(highlight)delete highlight.dataset.drop;
+    highlight=null;
+  }
+  function dropZone(node,scene,item){
+    const edge=e=>!item?"end":e.clientX<node.getBoundingClientRect().left+node.offsetWidth/2?"before":"after";
+    node.ondragover=e=>{
+      if(!dragging)return;
+      e.preventDefault();e.stopPropagation();
+      clear();highlight=node;
+      node.dataset.drop=edge(e);
+      e.dataTransfer.dropEffect="move";
+    };
+    node.ondragleave=e=>{if(highlight===node&&!node.contains(e.relatedTarget))clear();};
+    node.ondrop=e=>{
+      if(!dragging)return;
+      e.preventDefault();e.stopPropagation();
+      clear();
+      const list=groups.get(scene.id);
+      const before=item&&edge(e)==="after"?list[list.indexOf(item)+1]:item;
+      if(dragging!==item)moveShot(p,dragging,scene.id,before?.file);
+      dragging=null;
+      redraw();
+    };
+  }
+  for(const [i,scene] of p.scenes.entries()){
+    const list=groups.get(scene.id);
+    const section=el("div","story-group"+(list.length?"":" empty"));
+    const heading=row(label(String(i+1).padStart(2,"0")),el("strong","grow",scene.name),
+      note(list.length?list.length+" shots":"No shots"),act("Edit scene →",()=>edit(scene)));
+    heading.classList.add("story-heading");
+    section.append(heading);
+    if(!reader)dropZone(section,scene);
+    const grid=el("div",reader?"story-reader":"grid");
+    grid.style.setProperty("--thumb",view.zoom+"px");
+    section.append(grid);
+    main.append(section);
+    for(const item of list){
+      const index=number++;
+      const card=el("div","review-card story-card");
+      const preview=button("",()=>open(index),"open-image");
+      const img=reader?el("img","szp-art"):thumb(item,p);
+      if(reader){img.loading="lazy";img.alt=item.scene.name;img.src=imageURL(item.file);}
+      img.draggable=false;
+      preview.append(img);
+      preview.title="Open gallery";
+      const source=act("Source",()=>edit(item.scene));
+      source.title=item.scene.name+" · Frame "+(item.frame+1)+" · Pass "+item.pass;
+      card.append(preview,row(el("span","story-number",String(index+1).padStart(3,"0")),
+        text("Frame "+(item.frame+1)),source,act("Unapprove",()=>flag(item,"approve"))));
+      if(!reader){
+        card.draggable=true;
+        card.ondragstart=e=>{
+          dragging=item;
+          e.dataTransfer.effectAllowed="move";
+          e.dataTransfer.setData("text/plain",item.file.filename);
+        };
+        card.ondragend=()=>{dragging=null;clear();};
+        dropZone(card,scene,item);
+      }
+      grid.append(card);
+    }
+  }
+}
+
 const thumbKey="SZToolkit.BatchSaver.thumbnailSize";
 const minSize=135,maxSize=440;
 export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
@@ -112,19 +198,24 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
     try{localStorage.setItem(thumbKey,String(view.zoom));}catch{}
   }
   const p=q.p, all=images(p), local=all.filter(item=>item.scene===s);
-  const approved=all.filter(i=>i.approved&&!i.file.deleted);
+  const groups=storyboard(p,all);
+  const approved=[...groups.values()].flat();
   const selected=all.filter(i=>i.file.selected&&!i.file.deleted);
   const removed=all.filter(i=>i.file.deleted);
   const unknown=all.length-approved.length-removed.length;
+  main.append(row(pick("Review",()=>view.story=false,!view.story),
+    pick("Storyboard",()=>view.story=true,!!view.story)));
+  if(view.story)showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resize});
+  else {
   const filtered=local.filter(i=>view.filter==="All"||(
     view.filter==="Approved"?i.approved:view.filter==="Marked"?i.file.deleted:!i.approved&&!i.file.deleted));
   const order=filtered.slice().sort((a,b)=>b.pass-a.pass);
-  const ready=!s.slots.some(v=>["Pending","Failed"].includes(v.status)||v.request||v.remaining);
+  const ready=s.enabled!==false&&!plannedSlots(s).some(v=>["Pending","Failed"].includes(v.status)||v.request||v.remaining);
   const next=check("Generate another batch",!!s.nextBatch,()=>{markScene(s);redraw();});
   next.classList.add("next-batch");
   next.querySelector("input").disabled=!!q.active||!ready||q.filesBusy;
   main.append(row(el("h2","grow",s.name),act("Edit scene →",edit)),
-    row(next,note(s.slots.length+" frame"+(s.slots.length===1?"":"s")+" × "+(s.repeats??1)+" run"+((s.repeats??1)===1?"":"s"))),
+    row(next,note(s.enabled===false?"Scene disabled":frameCount(s)+" frame"+(frameCount(s)===1?"":"s"))),
     row(...["All","Review","Approved","Marked"].map(f=>pick(f,()=>view.filter=f,view.filter===f)),
       text(""),act("−",()=>resize(-40),"",view.zoom===minSize),act("+",()=>resize(40),"",view.zoom===maxSize)));
   if(!order.length)main.append(note(local.length?"No matching images.":"Run this scene in Producer to see the first batch."));
@@ -150,10 +241,15 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
     const selectFile=check("Frame "+(item.frame+1),!!file.selected,v=>{file.selected=v;redraw();});
     selectFile.querySelector("input").disabled=!!file.deleted;
     const cover=button(s.coverSource===file.filename?"✓ Cover":"Cover",async()=>{
+      if(q.filesBusy)return;
+      q.filesBusy=true;
+      redraw();
       try{
         const copy=await operation(p,item,"cover");
-        s.cover=copy;s.coverSource=file.filename;redraw();
-      }catch(e){alert(e.message);}
+        assignCover(p,s,copy,file.filename);
+        q.fileStatus=p.coverBinding?.sceneIds.includes(s.id)?"Cover saved to the production template.":"Cover set. Save or update the production to keep this scene in the library.";
+      }catch(e){alert("Could not save cover. "+e.message);}
+      finally{q.filesBusy=false;redraw();}
     });
     cover.disabled=file.deleted||q.filesBusy||s.coverSource===file.filename;
     const original=el("a","","PNG ↗");
@@ -162,7 +258,22 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
     grid.append(card);
   });
 
+  }
   const settings=p.exportSettings??={...defaults};
+  const destination=()=>productionFolder(settings.folder,p.name);
+  const preview=note("");
+  preview.className="destination-preview";
+  const token="{production}";
+  const appendName=button("+ "+token,()=>{
+    settings.folder=[settings.folder.trim().replace(/[\\/]+$/,""),token].filter(Boolean).join("/");
+    redraw();
+  });
+  const updatePreview=()=>{
+    preview.textContent="output/"+destination();
+    appendName.disabled=settings.folder.includes(token);
+  };
+  view.updateDestination=updatePreview;
+  updatePreview();
   const paths=button("Load path preset",()=>openDialog({
     module:"Production",title:"Path presets",width:560,nested:true,
     render(host,dialog){
@@ -172,7 +283,7 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
         apply:value=>{
           const parts=value.replaceAll("\\","/").split("/");
           const prefix=[];
-          while(parts.length>1&&parts[0]&&!/[{%]/.test(parts[0]))prefix.push(parts.shift());
+          while(parts.length>1&&parts[0]&&(!/[{%]/.test(parts[0])||parts[0]===token))prefix.push(parts.shift());
           if(prefix.length)settings.folder=prefix.join("/");
           settings.pattern=parts.join("/");
           redraw();
@@ -180,11 +291,16 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
       });
     }
   }),"grow");
-  const browse=button("Browse",()=>browseOutput(settings.folder,folder=>{
-    settings.folder=folder;redraw();
-  }));
+  const browse=button("Browse",()=>{
+    const parts=settings.folder.trim().replaceAll("\\","/").split("/");
+    const i=parts.findIndex(v=>v.includes(token));
+    const suffix=i<0?"":parts.splice(i).join("/");
+    browseOutput(parts.join("/"),folder=>{
+      settings.folder=[folder,suffix].filter(Boolean).join("/");redraw();
+    });
+  });
   const reveal=button("Open Output Folder",async()=>{
-    const folder=settings.folder.trim().replaceAll("\\","/");
+    const folder=destination();
     if(folder&&(folder.toLowerCase().startsWith(".sz-production")||
       folder.split("/").some(part=>!part||part==="."||part===".."||/[{}%:*?"<>|]/.test(part))))
       return alert("Choose a relative folder inside output, for example Approved/Portraits.");
@@ -195,8 +311,9 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
     host.classList.add("szm-detail");
     for(const [title,description] of [
       ["Review each pass","Open a preview to browse with the arrow keys. Approve keeps an image for export. Delete marks a working copy for removal at the next confirmed run."],
-      ["Export","Save approved exports all approved images. Save selected exports your selection. Both keep the working originals."],
+      ["Export","Save approved exports all approved images in Storyboard order. Save selected exports your selection. Both keep the working originals."],
       ["Output folder","Browse opens the folder picker under ComfyUI output. Click a folder to enter it, use New folder to create a subfolder, then Select folder. An empty destination means output itself. Put dynamic subfolders in the filename pattern."],
+      ["Production folder","Use Approved/{production} in Folder to create a subfolder named after the current production. Browse changes the base folder. Remove {production} for a fixed path."],
       ["Filename pattern","Try {date:%Y-%m-%d}/{seed}_{counter:04d}. A sequence number is added when the pattern omits {counter}. Existing files are never overwritten."],
       ["Numbering","{counter} starts at 00001. Use {counter:03d} for 001. The file extension is added automatically."],
       ["Export batch","{batch_index} or {batch_num} counts from 1. {batch_size} is the number of images in this export. {batch} gives 1-of-4, 2-of-4, etc. and is empty for one image."],
@@ -214,7 +331,7 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
     }
   }}));
   side.append(label("Batch export"),note(approved.length+" approved · "+selected.length+" selected · "+removed.length+" marked for deletion"),
-    el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;dirty();}),browse),row(reveal,info),row(paths),
+    el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;updatePreview();dirty();}),browse),row(appendName,preview),row(reveal,info),row(paths),
     el("div","caption","Filename pattern"),row(input("Pattern",settings.pattern,v=>{settings.pattern=v;dirty();})),
     row(text("Format"),select("Format",["png","jpg","webp","avif","tiff"],settings.format,v=>{settings.format=v;redraw();})));
   for(const [key,name] of settings.format==="png"?[["compression","Compression"]]:[["quality","Quality"],["effort","Effort"]]){
@@ -228,20 +345,21 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
   async function save(items,final=false) {
     if(blocked(q))return;
     if(final&&unknown)return alert("Approve or mark "+unknown+" undecided images for deletion first.");
-    const msg="Save "+items.length+" images to output/"+settings.folder+"?";
+    const folder=destination();
+    const msg="Save "+items.length+" images to output/"+folder+"?";
     if(!confirm(final?msg+" Remove "+removed.length+" marked files and clear the entire current production after verification?":msg))return;
     q.filesBusy=true;
     const report=v=>{status.textContent=q.fileStatus=v;};
     redraw();
     try{
       const progress=v=>{report(v);side.querySelector(".notice")?.replaceChildren(v);};
-      await exportFiles(p,items,{...settings},progress,dirty);
+      await exportFiles(p,items,{...settings,folder},progress,dirty);
       if(final){
         await discard(p,all,dirty);
         reset();
         clearSession(q);
         report("Production cleared. Exported files are safe.");
-      } else report("Saved "+items.length+" to output/"+settings.folder);
+      } else report("Saved "+items.length+" to output/"+folder);
     }catch(e){report(e.message);alert(e.message);}
     finally{q.filesBusy=false;q.render?.();dirty();}
   }

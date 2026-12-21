@@ -3,8 +3,76 @@ export function uid(){
 }
 export const slot=()=>({id:uid(),status:"Pending",takes:[],index:0});
 export function scene(name="Scene 01",from={}) {
-  return {id:uid(),name,notes:from.notes??"",repeats:from.repeats??1,overrides:JSON.parse(JSON.stringify(from.overrides??{})),cover:from.cover,
-    slots:Array.from({length:from.slots?.length||1},slot)};
+  return {id:uid(),name,enabled:from.enabled!==false,customFrames:from.customFrames??(from.runOverrides?.frames||from.runOverrides?.repeats||undefined),notes:from.notes??"",overrides:JSON.parse(JSON.stringify(from.overrides??{})),cover:from.cover,
+    slots:Array.from({length:frameCount(from)},slot)};
+}
+export function productionFolder(folder,name){
+  // A production name is always one path component, even if it contains slashes.
+  let part=String(name??"").trim().replace(/[\\/:*?"<>|{}%\x00-\x1f]+/g,"_")
+    .replace(/^[ .]+/,"").slice(0,120).replace(/[ .\uD800-\uDBFF]+$/,"");
+  if(!part)part="Untitled";
+  if(/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(part))part="_"+part;
+  return folder.trim().replaceAll("\\","/").replaceAll("{production}",()=>part);
+}
+export function frameCount(s){
+  return s.frames??((s.slots?.length||1)*(s.repeats??1));
+}
+export function sharedFrames(p){
+  return p.sharedFrames??((p.sharedRuns?.frames??1)*(p.sharedRuns?.repeats??1));
+}
+export function customFrames(p,s){
+  return s.customFrames??(!!s.runOverrides?.frames||!!s.runOverrides?.repeats||frameCount(s)!==sharedFrames(p));
+}
+// Keep the slots beyond the current plan for review, export and later re-enabling.
+export function plannedSlots(s){
+  return s.slots.slice(0,s.frames??s.slots.length);
+}
+function resize(s,n){
+  if(s.nextBatch){
+    markScene(s);
+    s.frames=n;
+    while(s.slots.length<n)s.slots.push(slot());
+    markScene(s);
+    return;
+  }
+  s.frames=n;
+  while(s.slots.length<n)s.slots.push(slot());
+}
+export function newScene(p,name){
+  const s=scene(name);
+  resize(s,sharedFrames(p));
+  return s;
+}
+export function setFrames(p,s,n){
+  if(n!==null&&(!Number.isInteger(n)||n<1))throw Error("Invalid frame count");
+  if(s){
+    s.customFrames=n!==null;
+    resize(s,n??sharedFrames(p));
+  }else{
+    for(const item of p.scenes){
+      item.customFrames=customFrames(p,item);
+      if(!item.customFrames)resize(item,n);
+    }
+    p.sharedFrames=n;
+  }
+}
+// Legacy repeated runs share a disk slot. Keep its ID and all takes there.
+// Extra completed runs occupy review positions and never resubmit on load.
+function normalizeFrames(p){
+  for(const s of p.scenes){
+    const repeats=s.repeats??1;
+    if(repeats>1){
+      s.slots=s.slots.flatMap(v=>{
+        const left=remaining(s,v);
+        const extra=Array.from({length:repeats-1},(_,i)=>({
+          ...slot(),status:i<left-1?v.status:"Review",priorStatus:v.priorStatus
+        }));
+        delete v.remaining;
+        return [v,...extra];
+      });
+    }
+    delete s.repeats;
+  }
 }
 export function project() {
   return {id:uid(),name:"New production",overrides:{},scenes:[scene()],autoSkip:false,errors:[],seeds:{}};
@@ -14,6 +82,37 @@ export function images(p) {
     scene,slot,frame,file,pass:file.pass??1,
     approved:file.approved??(slot.status==="Approved"&&slot.index===i)
   }))));
+}
+// Placement belongs to the edit. The original scene and slot still own the PNG.
+export function storyboard(p,all=images(p)){
+  const buckets=new Map(p.scenes.map(s=>[s.id,[]]));
+  for(const item of all){
+    if(!item.approved||item.file.deleted)continue;
+    const target=buckets.get(item.file.storyScene)??buckets.get(item.scene.id);
+    target.push(item);
+  }
+  for(const group of buckets.values())
+    group.sort((a,b)=>(a.file.storyRank??Infinity)-(b.file.storyRank??Infinity));
+  return buckets;
+}
+export function moveShot(p,item,dest,before=null){
+  const groups=storyboard(p);
+  const target=groups.get(dest);
+  if(!target||item.file===before)return;
+  const from=[...groups.values()].find(group=>group.some(v=>v.file===item.file));
+  if(!from)return;
+  from.splice(from.findIndex(v=>v.file===item.file),1);
+  const index=before?target.findIndex(v=>v.file===before):target.length;
+  if(index<0)return;
+  target.splice(index,0,item);
+  item.file.storyScene=dest;
+  target.forEach((v,i)=>v.file.storyRank=i);
+}
+export function resetStory(p){
+  for(const {file} of images(p)){
+    delete file.storyScene;
+    delete file.storyRank;
+  }
 }
 export function flag(item,action) {
   const {file,slot}=item;
@@ -31,14 +130,15 @@ export function flag(item,action) {
 export function markScene(scene) {
   const current=scene.nextBatch;
   scene.nextBatch=!current;
-  for(const slot of scene.slots) {
+  for(const slot of current?scene.slots:plannedSlots(scene)) {
+    if(current&&slot.status!=="Retake")continue;
     if(current)slot.status=slot.priorStatus??"Review";
     else {slot.priorStatus=slot.status;slot.status="Retake";}
     if(current)delete slot.priorStatus;
   }
 }
 export function stats(p) {
-  const slots=p.scenes.flatMap(s=>s.slots);
+  const slots=p.scenes.filter(s=>s.enabled!==false).flatMap(plannedSlots);
   const count=status=>slots.filter(slot=>slot.status===status).length;
   const list=images(p);
   return {total:slots.length, files:list.length,approved:list.filter(i=>i.approved).length, retake:count("Retake"),
@@ -58,9 +158,23 @@ export function sourceFor(node) {
   return null;
 }
 
+export function wiredTo(n,producer) {
+  if(!producer || n?.graph!==producer.graph || [2,4].includes(n.mode))return false;
+  const slot=n.inputs?.findIndex(i=>i.name==="producer"&&i.type==="SZ_PROJECT")??-1;
+  return slot>=0 && n.inputs[slot].link!=null && sourceFor(n.getInputNode?.(slot))===producer;
+}
+
+export function controls(producer,p,s) {
+  const values=effective(p,s);
+  const nodes=producer.graph?.nodes??producer.graph?._nodes??[];
+  return Object.fromEntries(nodes.filter(n=>values[n.id]?.type===(n.comfyClass??n.type)&&wiredTo(n,producer))
+    .map(n=>[n.id,values[n.id]]));
+}
+
 // Keep run state separate from the plan and completed takes. One in-flight prompt per producer.
 export class Queue {
   constructor(plan,submit,changed) {
+    normalizeFrames(plan);
     for(const item of images(plan))item.file.approved??=item.approved;
     this.p=plan;
     this.submit=submit;
@@ -73,7 +187,7 @@ export class Queue {
   get active(){return this.jobs[0];}
   start(failedOnly=false) {
     if(this.busy||this.active) return;
-    this.jobs=scheduled(this.p,failedOnly).flatMap(scene=>scene.slots.flatMap(slot=>
+    this.jobs=scheduled(this.p,failedOnly).flatMap(scene=>plannedSlots(scene).flatMap(slot=>
       (failedOnly?slot.status==="Failed":["Pending","Retake","Failed"].includes(slot.status))?[{scene,slot}]:[]));
     if(!this.active) return;
     for(const scene of new Set(this.jobs.map(j=>j.scene))) {
@@ -93,14 +207,14 @@ export class Queue {
     this.state=this.busy?"Pausing":"Paused";
     this.changed();
   }
-  reset() {
+  reset(notify=true) {
     if(this.busy) return;
     this.jobs=[];
     this.total=this.done=0;
     this.state="Idle";
     this.error=null;
     this.p.errors=[];
-    this.changed();
+    if(notify)this.changed();
   }
   skip() {
     if(this.busy||!this.active) return;
@@ -147,8 +261,9 @@ export class Queue {
 }
 // A production owns shared values. A scene only stores the differences.
 export function effective(p,s) {
-  const merged={...p.overrides};
+  const merged=Object.fromEntries(Object.entries(p.overrides).filter(([,v])=>v.enabled!==false));
   for(const [id,local] of Object.entries(s.overrides)) {
+    if(local.enabled===false){delete merged[id]; continue;}
     const shared=merged[id];
     const part=local.type==="SZPromptManager"?"groups":local.type==="SZValuePresets"?"fields":null;
     merged[id]=part&&shared?.type===local.type
@@ -161,20 +276,77 @@ export function remaining(s,v) {
   return v.remaining??s.repeats??1;
 }
 function scheduled(p,failedOnly=false){
-  const marked=p.scenes.filter(s=>s.nextBatch);
-  return marked.length&&!failedOnly?marked:p.scenes;
+  const active=p.scenes.filter(s=>s.enabled!==false);
+  const marked=active.filter(s=>s.nextBatch);
+  return marked.length&&!failedOnly?marked:active;
 }
 export function runCount(p){
-  return scheduled(p).reduce((n,s)=>n+s.slots.reduce((a,v)=>a+remaining(s,v),0),0);
+  return scheduled(p).reduce((n,s)=>n+plannedSlots(s).reduce((a,v)=>a+remaining(s,v),0),0);
 }
+export const libraryKey="SZToolkit.Production.presets.v1";
+
+// Map runtime IDs to the saved scene positions once, before any local reordering.
+// A new preset revision gets its own ID so stale sessions cannot edit a replacement.
+export function bindCovers(p,entry){
+  p.coverBinding={id:entry.presetId,sceneIds:p.scenes.map(s=>s.id)};
+}
+
+export function assignCover(p,s,cover,source,storage=localStorage){
+  const binding=p.coverBinding;
+  const index=binding?.sceneIds.indexOf(s.id)??-1;
+  if(binding?.id&&index>=0){
+    const presets=JSON.parse(storage.getItem(libraryKey)??"[]");
+    const saved=presets.find(v=>v.full&&v.presetId===binding.id)?.scenes[index];
+    if(!saved)throw Error("The linked template changed or was deleted. Save the production again before setting its cover.");
+    saved.cover=cover;
+    storage.setItem(libraryKey,JSON.stringify(presets));
+  }
+  s.cover=cover;
+  s.coverSource=source;
+}
+
 export function templatePlan(p){
-  return JSON.parse(JSON.stringify({name:p.name,autoSkip:p.autoSkip,overrides:p.overrides??{},
-    scenes:p.scenes.map(s=>({name:s.name,notes:s.notes??"",cover:s.cover,repeats:s.repeats??1,
-      overrides:s.overrides,slots:s.slots.map(()=>({}))}))}));
+  return JSON.parse(JSON.stringify({name:p.name,sharedFrames:sharedFrames(p),exportSettings:p.exportSettings,autoSkip:p.autoSkip,overrides:p.overrides??{},
+    scenes:p.scenes.map(s=>({name:s.name,enabled:s.enabled!==false,customFrames:customFrames(p,s),frames:frameCount(s),notes:s.notes??"",cover:s.cover,
+      overrides:s.overrides}))}));
 }
 export function fromPlan(plan) {
-  return {...project(),name:plan.name,autoSkip:!!plan.autoSkip,
+  return {...project(),name:plan.name,sharedFrames:sharedFrames(plan),
+    exportSettings:plan.exportSettings?{...plan.exportSettings}:undefined,autoSkip:!!plan.autoSkip,
     overrides:JSON.parse(JSON.stringify(plan.overrides??{})),scenes:plan.scenes.map(s=>scene(s.name,s))};
+}
+
+// Park sessions separately from reusable presets. Never duplicate image bytes.
+const parkedKey="SZToolkit.Production.parked.v1";
+export function parkedSessions(storage=localStorage) {
+  const list=JSON.parse(storage.getItem(parkedKey)??"[]");
+  if(!Array.isArray(list))throw Error("Invalid session list");
+  return list;
+}
+export function forgetSession(id,storage=localStorage){
+  storage.setItem(parkedKey,JSON.stringify(parkedSessions(storage).filter(item=>item.plan.id!==id)));
+}
+export function switchProduction(q,next,storage=localStorage){
+  if(q.active||q.busy||q.filesBusy||q.p.scenes.some(s=>s.slots.some(v=>v.request)))
+    throw Error("Finish the current job and reset the queue before switching.");
+  const parked=parkedSessions(storage);
+  const target=typeof next==="string"?parked.find(item=>item.plan.id===next):next;
+  if(!target?.plan?.scenes?.length)throw Error("Session no longer available.");
+  const p=q.p;
+  const keep=parked.filter(item=>item.plan.id!==p.id&&item.plan.id!==target.plan.id);
+  if(images(p).length)keep.unshift({plan:p,index:q.index??0,editing:q.editing,category:q.category,saved:Date.now()});
+  // Write before changing the live project so quota failures leave it untouched.
+  if(parked.length||keep.length)storage.setItem(parkedKey,JSON.stringify(keep));
+  for(const key of Object.keys(p))delete p[key];
+  Object.assign(p,target.plan);
+  normalizeFrames(p);
+  q.editing=target.editing??null;
+  q.category=target.category??"";
+  q.index=Math.min(target.index??0,p.scenes.length-1);
+  q.fileStatus="";
+  const errors=p.errors;
+  q.reset(false);
+  p.errors=errors;
 }
 
 export function promptGroups(base,spec,strict=false) {

@@ -279,32 +279,13 @@ function isWordItem(item) {
  * `white `   → { head: "white", lastWord: "", multi: true }
  */
 function splitLastWord(prefix) {
-    const leading = String(prefix || "").replace(/^\s+/, "");
-    const trailingSpace = /\s$/.test(leading);
-    const collapsed = leading.replace(/\s+/g, " ").replace(/\s+$/, "");
-    const parts = collapsed ? collapsed.split(" ") : [];
-    if (!parts.length) {
-        return { head: "", lastWord: "", multi: false };
-    }
-    if (trailingSpace) {
-        return { head: collapsed, lastWord: "", multi: true };
-    }
-    if (parts.length === 1) {
-        return { head: "", lastWord: parts[0], multi: false };
-    }
-    return {
-        head: parts.slice(0, -1).join(" "),
-        lastWord: parts[parts.length - 1],
-        multi: true,
-    };
+    const text = prefix.trimStart();
+    const lastWord = text.match(/[^\s_]*$/u)[0];
+    return {head:text.slice(0,text.length-lastWord.length),lastWord};
 }
 
 function glueHeadWord(head, word) {
-    const h = String(head || "").trim();
-    const w = String(word || "").trim();
-    if (!h) return w;
-    if (!w) return h;
-    return `${h} ${w}`;
+    return head + word.trim();
 }
 
 async function saveSegmentToLib(side, text) {

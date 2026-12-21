@@ -4,6 +4,9 @@ import {setTimeout as wait} from "node:timers/promises";
 import {completions} from "../js/prompt/pc/completions.js";
 
 const models=[{filename:"Looks/Anime/portrait.safetensors",trained_words:["white hair, blue hat","Hair"],user_groups:["glowing halo"]}];
+const underscored=completions({head:"red_",lastWord:"ha",needle:"red_ha",wordNeedle:"ha"},
+  {},[{trained_words:["red_hair"]}]);
+assert.deepEqual(underscored.map(i=>i.text),["hair","red_hair","ha","red_ha"]);
 const items=completions({head:"blue",lastWord:"ha",needle:"blue ha",wordNeedle:"ha"},
   {words:["hair"],items:[{text:"blue haze"}]},models);
 assert.deepEqual(items.map(i=>i.text),["hair","hat","halo","blue haze","blue hat","ha","blue ha"]);
@@ -52,6 +55,9 @@ async function type(text){
   return document.body.children.find(n=>n.className==="szpc-ac-popup").children;
 }
 const tab=()=>area.fire("keydown",{key:"Tab"});
+await type("portrait, blue_ha");
+tab();
+assert.equal(area.value,"portrait, blue_hair");
 await type("portrait, blue ha");
 tab();
 assert.equal(area.value,"portrait, blue hair");

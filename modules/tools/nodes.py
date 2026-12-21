@@ -38,6 +38,7 @@ class SZValuePresets:
     @classmethod
     def INPUT_TYPES(cls):
         return {
+            "optional": {"producer": ("SZ_PROJECT",)},
             "required": {
                 "fields_json": ("STRING", {"default": '{"version":2,"fields":[]}', "multiline": True}),
             },
@@ -49,10 +50,10 @@ class SZValuePresets:
     CATEGORY = "SZ Toolkit/Tools"
 
     @classmethod
-    def IS_CHANGED(cls, fields_json):
+    def IS_CHANGED(cls, fields_json, producer=None):
         return fields_json
 
-    def get_values(self, fields_json):
+    def get_values(self, fields_json, producer=None):
         try:
             payload = json.loads(fields_json)
         except (TypeError, json.JSONDecodeError):

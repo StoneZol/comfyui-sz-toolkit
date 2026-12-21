@@ -3,7 +3,8 @@ import {begin,review,previewCovers,imageURL} from "./review.js";
 import {openDialog} from "../dialog.js";
 import {el,button,stylesForDemo} from "./ui.js";
 import {previewScene} from "./runner.js";
-import {scene,slot,stats,images,runCount,templatePlan,fromPlan} from "./project.js";
+import {blocked} from "./files.js";
+import {libraryKey,uid,bindCovers,project,parkedSessions,forgetSession,switchProduction,scene,newScene,frameCount,sharedFrames,customFrames,setFrames,plannedSlots,stats,images,runCount,templatePlan,fromPlan} from "./project.js";
 import {editor,row,text,note,label,input,check} from "./editor.js";
 
 const quantity=(n,unit)=>n+" "+unit+(n===1?"":"s");
@@ -26,7 +27,6 @@ function coverButton(scenes,cls,index=0){
   for(const s of production?covers.slice(0,4):[covers[index]])btn.append(thumb(s.cover));
   return btn;
 }
-const libraryKey="SZToolkit.Production.presets.v1";
 function loadPresets(){
   try{return JSON.parse(localStorage.getItem(libraryKey))??[];}catch{return [];}
 }
@@ -53,7 +53,7 @@ export function workspace(node,q,batch) {
       let viewKey="";
       function redraw(){
         positions.set(viewKey,panels.map(panel=>panel.scrollTop));
-        viewKey=batch+':'+global+':'+library+"-"+p.scenes[index].id;
+        viewKey=batch+":"+(batch&&view.story?(view.reader?"reader":"story"):"edit")+":"+global+':'+library+"-"+p.scenes[index].id;
         draw();
         panels.forEach((panel,i)=>panel.scrollTop=positions.get(viewKey)?.[i]??0);
         dirty();
@@ -71,9 +71,9 @@ export function workspace(node,q,batch) {
       function jump(i){global=false;library=false;index=q.index=i;view.filter="All";}
       function draw() {
         const s=p.scenes[index], a=stats(p);
-        const planLocked=!!q.active;
+        const planLocked=!!q.active||p.scenes.some(scene=>scene.slots.some(slot=>slot.request));
         body.inert=!!q.filesBusy;
-        const name=input("Production name",p.name,v=>{p.name=v;dirty();});
+        const name=input("Production name",p.name,v=>{p.name=v;if(batch)view.updateDestination?.();dirty();});
         bar.replaceChildren(pick("Producer",()=>batch=false,!batch),pick("Batch Saver",()=>{batch=true;global=false;},batch),name,
           ...(p.scenes.some(s=>s.cover)?[coverButton(p.scenes,"production-cover")]:[]),
           el("span","szm-pill",quantity(a.total,"frame")+" · "+quantity(runCount(p),"run")+" left"),
@@ -93,7 +93,7 @@ export function workspace(node,q,batch) {
           redraw();
         }
         p.scenes.forEach((item,i)=>{
-          const b=pick("",()=>jump(i),!global&&i===index,"scene");
+          const b=pick("",()=>{if(batch)view.story=false;jump(i);},!global&&i===index&&!(batch&&view.story),"scene");
           if(!batch&&!planLocked&&!q.busy&&p.scenes.length>1){
             const grip=el("span","scene-grip");
             grip.innerHTML=GRIP_ICON_SVG;
@@ -136,9 +136,14 @@ export function workspace(node,q,batch) {
           const head=el("strong","",number(i)+"  "+item.name);
           if(i===index)head.className="current-name";
           title.append(head,el("div","szm-muted",batch?approved+" / "+frames.length+" approved"+(item.nextBatch?" · Queued":""):
-            quantity(item.slots.length,"frame")+" × "+quantity(item.repeats??1,"run")));
+            quantity(frameCount(item),"frame")+" · "+(customFrames(p,item)?"Custom":"Shared")));
+          if(item.enabled===false){
+            title.append(el("small","Retake","Disabled"));
+            b.classList.add("disabled-scene");
+          }
+          if(batch&&view.story&&!approved)title.append(el("small","Retake","No approvals"));
           if(q.active?.scene===item) title.append(el("small","notice",q.state));
-          if(item.slots.some(v=>v.status==="Failed")) title.append(el("small","Retake","Skipped"));
+          if(plannedSlots(item).some(v=>v.status==="Failed")) title.append(el("small","Retake","Skipped"));
           if(item.cover){
             const image=thumb(item.cover);
             image.draggable=false;
@@ -149,9 +154,9 @@ export function workspace(node,q,batch) {
           b.append(title);rail.append(b);
         });
         main.replaceChildren();side.replaceChildren();
-        if(batch) review({q,s,main,side,act,pick,redraw,dirty,view,edit:()=>batch=false,
-          reset:()=>{q.editing=null;jump(0);library=false;batch=false;}});else {
-          rail.append(act("+ New scene",()=>{p.scenes.push(scene("Scene "+number(p.scenes.length)));jump(p.scenes.length-1);},"",planLocked));
+        if(batch) review({q,s,main,side,act,pick,redraw,dirty,view,edit:(target=s)=>{jump(p.scenes.indexOf(target));batch=false;view.story=false;},
+          reset:()=>{view.story=false;q.editing=null;jump(0);library=false;batch=false;}});else {
+          rail.append(act("+ New scene",()=>{p.scenes.push(newScene(p,"Scene "+number(p.scenes.length)));jump(p.scenes.length-1);},"",planLocked));
           produce(global?p:s,planLocked);
         }
         transport(a);
@@ -183,13 +188,46 @@ export function workspace(node,q,batch) {
           }));
         }
       }
+      function runFields(s,locked){
+        const fields=el("div","run-fields"+(global?" shared-runs":""));
+        const value=global?sharedFrames(p):frameCount(s);
+        const custom=!global&&customFrames(p,s);
+        if(!global){
+          const mode=row(pick("Shared",()=>setFrames(p,s,null),!custom,"grow"),
+            pick("Custom",()=>setFrames(p,s,value),custom,"grow"));
+          mode.inert=locked;
+          fields.append(mode);
+        }
+        const box=el("div","count-field");
+        const amount=input("Frames per scene",value,()=>{},"number");
+        amount.min=1;amount.max=999;
+        const apply=v=>{
+          const count=Math.max(1,Math.min(999,Math.floor(+v)||1));
+          if(count!==value)setFrames(p,global?null:s,count);
+          redraw();
+        };
+        amount.disabled=locked||(!global&&!custom);
+        amount.onchange=()=>apply(amount.value);
+        const minus=button("−",()=>apply(value-1)),plus=button("+",()=>apply(value+1));
+        minus.disabled=amount.disabled||value<=1;plus.disabled=amount.disabled||value>=999;
+        box.append(note(global?"Frames per scene":"Frames"),row(minus,amount,plus));
+        fields.append(box);
+        return fields;
+      }
       function produce(s,locked) {
         if(global) {
           main.append(row(label("All scenes"),text(""),note("Workflow → Shared → Scene")),
-            el("h2","","Shared settings"),note("Set the character, style or output parameters once. Scene edits have priority."));
+            el("h2","","Shared settings"),note("Set the character, style or output parameters once. Scene edits have priority."),
+            label("Generation defaults"),runFields(s,locked),
+            note("Applies to all scenes using Shared. Custom counts stay unchanged."));
         } else {
         const rename=input("Scene name",s.name,v=>{s.name=v;rail.querySelector(".current-name").textContent=number(index)+"  "+v;dirty();});
-        main.append(row(label("Scene "+number(index)),text(""),act("View results →",()=>batch=true)));
+        const toggle=act("",()=>s.enabled=s.enabled===false,"node-pick scene-enabled",locked||s.slots.some(v=>v.request));
+        toggle.setAttribute("role","switch");
+        toggle.setAttribute("aria-checked",String(s.enabled!==false));
+        toggle.append(el("span",""),el("span","",s.enabled===false?"Disabled":"Enabled"));
+        toggle.title="Include this scene in generation";
+        main.append(row(label("Scene "+number(index)),toggle,text(""),act("View results →",()=>{batch=true;view.story=false;})));
         const header=el("div","scene-header"), controls=el("div","stack scene-controls");
         header.append(controls);
         main.append(header);
@@ -209,34 +247,7 @@ export function workspace(node,q,batch) {
           act("Remove",()=>{
             if(confirm("Remove scene from the plan? Files stay on disk.")){p.scenes.splice(index,1);jump(Math.max(0,index-1));}
           },"",locked||p.scenes.length===1)));
-        const fields=el("div","run-fields");
-        const summary=el("div","run-summary");
-        function countField(title,value,change){
-          const box=el("div","count-field");
-          const amount=input(title,value,()=>{},"number");
-          amount.min=1;amount.max=999;
-          const apply=v=>{
-            const count=Math.max(1,Math.min(999,Math.floor(+v)||1));
-            if(count!==value)change(count);
-            redraw();
-          };
-          amount.disabled=locked;
-          amount.onchange=()=>apply(amount.value);
-          const minus=button("−",()=>apply(value-1)),plus=button("+",()=>apply(value+1));
-          minus.disabled=locked||value<=1;plus.disabled=locked||value>=999;
-          box.append(note(title),row(minus,amount,plus));
-          fields.append(box);
-        }
-        countField("Frames",s.slots.length,count=>{
-          if(s.slots.slice(count).some(v=>v.takes.length||v.request)){
-            alert("These frames already have results. Clone the scene first.");return;
-          }
-          s.slots.splice(count);
-          while(s.slots.length<count)s.slots.push(slot());
-        });
-        countField("Runs per frame",s.repeats??1,count=>s.repeats=count);
-        summary.append(note("Planned runs"),el("strong","",String(s.slots.length*(s.repeats??1))));
-        fields.append(summary);
+        const fields=runFields(s,locked);
         const details=el("div","scene-details");
         const notes=el("label","scene-notes");
         const area=el("textarea","");
@@ -246,7 +257,7 @@ export function workspace(node,q,batch) {
         notes.append(label("Scene notes"),area);
         details.append(fields,notes);
         controls.append(details);
-        main.append(note("Frames × runs per frame = workflow runs. Each run keeps the entire image batch. Completed frames stay unchanged."));
+        main.append(note("Each frame runs the workflow once. Reducing the count keeps existing images. Use Generate another batch in Batch Saver to repeat completed frames."));
         const preview=button("Preview on graph ↗",async()=>{
           preview.disabled=true;
           try{await previewScene(node,p,s);dialog.close();}
@@ -265,9 +276,10 @@ export function workspace(node,q,batch) {
             const i=presets.findIndex(v=>v.full&&v.name===q.editing.name&&v.category===q.editing.category);
             if(i<0)return alert("Original missing. Use Save production to create a preset.");
             if(!confirm("Update "+q.editing.name+" with the current shared settings and scenes?"))return;
-            presets[i]={...templatePlan(p),...q.editing,full:true};
+            presets[i]={...templatePlan(p),...q.editing,presetId:uid(),full:true};
             try{localStorage.setItem(libraryKey,JSON.stringify(presets));}
             catch{return alert("Cannot save preset in this browser.");}
+            bindCovers(p,presets[i]);
             p.name=q.editing.name;
             library=true;
             return;
@@ -281,13 +293,14 @@ export function workspace(node,q,batch) {
               if(!name){nameField.focus();return;}
               q.category=category.value.trim();
               const presets=loadPresets();
-              const entry={...templatePlan(p),name,category:q.category,full:true};
+              const entry={...templatePlan(p),name,category:q.category,presetId:uid(),full:true};
               const old=presets.findIndex(v=>v.category===entry.category&&v.name===entry.name&&v.full);
               if(old>=0&&!confirm("Overwrite "+entry.name+"?"))return;
               if(old>=0)presets.splice(old,1);
               presets.push(entry);
               try{localStorage.setItem(libraryKey,JSON.stringify(presets));}
               catch{alert("Cannot save preset in this browser.");return;}
+              bindCovers(p,entry);
               p.name=name;q.editing={name,category:q.category};
               library=true;
               modal.close();redraw();
@@ -297,21 +310,66 @@ export function workspace(node,q,batch) {
             nameField.focus();nameField.select();
           }});
         }
+        const unavailable=!!blocked(q);
+        function change(next,action,shared=false){
+          const message=images(p).length
+            ?"Find the current session under Load production → Resume in this browser. Keep the working PNGs in output."
+            :"Unsaved edits to this plan will be lost.";
+          if(!confirm(action+" "+message))return;
+          try{
+            if(next.editing){
+              const presets=loadPresets();
+              const entry=presets.find(v=>v.full&&v.category===next.editing.category&&v.name===next.editing.name);
+              if(!entry||JSON.stringify(entry)!==JSON.stringify(next.original))throw Error("Preset changed. Refresh the list.");
+              if(!entry.presetId){
+                entry.presetId=uid();
+                localStorage.setItem(libraryKey,JSON.stringify(presets));
+              }
+              bindCovers(next.plan,entry);
+            }
+            switchProduction(q,next);
+          }
+          catch(e){alert("Could not switch productions. Current project kept. "+e.message);return;}
+          positions.clear();
+          view.story=false;
+          view.folded?.clear();
+          jump(q.index);
+          global=shared;
+          q.changed();
+        }
         const actions=[
+          act("New production",()=>change({plan:project()},"Start a blank production?"),"",unavailable),
           act("Load production",()=>library=true,"primary",locked||q.busy),
           act("Save production",()=>save(),"",q.busy)
         ];
         if(q.editing)actions.push(act("Update production",()=>save(true),"",q.busy));
         actions.push(act("Clone production",()=>{
-          if(!confirm("Start a fresh copy with shared settings and all scenes? Save your workflow first to retain the old review history. PNGs stay on disk."))return;
           const copy=fromPlan(templatePlan(p));
-          copy.name+=" copy";q.editing=null;
-          Object.assign(p,copy);jump(0);global=true;q.reset();
-        },"",locked||q.busy));
+          copy.name+=" copy";
+          change({plan:copy},"Start a fresh copy of the scenes and shared settings?",true);
+        },"",unavailable));
         if(q.editing)actions.push(note("Editing "+[q.editing.category,q.editing.name].filter(Boolean).join(" / ")));
         rail.prepend(...actions,el("div","divider"));
         if(!library)return;
-        side.append(label("Load production"),note("Edit to update a preset, or open a separate copy. Changes stay local until saved."));
+        let sessions=[];
+        try{sessions=parkedSessions().filter(item=>item.plan.id!==p.id);}
+        catch{side.append(note("Cannot read saved sessions in this browser."));}
+        if(sessions.length){
+          side.append(label("Resume"),note("Working images stay in output/.sz-production. Keep these files until export."));
+          for(const item of sessions){
+            const card=el("div","tile stack");
+            const a=stats(item.plan);
+            card.append(text(item.plan.name),note(new Date(item.saved).toLocaleString()),
+              note(a.files+" images · "+a.approved+" approved"),
+              row(act("Resume",()=>change(item.plan.id,"Resume this session?"),"primary",unavailable),
+                act("Forget",()=>{
+                  if(!confirm("Remove this session from the list? PNGs stay on disk but the review history will be lost."))return;
+                  try{forgetSession(item.plan.id);}catch(e){alert(e.message);}
+                },"",unavailable)));
+            side.append(card);
+          }
+        }
+        side.append(label("Production presets"),note("Edit or open a copy to start with empty frames."));
         const presets=loadPresets().filter(v=>v.full).sort((x,y)=>x.category.localeCompare(y.category)||x.name.localeCompare(y.name));
         const search=input("Search folders and presets","",v=>{
           const query=v.trim().toLowerCase();
@@ -345,14 +403,27 @@ export function workspace(node,q,batch) {
           }
           card.append(row(text(entry.name),note(quantity(entry.scenes.length,"scene"))));
           function open(copy){
-            if(!confirm("Replace the current plan and review history? Save your work first. PNGs stay on disk."))return;
-            q.category=entry.category;
-            q.editing=copy?null:{name:entry.name,category:entry.category};
-            Object.assign(p,fromPlan(entry));
-            if(copy)p.name+=" copy";
-            jump(0);global=true;q.reset();
+            const plan=fromPlan(entry);
+            if(copy)plan.name+=" copy";
+            change({plan,original:entry,category:entry.category,editing:copy?null:{name:entry.name,category:entry.category}},
+              "Open this preset with empty frames?",true);
           }
-          card.append(row(act("Edit",()=>open(false),"primary",locked),act("Open copy",()=>open(true),"",locked)));
+          function removePreset(){
+            const path=[entry.category,entry.name].filter(Boolean).join(" / ");
+            if(!confirm("Delete “"+path+"” from the library? The current production, sessions and images will stay."))return;
+            const matches=v=>v?.category===entry.category&&v.name===entry.name;
+            const latest=loadPresets();
+            const i=latest.findIndex(v=>v.full&&matches(v));
+            if(i<0||JSON.stringify(latest[i])!==JSON.stringify(entry))
+              return alert("This preset changed. Check the refreshed list and try again.");
+            latest.splice(i,1);
+            try{localStorage.setItem(libraryKey,JSON.stringify(latest));}
+            catch{return alert("Could not delete the preset in this browser.");}
+            if(matches(q.editing))q.editing=null;
+            if(entry.presetId&&p.coverBinding?.id===entry.presetId)delete p.coverBinding;
+          }
+          card.append(row(act("Edit",()=>open(false),"primary",unavailable),
+            act("Open copy",()=>open(true),"",unavailable),act("Delete",removePreset,"delete-preset",unavailable)));
           section.append(card);
         }
         if(!presets.length)side.append(note("Save a production to see it here."));
