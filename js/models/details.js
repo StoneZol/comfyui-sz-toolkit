@@ -323,11 +323,22 @@ export function showDetails(row) {
           e.stopPropagation();
           replaceCover(()=>file);
         });
+        const descriptionArea=el("div","");
         const sync=button("Refresh info",async()=>{
           sync.disabled=true;
           try {
             const state=await run("refresh",kind,{filename:m.filename});
-            if (state) status.textContent=state.error || (state.errors ? "Sync failed" : state.missing ? "No match on Civitai" : "Sync finished. Reopen for updated metadata.");
+            if(!state)return;
+            if(state.error||state.missing||!state.matched){
+              status.textContent=state.error||(state.missing?"No match on Civitai":"Sync failed");
+              return;
+            }
+            const fresh=(await list(kind,sha)).models.find(x=>x.filename===m.filename);
+            if(!fresh)throw Error("File no longer indexed. Scan its folder again.");
+            descriptionArea.replaceChildren();
+            descriptions(descriptionArea,fresh.descriptions);
+            status.textContent=state.errors?"Partial refresh. Check the ComfyUI log.":
+              descriptionArea.childElementCount?"Refreshed. See descriptions below.":"Refreshed. No description available.";
           } catch (e) {status.textContent=e.message;}
           finally {sync.disabled=false;}
         });
@@ -390,7 +401,8 @@ export function showDetails(row) {
         body.replaceChildren(hero,status,...(compatibility?[compatibility]:[]),groups,local,...(kind==="loras"?[mine]:[]),el("strong","","Notes"),notes,bar);
         status.textContent="";
         if(m.tags.length) body.append(el("div","szm-muted",m.tags.join(" · ")));
-        descriptions(body,m.descriptions);
+        descriptions(descriptionArea,m.descriptions);
+        body.append(descriptionArea);
       }).catch(e=>status.textContent=e.message);
     }
   });

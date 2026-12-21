@@ -213,6 +213,24 @@ async def download(session, url, headers=None):
         return bytes(raw)
 
 
+async def refresh_description(session, version, headers):
+    # The hash endpoint describes a version. Model-wide instructions are separate.
+    model = version.get("model") or {}
+    mid = int(version.get("modelId") or model.get("id") or 0)
+    if mid <= 0 or version.get("model_description") or model.get("description"):
+        return
+    raw = await download(session, f"https://civitai.com/api/v1/models/{mid}", headers)
+    if raw is None:
+        return
+    detail = json.loads(raw)
+    if not isinstance(detail, dict) or detail.get("id") != mid:
+        raise ValueError("Invalid model response")
+    description = detail.get("description")
+    if isinstance(description, str) and description.strip():
+        with catalog.connect() as db:
+            db.execute("UPDATE models SET description=? WHERE id=?", (description, mid))
+
+
 async def remote_file(session, sha, refresh):
     with catalog.connect() as db:
         row = db.execute("SELECT version,checked FROM assets WHERE sha=?", (sha,)).fetchone()
@@ -222,13 +240,16 @@ async def remote_file(session, sha, refresh):
         raw = await download(session, "https://civitai.com/api/v1/model-versions/by-hash/" + sha, headers)
         with catalog.connect() as db:
             if raw is not None:
-                if not catalog.ingest(db, json.loads(raw), sha):
+                version = json.loads(raw)
+                if not catalog.ingest(db, version, sha):
                     raise ValueError("Invalid version response")
                 status["matched"] += 1
             else:
                 status["missing"] += 1
             db.execute("UPDATE assets SET checked=? WHERE sha=?", (int(time.time()),sha))
         await asyncio.sleep(.35)
+        if refresh and raw is not None and not cancel.is_set():
+            await refresh_description(session, version, headers)
     with catalog.connect() as db:
         row = db.execute("""SELECT cover,origin,images FROM assets JOIN versions ON version=versions.id
                            WHERE sha=?""", (sha,)).fetchone()

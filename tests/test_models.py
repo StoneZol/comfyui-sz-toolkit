@@ -128,6 +128,9 @@ with tempfile.TemporaryDirectory() as temp:
     urls=[]
     async def fake(session,url,headers=None):
         urls.append(url)
+        if url == "https://civitai.com/api/v1/models/2":
+            assert headers == {"Authorization": "Bearer test-only"}
+            return json.dumps({"id":2,"description":"<p>Steps: 20 ~ 40</p>"}).encode()
         if "/by-hash/" not in url: assert not headers
         if "/by-hash/" in url:
             return json.dumps(version).encode()
@@ -152,10 +155,14 @@ with tempfile.TemporaryDirectory() as temp:
         with unittest.TestCase().assertRaises(web.HTTPConflict):
             asyncio.run(change_groups(["stale"]))
         asyncio.run(sync.remote_file(None,hashes[1],True))
-        assert len(urls)==4 and urls[-1].endswith("/by-hash/"+hashes[1])
+        assert len(urls)==5 and urls[-2].endswith("/by-hash/"+hashes[1])
+        assert urls[-1].endswith("/models/2")
+        with catalog.connect() as conn:
+            catalog.ingest(conn,version,hashes[1])  # sibling refresh must preserve the model text
     row=catalog.listing("loras",hashes[1])["models"][0]
     assert row["author_groups"]==["shared, blue eyes","alternate"]
     assert "author_groups" not in rows[0] and "descriptions" not in rows[0]
+    assert "Steps: 20 ~ 40" in row["descriptions"]["model"]
     assert "<table>" in row["descriptions"]["version"] and "<strong>Bold</strong>" in row["descriptions"]["version"]
     assert row["notes"]=="mine" and row["cover_origin"]=="manual" and row["trained_words"]==[]
     async def edit_notes(**fields):

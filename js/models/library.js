@@ -146,7 +146,7 @@ export function watch(started=false) {
 export async function run(action, kind, scope={}) {
   if (action === "smart" || action === "online" || action === "refresh") {
     const target = kind==="all" ? "all model types and folders" : scope.filename || (scope.folder ? kind + "/" + scope.folder : "all " + kind);
-    if (!window.confirm("Sync " + target + " with Civitai?\nThis sends file SHA-256 hashes for lookup and downloads static previews. Private models may be included.")) return;
+    if (!window.confirm("Sync " + target + " with Civitai?\nThis sends file SHA-256 hashes for lookup and downloads static previews. Refresh also requests model descriptions by Civitai ID. Private models may be included.")) return;
   }
   await request("sync",{action,kind,...scope});
   return watch(true);

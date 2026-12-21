@@ -74,9 +74,11 @@ def ingest(db, data, primary, legacy=False):
     if not mid or not vid:
         return False
     verb = "IGNORE" if legacy else "REPLACE"
-    db.execute(f"INSERT OR {verb} INTO models VALUES(?,?,?,?)", (
+    # A missing field in a version response must not erase the parent description.
+    db.execute(f"""INSERT OR {verb} INTO models VALUES(?,?,?,
+        COALESCE(NULLIF(?, ''), (SELECT description FROM models WHERE id=?), ''))""", (
         mid, model.get("name") or "", json.dumps(words(model.get("tags"))),
-        data.get("model_description") or model.get("description") or ""))
+        data.get("model_description") or model.get("description") or "", mid))
     images = [{k: img.get(k) for k in ("url", "type", "nsfwLevel", "nsfw")}
               for img in (data.get("images") or []) if isinstance(img, dict) and isinstance(img.get("url"), str)]
     db.execute(f"INSERT OR {verb} INTO versions VALUES(?,?,?,?,?,?,?,?,?)", (
