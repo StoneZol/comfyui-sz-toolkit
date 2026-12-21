@@ -1,16 +1,23 @@
-import {GRIP_ICON_SVG} from "../prompt/pc/icons.js";
+import {readClipboardImageBlob} from "../prompt/pc/pair_preview.js";
+import {GRIP_ICON_SVG,IMAGE_ICON_SVG} from "../prompt/pc/icons.js";
 import {begin,review,previewCovers,imageURL} from "./review.js";
 import {openDialog} from "../dialog.js";
 import {el,button,stylesForDemo} from "./ui.js";
 import {previewScene} from "./runner.js";
-import {blocked} from "./files.js";
-import {libraryKey,uid,bindCovers,project,parkedSessions,forgetSession,switchProduction,scene,newScene,frameCount,sharedFrames,customFrames,setFrames,plannedSlots,stats,images,runCount,templatePlan,fromPlan} from "./project.js";
+import {blocked,uploadPreview} from "./files.js";
+import {assignCover,libraryKey,uid,bindCovers,project,parkedSessions,forgetSession,switchProduction,scene,newScene,frameCount,sharedFrames,customFrames,setFrames,plannedSlots,stats,images,runCount,templatePlan,fromPlan} from "./project.js";
 import {editor,row,text,note,label,input,check} from "./editor.js";
 
 const quantity=(n,unit)=>n+" "+unit+(n===1?"":"s");
 const number=i=>String(i+1).padStart(2,"0");
+function emptyArt(){
+  const icon=el("span","szp-art empty-art");
+  icon.innerHTML=IMAGE_ICON_SVG;
+  icon.setAttribute("aria-hidden","true");
+  return icon;
+}
 function thumb(file) {
-  if(!file)return el("div","szp-art","No image");
+  if(!file)return emptyArt();
   const img=el("img","szp-art");
   img.alt=file.filename;
   img.loading="lazy";
@@ -38,8 +45,9 @@ export function workspace(node,q,batch) {
   const view={filter:"All"};
   let global=false, library=false;
   const positions=new Map();
+  const events=new AbortController();
   const dirty=()=>{node.setDirtyCanvas(true,true);node.graph?.change?.();node.szpRefresh?.();};
-  openDialog({module:"Production",badge:"SZ",title:"Production",onClose(){q.render=null;},
+  openDialog({module:"Production",badge:"SZ",title:"Production",onClose(){events.abort();q.render=null;},
     render(body,dialog) {
       dialog.root.classList.add("szp-window");
       body.classList.add("szm-detail","szp");
@@ -51,6 +59,27 @@ export function workspace(node,q,batch) {
       layout.append(...panels);
       body.append(bar,layout,foot);
       let viewKey="";
+      async function setPreview(scene,source){
+        if(q.filesBusy||q.busy||!p.scenes.includes(scene))return;
+        q.filesBusy=true;
+        try{
+          const pending=source();
+          redraw();
+          const cover=await uploadPreview(await pending);
+          assignCover(p,scene,cover,undefined);
+          dirty();
+        }catch(e){alert(e.message||"Cannot save preview");}
+        finally{q.filesBusy=false;q.render?.();}
+      }
+      document.addEventListener("paste",e=>{
+        if(batch||global||q.busy||q.filesBusy||e.defaultPrevented||
+          [...document.querySelectorAll(".sz-dialog-root")].at(-1)!==dialog.root)return;
+        if(e.target.closest?.("input,textarea,[contenteditable=true]")&&e.clipboardData?.getData("text/plain"))return;
+        const image=Array.from(e.clipboardData?.files??[]).find(f=>f.type.startsWith("image/"));
+        if(!image)return;
+        e.preventDefault();e.stopPropagation();
+        setPreview(p.scenes[index],()=>image);
+      },{capture:true,signal:events.signal});
       function redraw(){
         positions.set(viewKey,panels.map(panel=>panel.scrollTop));
         viewKey=batch+":"+(batch&&view.story?(view.reader?"reader":"story"):"edit")+":"+global+':'+library+"-"+p.scenes[index].id;
@@ -150,7 +179,7 @@ export function workspace(node,q,batch) {
             image.title="Preview "+item.name;
             image.onclick=e=>{e.stopPropagation();previewCovers(p.scenes,p.scenes.filter(s=>s.cover).indexOf(item));};
             b.append(image);
-          }
+          }else b.append(emptyArt());
           b.append(title);rail.append(b);
         });
         main.replaceChildren();side.replaceChildren();
@@ -231,17 +260,36 @@ export function workspace(node,q,batch) {
         const header=el("div","scene-header"), controls=el("div","stack scene-controls");
         header.append(controls);
         main.append(header);
+        const cover=el("div","scene-art");
+        const file=el("input","");
+        file.type="file";file.accept="image/*";file.hidden=true;
+        file.onchange=()=>{
+          const image=file.files?.[0];
+          file.value="";
+          if(image)setPreview(s,()=>image);
+        };
+        const choose=()=>file.click();
+        const art=s.cover?coverButton(p.scenes,"scene-cover",p.scenes.filter(v=>v.cover).indexOf(s)):
+          button("",choose,"cover-open scene-cover empty-cover");
+        if(!s.cover){
+          art.title="Choose a scene preview or paste with Ctrl+V";
+          art.setAttribute("aria-label",art.title);
+          art.append(emptyArt());
+        }
+        const paste=button("Paste",()=>setPreview(s,readClipboardImageBlob),"grow");
+        paste.title="Paste an image from clipboard (Ctrl+V)";
+        const actions=row(paste,button("Choose file",choose,"grow"));
         if(s.cover){
-          const cover=el("div","scene-art");
-          const remove=button("Remove preview",()=>{
+          const remove=button("Remove",()=>{
             delete s.cover;
             delete s.coverSource;
             redraw();
           },"remove-preview");
           remove.title="Detach preview from this scene only";
-          cover.append(coverButton(p.scenes,"scene-cover",p.scenes.filter(v=>v.cover).indexOf(s)),remove);
-          header.prepend(cover);
+          actions.append(remove);
         }
+        cover.append(art,actions,file);
+        header.prepend(cover);
         controls.append(row(rename,
           act("Clone",()=>{p.scenes.splice(index+1,0,scene(s.name+" copy",s));jump(index+1);},"",locked),
           act("Remove",()=>{
@@ -255,7 +303,9 @@ export function workspace(node,q,batch) {
         area.value=s.notes??"";
         area.oninput=()=>{s.notes=area.value;dirty();};
         notes.append(label("Scene notes"),area);
-        details.append(fields,notes);
+        const generations=el("div","scene-generations");
+        generations.append(label("Generations"),fields);
+        details.append(generations,notes);
         controls.append(details);
         main.append(note("Each frame runs the workflow once. Reducing the count keeps existing images. Use Generate another batch in Batch Saver to repeat completed frames."));
         const preview=button("Preview on graph ↗",async()=>{

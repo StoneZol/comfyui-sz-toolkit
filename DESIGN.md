@@ -80,7 +80,7 @@ Status — first prototype shipped in the working tree. See README for the imple
 
 ### Graph and shared workspace
 
-- Connect Producer to Batch Saver with a dedicated project wire (proposed type SZ_PROJECT). Batch Saver also takes the generated IMAGE batch. The project identifies the series. Each queued run must also carry its own job and ordered slot mapping so that an old result cannot land in whichever scene is currently open.
+- Connect Producer to Batch Saver with a dedicated `producer` wire (type SZ_PROJECT). Batch Saver also takes the generated IMAGE batch. The project identifies the series. Each queued run must also carry its own job and ordered slot mapping so that an old result cannot land in whichever scene is currently open.
 - Keep both canvas nodes compact. Producer shows the project, scene and image counts, queue progress, current state, run/pause/stop and Open Producer. Batch Saver shows generated, awaiting review, approved, failed and retake counts and Open Batch Saver. Define progress per run so a retake of three slots has a denominator of three. Count distinct slots separately from historical takes.
 - Both buttons open one full-screen SZ Toolkit dialog. Each selects its own tab. Reuse shared dialog chrome, typography, previews, chip controls, search and keyboard conventions. Keep the project name, tab switcher, settings and close in the header. Show the current scene, job, progress and transport controls in a persistent footer. Closing the workspace leaves queued work running.
 - Scope navigation and events to the wired pair and project. Support several independent pairs in one graph. Show connection hints for missing or incompatible peers. Never silently control the first matching node in a graph.

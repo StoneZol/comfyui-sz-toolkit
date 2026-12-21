@@ -13,10 +13,12 @@ with tempfile.TemporaryDirectory() as root:
     import execution
     import nodes
     nodes.NODE_CLASS_MAPPINGS.update(sys.modules["sz_toolkit"].NODE_CLASS_MAPPINGS)
+    assert nodes.NODE_CLASS_MAPPINGS["SZProducer"].RETURN_NAMES == ("producer",)
+    assert list(nodes.NODE_CLASS_MAPPINGS["SZBatchSaver"].INPUT_TYPES()["optional"]) == ["producer", "images"]
     graph = {
         "1": {"class_type": "SZProducer", "inputs": {}},
         "2": {"class_type": "EmptyImage", "inputs": {"width": 16, "height": 16, "batch_size": 2, "color": 0}},
-        "3": {"class_type": "SZBatchSaver", "inputs": {"project": ["1", 0], "images": ["2", 0]}},
+        "3": {"class_type": "SZBatchSaver", "inputs": {"producer": ["1", 0], "images": ["2", 0]}},
         "4": {"class_type": "SaveImage", "inputs": {"filename_prefix": "unrelated", "images": ["2", 0]}},
     }
     server = SimpleNamespace(client_id=None, send_sync=lambda *a, **k: None)
@@ -93,6 +95,23 @@ with tempfile.TemporaryDirectory() as root:
     with Image.open(directory/cover["filename"]) as saved:
         assert saved.format == "WEBP" and max(saved.size) <= 600
     from sz_toolkit.modules.production.files import _migrate_covers, _cover_path
+    from io import BytesIO
+    from sz_toolkit.modules.production.files import _uploaded_cover
+    def webp(size):
+        buf = BytesIO()
+        Image.new("RGBA", size, (4, 5, 6, 100)).save(buf, format="WEBP")
+        return buf.getvalue()
+    raw = webp((270, 512))
+    custom = _uploaded_cover(raw)
+    assert custom["type"] == "sz-cover" and _uploaded_cover(raw) == custom
+    assert _cover_path(custom["filename"]).read_bytes() == raw
+    for invalid in [b"invalid", webp((513, 400))]:
+        try:
+            _uploaded_cover(invalid)
+        except (OSError, ValueError):
+            pass
+        else:
+            raise AssertionError("Invalid preview accepted")
     old = Path(root)/".sz-production-covers"/("f"*32+".png")
     old.parent.mkdir()
     Image.new("RGB", (800, 400)).save(old)

@@ -344,7 +344,7 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
     toggle.title=match?"Toggle control without losing edits":"Saved settings belong to a different node type";
     side.append(toggle);
   }
-  side.append(note("Wire Producer.project to the producer input on each SZ manager or loader."));
+  side.append(note("Wire Producer.producer to the producer input on each SZ manager or loader."));
   const detached=Object.keys({...shared,...s.overrides}).filter(id=>!candidates.some(n=>String(n.id)===id));
   if(detached.length)side.append(note("Inactive settings for disconnected nodes: #"+detached.join(", #")));
   if(!ids.size) {

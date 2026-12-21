@@ -175,11 +175,41 @@ def _save_cover(src, legacy_id=None):
         image.thumbnail((600, 600), Image.Resampling.LANCZOS)
         buf = BytesIO()
         image.save(buf, format="WEBP", quality=85, method=5)
-    raw = buf.getvalue()
+    return _store_cover(buf.getvalue(), legacy_id)
+
+
+def _store_cover(raw, legacy_id=None):
     target = _cover_path((legacy_id or hashlib.sha256(raw).hexdigest()) + ".webp")
     if not target.exists():
         _write(target, raw)
     return target
+
+
+def _uploaded_cover(raw):
+    # Prompt Manager has already resized and encoded the preview. Validate it
+    # without another lossy encode, and never accept a client-supplied path.
+    with Image.open(BytesIO(raw), formats=["WEBP"]) as image:
+        if max(image.size) > 512 or image.is_animated:
+            raise ValueError("Expected a single preview up to 512 pixels")
+        image.load()
+    with _lock:
+        path = _store_cover(raw)
+    return {"filename": path.name, "type": "sz-cover"}
+
+
+@PromptServer.instance.routes.post("/sz_toolkit/production/cover")
+async def upload_cover(request):
+    if request.content_type != "image/webp":
+        return web.json_response({"error": "Expected a WebP preview"}, status=415)
+    raw = bytearray()
+    async for chunk in request.content.iter_chunked(65536):
+        raw.extend(chunk)
+        if len(raw) > 2 * 1024 * 1024:
+            return web.json_response({"error": "Preview exceeds 2 MiB"}, status=413)
+    try:
+        return web.json_response(await asyncio.to_thread(_uploaded_cover, bytes(raw)))
+    except (ValueError, OSError, Image.DecompressionBombError):
+        return web.json_response({"error": "Cannot save preview. Check the image and storage."}, status=400)
 
 
 def _migrate_covers():

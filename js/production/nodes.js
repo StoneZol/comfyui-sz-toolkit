@@ -36,7 +36,7 @@ function install(node,batch) {
     launch.disabled=!q;
     if(!q) {
       count.textContent="Connect SZ Producer";
-      status.textContent="Requires a project wire";
+      status.textContent="Requires a producer wire";
       name.textContent="Batch Saver";
       progress.hidden=true;
       return;

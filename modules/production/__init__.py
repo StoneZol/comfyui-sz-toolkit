@@ -9,7 +9,7 @@ from . import files  # Register disk operations.
 class Producer:
     CATEGORY = "SZ Toolkit/Production"
     RETURN_TYPES = ("SZ_PROJECT",)
-    RETURN_NAMES = ("project",)
+    RETURN_NAMES = ("producer",)
     FUNCTION = "project"
     DESCRIPTION = "Plan scenes and submit one job at a time to a connected Batch Saver."
 
@@ -34,23 +34,23 @@ class BatchSaver:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"optional": {"project": ("SZ_PROJECT", {"lazy": True}), "images": ("IMAGE", {"lazy": True})},
+        return {"optional": {"producer": ("SZ_PROJECT", {"lazy": True}), "images": ("IMAGE", {"lazy": True})},
                 "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID", "extra_pnginfo": "EXTRA_PNGINFO"}}
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
         return float("nan")
 
-    def check_lazy_status(self, prompt, unique_id, project=None, images=None, **kwargs):
+    def check_lazy_status(self, prompt, unique_id, producer=None, images=None, **kwargs):
         if not job_for(prompt, unique_id):
             return []
-        return [key for key, value in (("project", project), ("images", images)) if value is None]
+        return [key for key, value in (("producer", producer), ("images", images)) if value is None]
 
-    def capture(self, prompt, unique_id, project=None, images=None, extra_pnginfo=None):
+    def capture(self, prompt, unique_id, producer=None, images=None, extra_pnginfo=None):
         job = job_for(prompt, unique_id)
         if not job:
             return ()
-        if not isinstance(job, dict) or str(project) != job.get("producer") or images is None:
+        if not isinstance(job, dict) or str(producer) != job.get("producer") or images is None:
             raise ValueError("Check the Producer and image connections on Batch Saver")
         if not all(re.fullmatch(r"[a-f0-9]{32}", str(job.get(k, ""))) for k in ("session", "scene", "slot")):
             raise ValueError("Invalid production identifiers")

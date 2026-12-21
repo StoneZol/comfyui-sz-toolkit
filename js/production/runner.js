@@ -136,9 +136,9 @@ export async function submit(node,p,{scene,slot}) {
     // The frontend can return Vue proxies. Copy the JSON payload in the same form sent to /prompt.
     const {workflow,output}=JSON.parse(JSON.stringify(await app.graphToPrompt(node.graph)));
     if (!node.graph || node.graph!==(app.rootGraph??app.graph) || saverFor(node)!==saver)
-      throw uncertain("Workflow changed during submission. Check the project connection.");
+      throw uncertain("Workflow changed during submission. Check the producer connection.");
     const data=output[saver.id];
-    if(!data?.inputs.images||String(data.inputs.project?.[0])!==String(node.id)||!output[node.id]) throw Error("Connect images and project on Batch Saver.");
+    if(!data?.inputs.images||String(data.inputs.producer?.[0])!==String(node.id)||!output[node.id]) throw Error("Connect images and producer on Batch Saver.");
     const updates=prepare(node,p,scene,output);
     data._meta={...data._meta,sz_job:{producer:String(node.id),session:p.id,scene:scene.id,slot:slot.id}};
     let response;

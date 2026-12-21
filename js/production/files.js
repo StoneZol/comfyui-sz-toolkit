@@ -1,7 +1,19 @@
+import {compressPreviewBlob} from "../prompt/pc/pair_preview.js";
 import {api} from "../../../scripts/api.js";
 import {images,project,libraryKey} from "./project.js";
 
 export const defaults={folder:"Approved/{production}",pattern:"{counter:04d}",format:"png",quality:90,compression:4,effort:4,lossless:false,metadata:true};
+export async function uploadPreview(image){
+  const body=await compressPreviewBlob(image);
+  const response=await api.fetchApi("/sz_toolkit/production/cover",{
+    method:"POST",headers:{"Content-Type":"image/webp"},body
+  });
+  if(response.status===404)throw Error("Restart ComfyUI to enable custom scene previews.");
+  const data=await response.json();
+  if(!response.ok||data.type!=="sz-cover")throw Error(data.error||"Could not upload preview");
+  return data;
+}
+
 export async function operation(p,item,action,options={}) {
   const {file,scene,slot}=item;
   const path=[".sz-production",p.id,scene.id,slot.id].join("/");

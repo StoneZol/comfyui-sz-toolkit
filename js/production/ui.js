@@ -15,7 +15,7 @@ const actions=[
   [/^Load/,"LOAD"],[/^Save|^Update|^Finalize/,"SAVE"],
   [/^Clone|^Open copy/,"COPY"],[/^Edit|^Customize|^Use in/,"EDIT"],
   [/^Reset|^Retry|^Restore/,"RESET"],[/^Remove|^Delete/,"TRASH"],
-  [/^View results|^Batch Saver|^Cover/,"IMAGE"]
+  [/^View results|^Batch Saver|^Cover|^Choose file/,"IMAGE"],[/^Paste/,"COPY"]
 ];
 export function button(label,fn,cls=""){
   const b=baseButton(label,fn,cls);
