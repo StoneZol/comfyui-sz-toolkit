@@ -236,17 +236,24 @@ def clear_all_dictionaries() -> Dict:
     return {"ok": True, "removed": removed}
 
 
+def _clean_word(word):
+    word = word.strip("\\()<>")
+    return _WEIGHT_SUFFIX_RE.sub("", word).strip("\\()<>")
+
+
 def _terms(segments):
     # Preserve the full tag alongside its words. Hyphenated words stay intact.
     for raw in segments:
         seg = normalize_segment(raw)
         if len(seg) < MIN_SEGMENT_LEN:
             continue
-        yield seg
+        if seg.startswith(("<lora:", "<lyco:", "<hypernet:")):
+            continue
         if " " in seg or "_" in seg:
-            for word in dict.fromkeys(re.split(r"[ _]+", seg)):
-                if len(word) >= MIN_SEGMENT_LEN and any(c.isalnum() for c in word):
-                    yield word
+            yield seg
+        for word in dict.fromkeys(map(_clean_word, re.split(r"[ _]+", seg))):
+            if len(word) >= MIN_SEGMENT_LEN and any(c.isalnum() for c in word):
+                yield word
 
 
 def ingest_segments(side: str, segments: Sequence[str]) -> Dict:
@@ -317,7 +324,7 @@ def _bucket_words(side, bucket, path):
 def suggestions(side, prefix, limit=DEFAULT_LIMIT):
     result = lookup(side, prefix, limit, phrases_only=True)
     key = result["side"]
-    token = normalize_segment(re.split(r"[\s_]+", prefix)[-1])
+    token = _clean_word(normalize_segment(re.split(r"[\s_]+", prefix)[-1]))
     scores = defaultdict(int)
     if token:
         for source in (("neg", "pos") if key == "neg" else ("pos",)):

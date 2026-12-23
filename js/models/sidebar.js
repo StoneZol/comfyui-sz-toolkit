@@ -1,5 +1,5 @@
 import {app} from "../../../scripts/app.js";
-import {bindManagerWheel, el, button, events, list, match, folderLevel, folderButton, request, run, watch} from "./library.js";
+import {bindManagerWheel, modelFrame, el, button, events, list, match, folderLevel, folderButton, request, run, watch} from "./library.js";
 import {showDetails} from "./details.js";
 import {styles} from "./styles.js";
 
@@ -208,14 +208,7 @@ function render(host) {
         },"szm-card");
         const filename=row.filename.split(/[\\/]/).pop();
         card.title=row.filename;
-        const frame=el("div","szm-frame");
-        if(row.local_cover_path) {
-          const image=el("img","");
-          image.alt="";
-          image.loading="lazy";
-          image.src=row.local_cover_path;
-          frame.append(image);
-        } else frame.textContent=row.hash ? "No preview" : "Click to index";
+        const frame=modelFrame(row.local_cover_path,row.hash?"No preview":"Click to index");
         if(row.base_model) frame.append(el("span","szm-base",row.base_model));
         card.append(frame,el("strong","",row.civitai_model_name||filename),
           el("small","",row.civitai_model_name ? filename : row.version_name || "Local file"));

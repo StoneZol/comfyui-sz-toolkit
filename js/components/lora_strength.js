@@ -2,7 +2,7 @@ import { bindNumberDrag } from "./number_drag.js";
 
 const STRENGTH_STEP = 0.1;
 
-export function makeStrengthStepper(getValue, setValue, label) {
+export function makeStrengthStepper(getValue, setValue, label, {step=STRENGTH_STEP, wheel=false}={}) {
   const wrap = document.createElement("div");
   wrap.className = "szfll-strength-wrap";
   const input = document.createElement("input");
@@ -23,10 +23,19 @@ export function makeStrengthStepper(getValue, setValue, label) {
     e.stopPropagation();
     if (e.key === "Enter") input.blur();
   };
-  const adjust = bindNumberDrag(input, STRENGTH_STEP, getValue, value => {
+  const adjust = bindNumberDrag(input, step, getValue, value => {
     commit(value);
     refresh();
   });
+  if (wheel) {
+    input.title += " · Scroll to adjust";
+    input.addEventListener("wheel", e => {
+      if (!e.deltaY || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      adjust(-Math.sign(e.deltaY));
+    }, {passive:false});
+  }
   function button(text, direction) {
     const btn = document.createElement("button");
     btn.type = "button";

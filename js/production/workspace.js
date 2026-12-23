@@ -200,7 +200,7 @@ export function workspace(node,q,batch) {
           b.append(title);rail.append(b);
         });
         main.replaceChildren();side.replaceChildren();
-        if(batch) review({q,s,main,side,act,pick,redraw,dirty,view,edit:(target=s)=>{jump(p.scenes.indexOf(target));batch=false;view.story=false;},
+        if(batch) review({q,s,bar,main,side,act,pick,redraw,dirty,view,edit:(target=s)=>{jump(p.scenes.indexOf(target));batch=false;view.story=false;},
           reset:()=>{view.story=false;q.editing=null;jump(0);library=false;batch=false;}});else {
           rail.append(act("+ New scene",()=>{p.scenes.push(newScene(p,"Scene "+number(p.scenes.length)));jump(p.scenes.length-1);},"",planLocked));
           produce(global?p:s,planLocked);

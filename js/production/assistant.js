@@ -5,6 +5,8 @@ import {el,button} from "./ui.js";
 import {row,label,note,text,input,check} from "./editor.js";
 import {graphNodes,kind,widget,groups} from "./runner.js";
 import {wiredTo,switchProduction,templatePlan,fromPlan} from "./project.js";
+import {keepCard} from "./assistant_lora.js";
+import {prefetchCivitaiMeta,onCivitaiMetaReady} from "../lora/ullc/civitai_toolkit_info.js";
 import {list,match} from "../models/library.js";
 import {parseLorasData} from "../lora/ullc/presets_data.js";
 import {compressPreviewBlob} from "../prompt/pc/pair_preview.js";
@@ -216,7 +218,7 @@ export function assistant({node,q,rail,main,side,foot,finish}){
   picker("loader","SZLoRALoader","LoRA Loader");
   const keepBox=el("div","stack");
   const search=check("Search local LoRAs",d.search,v=>{d.search=v;localStorage.setItem("SZToolkit.Assistant.search",v?"on":"off");});
-  rail.append(search,keepBox,note("Unchecked LoRAs are off unless the assistant selects them. Check compatibility before running."));
+  rail.append(search,keepBox);
   function current(){
     const pm=targets("SZPromptManager").find(n=>String(n.id)===d.prompt);
     const loader=targets("SZLoRALoader").find(n=>String(n.id)===d.loader);
@@ -228,21 +230,20 @@ export function assistant({node,q,rail,main,side,foot,finish}){
     withFixed(layout,d);
     return {pm,loader,stack,layout:layout.fields.length?layout:null};
   }
-  function refreshTargets(){
+  function refreshTargets(warm=true){
 
     keepBox.replaceChildren();
     search.querySelector("input").disabled=!d.loader;
     try{
       const {stack}=current();
-      if(stack.length)keepBox.append(label("Keep existing LoRAs"));
-      for(const entry of stack){
-        const id=JSON.stringify([d.loader,entry.lora]);
-        const b=check(entry.lora.split(/[\\/]/).pop(),d.keep.has(id),v=>v?d.keep.add(id):d.keep.delete(id));
-        b.title=entry.lora;
-        keepBox.append(b);
-      }
+      const entries=stack.filter(entry=>entry?.lora);
+      if(!entries.length)return;
+      keepBox.append(label("Scene LoRAs"),note("Always use keeps a LoRA in every scene. Auto lets the assistant choose."));
+      if(warm)prefetchCivitaiMeta();
+      for(const entry of entries)keepBox.append(keepCard(entry,d));
     }catch(e){report(e.message);}
   }
+  const unsubscribe=onCivitaiMetaReady(()=>refreshTargets(false));
   refreshTargets();
   const signature=layout=>JSON.stringify([d.prompt,layout?.fields]);
   async function measure(layout,items,signal){
@@ -576,5 +577,5 @@ export function assistant({node,q,rail,main,side,foot,finish}){
     });
   }
   paint();
-  return ()=>{closed=true;controller?.abort();};
+  return ()=>{closed=true;unsubscribe();controller?.abort();};
 }

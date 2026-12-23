@@ -28,11 +28,10 @@ function thumb(item,p) {
 }
 function actions(item,update) {
   const line=row();
-  for(const [key,on,off,active] of [["approve","✓ Approved","Approve",item.approved],["delete","Undo delete","Delete",item.file.deleted]]) {
-    const b=button(active?on:off,()=>{flag(item,key);update();},"grow "+key);
-    b.setAttribute("aria-pressed",String(!!active));
-    line.append(b);
-  }
+  const b=button(item.approved?"✓ Approved":"Approve",()=>{flag(item,"approve");update();},"grow approve");
+  b.title=item.approved?"Undo approval":"Keep this image";
+  b.setAttribute("aria-pressed",String(!!item.approved));
+  line.append(b);
   return line;
 }
 
@@ -70,18 +69,27 @@ function gallery(items,index,update,dirty,story=false) {
       dialog.setTitle(covers?item.scene.name:item.scene.name+" · Pass "+item.pass+" · Frame "+(item.frame+1));
       paint();
     }
+    function toggle(){
+      flag(items[index],"approve");
+      dirty();
+      if(story){
+        items.splice(index,1);
+        if(items.length)step(0);else dialog.close();
+      }else paint();
+    }
     function paint(){
       bar.replaceChildren(button("‹",()=>step(-1)),note((index+1)+" / "+items.length),button("›",()=>step(1)),
         button("−",()=>zoom((scale||1)-.25)),button("Fit",()=>zoom(0)),button("+",()=>zoom(scale?scale+.25:1)),
-        ...(covers?[]:[text(""),story?button("Unapprove",()=>{
-          flag(items[index],"approve");
-          dirty();
-          items.splice(index,1);
-          if(items.length)step(0);else dialog.close();
-        }):actions(items[index],()=>{dirty();paint();})]));
+        ...(covers?[]:[text(""),note("A · Toggle approval"),story?button("Unapprove",toggle):actions(items[index],()=>{dirty();paint();})]));
     }
     viewport.title="Close preview";viewport.onclick=()=>dialog.close();
     document.addEventListener("keydown",event=>{
+      if(event.altKey||event.metaKey||event.ctrlKey||event.isComposing)return;
+      if(!covers&&event.code==="KeyA"){
+        event.preventDefault();event.stopPropagation();
+        if(!event.repeat)toggle();
+        return;
+      }
       if(!["ArrowLeft","ArrowRight"].includes(event.key))return;
       event.stopPropagation();event.preventDefault();step(event.key==="ArrowLeft"?-1:1);
     },{signal:abort.signal,capture:true});
@@ -91,15 +99,6 @@ function gallery(items,index,update,dirty,story=false) {
 
 export async function begin(q,failedOnly,redraw) {
   if(q.filesBusy||q.active)return;
-  const marked=images(q.p).filter(v=>v.file.deleted);
-  if(marked.length&&!blocked(q)) {
-    if(!confirm("Delete "+marked.length+" marked working images before starting? Exported copies stay on disk."))return;
-    q.filesBusy=true;
-    redraw();
-    try {await discard(q.p,marked,()=>{});}
-    catch(e){alert(e.message);return;}
-    finally {q.filesBusy=false;redraw();}
-  }
   q.start(failedOnly);
 }
 
@@ -186,7 +185,51 @@ function showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resiz
 
 const thumbKey="SZToolkit.BatchSaver.thumbnailSize";
 const minSize=135,maxSize=440;
-export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
+function canRepeat(s){
+  return s.enabled!==false&&!plannedSlots(s).some(v=>["Pending","Failed"].includes(v.status)||v.request||v.remaining);
+}
+
+export function batchActions({q,bar,redraw,dirty},all){
+  const p=q.p;
+  async function prune(items,scope){
+    if(blocked(q))return;
+    const drop=items.filter(i=>!i.approved);
+    if(!drop.length)return;
+    const keep=items.length-drop.length;
+    const msg=keep?"Keep "+keep+" approved images.":"No approvals. This removes every working image in the scope above.";
+    const checked=drop.filter(i=>i.file.selected).length;
+    if(!confirm(scope+"\nDelete "+drop.length+" unapproved working images and thumbnails, including hidden results?\n"+
+      msg+(checked?"\n"+checked+" selected for export will also be removed.":"")+"\nExported copies stay on disk."))return;
+    q.filesBusy=true;
+    q.fileStatus="Cleaning "+scope;
+    redraw();
+    try{
+      await discard(p,drop,dirty);
+      q.fileStatus=scope+" · Removed "+drop.length+" · Kept "+keep;
+    }catch(e){q.fileStatus="Cleanup stopped. Remaining files kept. "+e.message;alert(q.fileStatus);}
+    finally{q.filesBusy=false;redraw();dirty();}
+  }
+
+  const count=all.filter(i=>!i.approved).length;
+  const cleanup=button("Delete all unapproved ("+count+")",()=>prune(all,p.name+" · ALL scenes and passes"),"delete-preset");
+  cleanup.disabled=!!blocked(q)||!count;
+  cleanup.title="Delete unapproved working images across this production, including hidden and selected images.";
+  const ready=p.scenes.filter(canRepeat);
+  const clear=ready.length>0&&ready.every(scene=>scene.nextBatch);
+  const repeat=button((clear?"Unmark all":"Mark all for rerun")+" ("+ready.length+")",()=>{
+    if(blocked(q))return;
+    for(const scene of ready){
+      if(canRepeat(scene)&&!!scene.nextBatch===clear)markScene(scene);
+    }
+    redraw();
+  });
+  repeat.title=clear?"Clear all repeat marks.":"Mark every completed, enabled scene for another batch. Press Run to start.";
+  repeat.disabled=!!blocked(q)||!ready.length;
+  bar.append(repeat,cleanup);
+  return prune;
+}
+
+export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}) {
   main.inert=side.inert=false;
   if(view.zoom==null){
     let saved;
@@ -200,63 +243,82 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
   const p=q.p, all=images(p), local=all.filter(item=>item.scene===s);
   const groups=storyboard(p,all);
   const approved=[...groups.values()].flat();
-  const selected=all.filter(i=>i.file.selected&&!i.file.deleted);
-  const removed=all.filter(i=>i.file.deleted);
-  const unknown=all.length-approved.length-removed.length;
+  const selected=all.filter(i=>i.file.selected);
+  const rejects=all.filter(i=>!i.approved);
+  const prune=batchActions({q,bar,redraw,dirty},all);
   main.append(row(pick("Review",()=>view.story=false,!view.story),
     pick("Storyboard",()=>view.story=true,!!view.story)));
   if(view.story)showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resize});
   else {
-  const filtered=local.filter(i=>view.filter==="All"||(
-    view.filter==="Approved"?i.approved:view.filter==="Marked"?i.file.deleted:!i.approved&&!i.file.deleted));
-  const order=filtered.slice().sort((a,b)=>b.pass-a.pass);
-  const ready=s.enabled!==false&&!plannedSlots(s).some(v=>["Pending","Failed"].includes(v.status)||v.request||v.remaining);
+  const kept=local.filter(i=>i.approved).length;
+  const counts={All:local.length,Review:local.length-kept,Approved:kept};
+  if(!Object.hasOwn(counts,view.filter))view.filter="All";
+  const passes=new Map();
+  for(const item of local){
+    if(!passes.has(item.pass))passes.set(item.pass,[]);
+    passes.get(item.pass).push(item);
+  }
+  view.folded??=new Set();
+  const keyOf=pass=>s.id+"/"+pass;
+  const folded=[...passes.keys()].every(pass=>view.folded.has(keyOf(pass)));
+  const fold=act(folded?"Expand all":"Collapse all",()=>{
+    for(const pass of passes.keys())folded?view.folded.delete(keyOf(pass)):view.folded.add(keyOf(pass));
+  },"",!passes.size);
+  const ready=canRepeat(s);
   const next=check("Generate another batch",!!s.nextBatch,()=>{markScene(s);redraw();});
   next.classList.add("next-batch");
-  next.querySelector("input").disabled=!!q.active||!ready||q.filesBusy;
+  next.querySelector("input").disabled=!!blocked(q)||!ready;
   main.append(row(el("h2","grow",s.name),act("Edit scene →",edit)),
     row(next,note(s.enabled===false?"Scene disabled":frameCount(s)+" frame"+(frameCount(s)===1?"":"s"))),
-    row(...["All","Review","Approved","Marked"].map(f=>pick(f,()=>view.filter=f,view.filter===f)),
-      text(""),act("−",()=>resize(-40),"",view.zoom===minSize),act("+",()=>resize(40),"",view.zoom===maxSize)));
-  if(!order.length)main.append(note(local.length?"No matching images.":"Run this scene in Producer to see the first batch."));
-  let pass,grid;
-  order.forEach((item,index)=>{
-    if(pass!==item.pass) {
-      pass=item.pass;
-      grid=el("div","grid");
-      grid.style.setProperty("--thumb",view.zoom+"px");
-      const summary=el("summary","","Pass "+pass+" · "+order.filter(i=>i.pass===pass).length+" images");
-      const group=el("details","pass");
-      view.folded??=new Set();
-      const key=s.id+"/"+pass;
-      group.open=!view.folded.has(key);
-      group.ontoggle=()=>{if(group.isConnected)group.open?view.folded.delete(key):view.folded.add(key);};
-      group.append(summary,grid);
-      main.append(group);
-    }
-    const {file}=item;
-    const card=el("div","review-card"+(file.deleted?" deleted":item.approved?" approved":""));
-    const open=button("",()=>gallery(order,index,redraw,dirty),"open-image");
-    open.title="Open gallery";open.append(thumb(item,p));
-    const selectFile=check("Frame "+(item.frame+1),!!file.selected,v=>{file.selected=v;redraw();});
-    selectFile.querySelector("input").disabled=!!file.deleted;
-    const cover=button(s.coverSource===file.filename?"✓ Cover":"Cover",async()=>{
-      if(q.filesBusy)return;
-      q.filesBusy=true;
-      redraw();
-      try{
-        const copy=await operation(p,item,"cover");
-        assignCover(p,s,copy,file.filename);
-        q.fileStatus=p.coverBinding?.sceneIds.includes(s.id)?"Cover saved to the production template.":"Cover set. Save or update the production to keep this scene in the library.";
-      }catch(e){alert("Could not save cover. "+e.message);}
-      finally{q.filesBusy=false;redraw();}
+    row(...Object.entries(counts).map(([f,n])=>pick(f+" ("+n+")",()=>view.filter=f,view.filter===f)),
+      text(""),fold,act("−",()=>resize(-40),"",view.zoom===minSize),act("+",()=>resize(40),"",view.zoom===maxSize)));
+  if(!local.length)main.append(note("Run this scene in Producer to see the first batch."));
+  for(const [pass,items] of [...passes].sort(([a],[b])=>b-a)){
+    const order=items.filter(i=>view.filter==="All"||i.approved===(view.filter==="Approved"));
+    const kept=items.filter(i=>i.approved).length;
+    const grid=el("div","grid");
+    grid.style.setProperty("--thumb",view.zoom+"px");
+    const summary=el("summary","","Pass "+pass+" · "+kept+" / "+items.length+" approved");
+    const group=el("details","pass");
+    const key=keyOf(pass);
+    group.open=!view.folded.has(key);
+    group.ontoggle=()=>{
+      if(!group.isConnected)return;
+      group.open?view.folded.delete(key):view.folded.add(key);
+      fold.textContent=[...passes.keys()].every(n=>view.folded.has(keyOf(n)))?"Expand all":"Collapse all";
+    };
+    const cleanup=button("Delete unapproved ("+(items.length-kept)+")",()=>prune(items,s.name+" · Pass "+pass),"delete-preset");
+    cleanup.disabled=!!blocked(q)||items.length===kept;
+    const browsePass=button("Gallery ("+order.length+")",()=>gallery(order,0,redraw,dirty));
+    browsePass.disabled=!order.length;
+    group.append(summary,row(note(order.length+" visible · Cleanup covers the entire pass"),text(""),browsePass,cleanup),grid);
+    main.append(group);
+    if(!order.length)grid.append(note("No matches in this pass."));
+    order.forEach((item,index)=>{
+      const {file}=item;
+      const card=el("div","review-card"+(item.approved?" approved":""));
+      const open=button("",()=>gallery(order,index,redraw,dirty),"open-image");
+      open.title="Open gallery";open.append(thumb(item,p));
+      const selectFile=check("Frame "+(item.frame+1),!!file.selected,v=>{file.selected=v;redraw();});
+      selectFile.title="Select for export only. Approve to keep.";
+      const cover=button(s.coverSource===file.filename?"✓ Cover":"Cover",async()=>{
+        if(q.filesBusy)return;
+        q.filesBusy=true;
+        redraw();
+        try{
+          const copy=await operation(p,item,"cover");
+          assignCover(p,s,copy,file.filename);
+          q.fileStatus=p.coverBinding?.sceneIds.includes(s.id)?"Cover saved to the production template.":"Cover set. Save or update the production to keep this scene in the library.";
+        }catch(e){alert("Could not save cover. "+e.message);}
+        finally{q.filesBusy=false;redraw();}
+      });
+      cover.disabled=q.filesBusy||s.coverSource===file.filename;
+      const original=el("a","","PNG ↗");
+      original.href=imageURL(file);original.target="_blank";original.rel="noopener";
+      card.append(open,actions(item,redraw),row(selectFile,text(""),original,cover));
+      grid.append(card);
     });
-    cover.disabled=file.deleted||q.filesBusy||s.coverSource===file.filename;
-    const original=el("a","","PNG ↗");
-    original.href=imageURL(file);original.target="_blank";original.rel="noopener";
-    card.append(open,actions(item,redraw),row(selectFile,text(""),original,cover));
-    grid.append(card);
-  });
+  }
 
   }
   const settings=p.exportSettings??={...defaults};
@@ -310,7 +372,7 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
   const info=button("Info",()=>openDialog({module:"Production",title:"SZ Batch Saver",nested:true,width:610,render(host){
     host.classList.add("szm-detail");
     for(const [title,description] of [
-      ["Review each pass","Open a preview to browse with the arrow keys. Approve keeps an image for export. Delete marks a working copy for removal at the next confirmed run."],
+      ["Review each pass","Open a preview to browse with the arrow keys. Approve keeps an image for export. Press A in the gallery to toggle approval. Delete unapproved cleans the entire pass, including filtered images. Selection alone does not protect a file."],
       ["Export","Save approved exports all approved images in Storyboard order. Save selected exports your selection. Both keep the working originals."],
       ["Output folder","Browse opens the folder picker under ComfyUI output. Click a folder to enter it, use New folder to create a subfolder, then Select folder. An empty destination means output itself. Put dynamic subfolders in the filename pattern."],
       ["Production folder","Use Approved/{production} in Folder to create a subfolder named after the current production. Browse changes the base folder. Remove {production} for a fixed path."],
@@ -322,7 +384,7 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
       ["Generation settings","{seed} {steps} {cfg} {sampler} {scheduler} {denoise} {model} {checkpoint}. Numeric examples include {seed:05d} and {cfg:.1f}."],
       ["Other inputs","Use a simple input name such as {noise_seed}. The first matching scalar value in the saved prompt is used. Missing values become unknown."],
       ["Format and metadata","PNG compression affects size and speed. For lossy formats, higher quality usually means larger files. Turn off Keep prompt and workflow before sharing if you want to omit these details."],
-      ["Finalize and clear","Decide on every image first. This saves approved images, verifies the exports, removes working files and resets the production."]
+      ["Finalize and clear","Export and verify approved images, then remove all working images across every scene and reset the production. With no approvals, nothing is exported."]
     ]){
       const paragraph=el("p","");
       for(const part of description.split(/(\{[^}]+\})/g))
@@ -330,7 +392,7 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
       host.append(label(title),paragraph);
     }
   }}));
-  side.append(label("Batch export"),note(approved.length+" approved · "+selected.length+" selected · "+removed.length+" marked for deletion"),
+  side.append(label("Batch export"),note(approved.length+" approved · "+selected.length+" selected · "+rejects.length+" unapproved"),
     el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;updatePreview();dirty();}),browse),row(appendName,preview),row(reveal,info),row(paths),
     el("div","caption","Filename pattern"),row(input("Pattern",settings.pattern,v=>{settings.pattern=v;dirty();})),
     row(text("Format"),select("Format",["png","jpg","webp","avif","tiff"],settings.format,v=>{settings.format=v;redraw();})));
@@ -344,18 +406,19 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
   const status=el("div","notice",q.fileStatus??"");
   async function save(items,final=false) {
     if(blocked(q))return;
-    if(final&&unknown)return alert("Approve or mark "+unknown+" undecided images for deletion first.");
     const folder=destination();
     const msg="Save "+items.length+" images to output/"+folder+"?";
-    if(!confirm(final?msg+" Remove "+removed.length+" marked files and clear the entire current production after verification?":msg))return;
+    const finalMessage=(items.length?msg+" Verify exports before removing working originals.":"No approvals. No images will be exported.")+
+      "\nDelete "+rejects.length+" unapproved working images across ALL scenes and passes, including selected files. Clear this production?";
+    if(!confirm(final?finalMessage:msg))return;
     q.filesBusy=true;
     const report=v=>{status.textContent=q.fileStatus=v;};
     redraw();
     try{
       const progress=v=>{report(v);side.querySelector(".notice")?.replaceChildren(v);};
-      await exportFiles(p,items,{...settings,folder},progress,dirty);
+      await exportFiles(p,items,{...settings,folder},progress,dirty,final);
       if(final){
-        await discard(p,all,dirty);
+        await discard(p,[...approved,...rejects],dirty,true);
         reset();
         clearSession(q);
         report("Production cleared. Exported files are safe.");
@@ -368,7 +431,7 @@ export function review({q,s,main,side,act,pick,redraw,dirty,edit,reset,view}) {
     b.disabled=!items.length||!!blocked(q);
     side.append(row(b));
   }
-  side.append(status,label("Finish production"),note(unknown+" undecided · working originals are removed only after verification."));
+  side.append(status,label("Finish production"),note(rejects.length+" unapproved will be deleted across all scenes. Only approved images are exported."));
   const finish=button("Finalize and clear",()=>save(approved,true),"grow");
   finish.disabled=!!blocked(q);
   side.append(row(finish));

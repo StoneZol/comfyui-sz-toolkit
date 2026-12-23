@@ -143,11 +143,32 @@ assert.equal(saved.scenes[0].values.p3,"boat");
 await click("Undo");assert.equal(saved.scenes[0].values.p3,"mist");
 await click("Redo");assert.equal(saved.scenes[0].values.p3,"boat");
 closeAgain();
-node.graph.nodes.push({...node.graph.nodes[0],id:15,type:"SZLoRALoader",widgets:[]});
+node.graph.nodes.push({...node.graph.nodes[0],id:15,type:"SZLoRALoader",widgets:[{name:"loras_data",value:JSON.stringify([{lora:"style/turbo.safetensors",civitaiName:"Turbo Style",coverPath:"/sz_toolkit/models/cover/turbo"}])}]});
 const other=project();
 const end=assistant({node,q:{p:other},rail,main,side,foot,finish:()=>{}});
 const searchToggle=rail.all().find(x=>x.children?.includes("Search local LoRAs")).querySelector("input");
 assert.equal(searchToggle.checked,true);
+assert.ok(rail.all().some(x=>x.textContent==="Turbo Style"));
+assert.ok(rail.all().some(x=>x.src==="/sz_toolkit/models/cover/turbo"));
+const pin=rail.all().find(x=>x.className==="lora-pin");
+assert.equal(pin["aria-pressed"],"false");
+pin.click();
+assert.ok(drafts.get(other.scenes).keep.has(JSON.stringify(["15","style/turbo.safetensors"])));
+const {fetchCivitaiLocalModels}=await import("../js/lora/ullc/civitai_toolkit_info.js");
+api.fetchApi=async()=>Response.json({models:[
+  {filename:"style/turbo.safetensors",civitai_model_name:"Studio Turbo",base_model:"Anima",version_name:"v2",local_cover_path:"/sz_toolkit/models/cover/new"},
+  {filename:"other/turbo.safetensors",civitai_model_name:"Wrong Turbo"}
+]});
+await fetchCivitaiLocalModels(true);
+api.fetchApi=original;
+assert.ok(rail.all().some(x=>x.textContent==="Studio Turbo"));
+assert.ok(rail.all().some(x=>x.textContent==="Anima · v2"));
+assert.ok(rail.all().some(x=>x.src==="/sz_toolkit/models/cover/new"));
+assert.ok(!rail.all().some(x=>x.textContent==="Wrong Turbo"));
+const updatedPin=rail.all().find(x=>x.className==="lora-pin");
+assert.equal(updatedPin["aria-pressed"],"true");
+updatedPin.click();
+assert.equal(drafts.get(other.scenes).keep.size,0);
 searchToggle.checked=true;searchToggle.onchange();
 const input=main.all().find(x=>x.tag==="textarea");
 input.value="A keeper 1024x1536";input.oninput();

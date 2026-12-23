@@ -280,13 +280,14 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
   if (entry.strengthModel === undefined) entry.strengthModel = 1.0;
   if (entry.strengthClip === undefined) entry.strengthClip = entry.strengthModel;
 
+  const strengthOptions = {step:0.05, wheel:true};
   const modelStrength = makeStrengthStepper(
     () => entry.strengthModel ?? 1.0,
     (v) => {
       entry.strengthModel = v;
       onChange();
     },
-    showClipStrength ? "Model Strength" : "Strength"
+    showClipStrength ? "Model Strength" : "Strength", strengthOptions
   );
 
   let clipStrength = null;
@@ -297,7 +298,7 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
         entry.strengthClip = v;
         onChange();
       },
-      "Clip Strength"
+      "Clip Strength", strengthOptions
     );
   }
 

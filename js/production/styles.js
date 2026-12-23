@@ -28,6 +28,16 @@ export function theme(){
 .szp .assistant-fields .tile:focus-within{border-color:var(--accent)}
 .szp .assistant-layout button.assistant-match{display:flex;flex-direction:column;width:100%;height:auto;align-items:flex-start;text-align:left;overflow-wrap:anywhere;white-space:normal}
 .szp .assistant-layout button.assistant-match:hover{border-color:var(--accent)}
+.szp .assistant-lora{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
+.szp .assistant-lora[data-locked=true]{border-color:#a58ae5;background:#9c7af512}
+.szp .assistant-lora button.lora-details{grid-column:1/-1;display:grid;grid-template-columns:78px minmax(0,1fr);align-items:center;text-align:left;gap:10px;padding:0;height:auto;border:0;background:transparent;white-space:normal}
+.szp .assistant-lora .szm-frame{width:100%;aspect-ratio:1;border-radius:6px;overflow:hidden;text-align:center}
+.szp .assistant-lora .szm-frame img{object-fit:contain}
+.szp .assistant-lora .lora-caption{min-width:0;overflow-wrap:anywhere}
+.szp .assistant-lora strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.szp .assistant-lora small{display:block;color:var(--accent);margin-top:5px}
+.szp .assistant-lora .lora-details:hover strong{color:var(--accent)}
+.szp .assistant-lora .lora-pin{justify-content:center}
 .szp .assistant-layout [hidden]{display:none}
 .szp .assistant-layout .assistant-form{border-bottom:1px solid var(--line);padding-bottom:16px}
 .szp .assistant-layout .assistant-shot{border-left:3px solid var(--accent)}
@@ -202,10 +212,9 @@ export function theme(){
 .szp .story-reader .open-image,.szp .story-reader .open-image img{aspect-ratio:auto;width:100%;height:auto}
 .szp .story-reader .story-card+.story-card{margin-top:16px}
 .szp .review-card.approved{border-color:#50bd91}
-.szp .review-card.deleted{border-color:#cc656f}
-.szp .deleted img{opacity:.42}
+.szp .pass{border:1px solid var(--line);border-radius:10px;padding:4px 12px 10px;margin-top:12px}
+.szp .review-card button.approve{min-height:32px}
 .szp button.approve[aria-pressed=true]{color:#a1ebce;background:#244737;border-color:#50bd91}
-.szp button.delete[aria-pressed=true]{color:#ffe0e4;background:#62323c;border-color:#cc656f}
 .szp-folders .row[hidden],.szp-folders .folder-message:empty{display:none}
 .szp-folders .folder-message{margin-top:8px;color:#edbe80}
 .szp-folders .folder-list{margin:12px 0;padding:5px;border:1px solid var(--edge);border-radius:8px;height:min(36vh,340px);overflow:auto;overscroll-behavior:contain}

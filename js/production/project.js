@@ -87,7 +87,7 @@ export function images(p) {
 export function storyboard(p,all=images(p)){
   const buckets=new Map(p.scenes.map(s=>[s.id,[]]));
   for(const item of all){
-    if(!item.approved||item.file.deleted)continue;
+    if(!item.approved)continue;
     const target=buckets.get(item.file.storyScene)??buckets.get(item.scene.id);
     target.push(item);
   }
@@ -116,14 +116,9 @@ export function resetStory(p){
 }
 export function flag(item,action) {
   const {file,slot}=item;
-  if(action==="approve"){
-    file.approved=!item.approved;
-    file.deleted=false;
-  } else {
-    file.deleted=!file.deleted;
-    file.approved=false;
-    file.selected=false;
-  }
+  if(action!=="approve")throw Error("Unknown review action");
+  file.approved=!item.approved;
+  delete file.deleted;
   item.approved=file.approved;
   if(slot.status==="Approved")slot.status="Review";
 }
@@ -142,7 +137,7 @@ export function stats(p) {
   const count=status=>slots.filter(slot=>slot.status===status).length;
   const list=images(p);
   return {total:slots.length, files:list.length,approved:list.filter(i=>i.approved).length, retake:count("Retake"),
-    pending:count("Pending"), review:list.filter(i=>!i.approved&&!i.file.deleted).length, failed:count("Failed")};
+    pending:count("Pending"), review:list.filter(i=>!i.approved).length, failed:count("Failed")};
 }
 
 export function sourceFor(node) {

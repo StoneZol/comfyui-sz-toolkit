@@ -106,6 +106,18 @@ export function el(tag, cls, text) {
   return node;
 }
 
+export function modelFrame(cover,empty="No preview") {
+  const frame=el("span","szm-frame");
+  if(!cover){frame.textContent=empty;return frame;}
+  const image=el("img","");
+  image.alt="";
+  image.loading="lazy";
+  image.onerror=()=>{frame.textContent="No preview";};
+  image.src=cover;
+  frame.append(image);
+  return frame;
+}
+
 export function button(text, fn, cls="") {
   const b = el("button",cls,text);
   b.type="button";

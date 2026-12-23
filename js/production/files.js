@@ -30,10 +30,17 @@ export function blocked(q) {
   return q.active||q.busy||q.filesBusy||q.p.scenes.some(s=>s.slots.some(v=>v.request));
 }
 
-export async function discard(p,items,update) {
+export async function discard(p,items,update,final=false) {
+  const live=new Map(images(p).map(i=>[i.file,i]));
+  for(const item of items){
+    const current=live.get(item.file);
+    if(!current||current.pass!==item.pass||current.slot!==item.slot||current.scene!==item.scene||current.approved!==item.approved)
+      throw Error("Review changed. Check approvals and retry.");
+    if(current.approved&&(!final||!item.file.receipt))throw Error("Export approved images first.");
+  }
   for(const item of items) {
     const {slot,file}=item;
-    if(!file.deleted&&!file.receipt)throw Error("Review all images first.");
+    if(!slot.takes.includes(file))throw Error("Image no longer in this pass.");
     // Old saved covers point to the working image. Move that reference before pruning.
     const matches=s=>s.cover?.filename===file.filename&&s.cover?.subfolder===file.subfolder;
     const saved=JSON.parse(localStorage.getItem(libraryKey)??"[]");
@@ -44,23 +51,34 @@ export async function discard(p,items,update) {
       for(const scene of [...old,...current])scene.cover=cover;
       if(old.length)localStorage.setItem(libraryKey,JSON.stringify(saved));
     }
-    await operation(p,item,file.deleted?"delete":"release",{receipt:file.receipt});
-    slot.takes.splice(slot.takes.indexOf(file),1);
+    await operation(p,item,item.approved?"release":"delete",{receipt:file.receipt});
+    const pos=slot.takes.indexOf(file);
+    if(pos<0)throw Error("Session changed during cleanup.");
+    slot.takes.splice(pos,1);
+    if(pos<slot.index)slot.index--;
     slot.index=Math.max(0,Math.min(slot.index,slot.takes.length-1));
     update();
   }
 }
 
-export async function exportFiles(p,items,settings,progress,update) {
+export async function exportFiles(p,items,settings,progress,update,final=false) {
+  // A retry after partial release must still use the original numbering.
+  const ids=items.map(({file})=>file.subfolder+"/"+file.filename);
+  const old=final?p.finalExport:null;
+  const offset=old?old.ids.length-ids.length:0;
+  const resume=old&&old.settings===JSON.stringify(settings)&&offset>=0&&ids.every((id,i)=>old.ids[i+offset]===id);
+  if(final&&!resume)p.finalExport={ids,settings:JSON.stringify(settings)};
+  const total=resume?old.ids.length:items.length;
   let index=0;
   const errors=[];
   for(const item of items){
     index++;
-    const key=JSON.stringify([settings,index,items.length]);
+    const number=index+(resume?offset:0);
+    const key=JSON.stringify([settings,number,total]);
     const receipt=item.file.receipt?.settings===key?item.file.receipt:undefined;
     progress("Saving "+index+" / "+items.length);
     try {
-      const result=await operation(p,item,"export",{number:index,total:items.length,settings,receipt});
+      const result=await operation(p,item,"export",{number,total,settings,receipt});
       item.file.receipt={...result,settings:key};
       update();
     } catch(e){errors.push(item.file.filename+" · "+e.message);}

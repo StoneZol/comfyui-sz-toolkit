@@ -44,6 +44,9 @@ def check_autocomplete(ac):
     assert "snow" in ac.suggestions("pos", "blue sn")["words"]
     assert not matches("pos", "snow")
     assert ac.suggestions("pos", "blue ")["words"] == []
+    ac._flush_counts("pos", "z", {"zinc>": 1, "zebra_(striped)": 1})
+    assert ac.suggestions("pos", "zin")["words"] == ["zinc"]
+    assert "striped" in ac.suggestions("pos", "stri")["words"]
 
 
     import io, zipfile

@@ -1,6 +1,6 @@
 import { autocompleteAction, autocompleteLookup } from "./api.js";
 import { getUiPref } from "./prefs.js";
-import { completions } from "./completions.js";
+import { cleanTerm, completions } from "./completions.js";
 import { fetchCivitaiLoras } from "./civitai_toolkit.js";
 
 const DEBOUNCE_MS = 70;
@@ -360,7 +360,7 @@ function renderItems(state) {
 
 async function showSuggestions(textarea, side, segment) {
     const prefix = segment.prefix;
-    if (!prefix || prefix.length < 1) {
+    if (!cleanTerm(prefix)) {
         dismissPopup();
         return;
     }
@@ -386,6 +386,10 @@ async function showSuggestions(textarea, side, segment) {
             ? `${activePopup.items[activePopup.selected].kind || "match"}:${activePopup.items[activePopup.selected].text}`
             : null;
 
+    const part = splitLastWord(prefix);
+    const lastWord = cleanTerm(part.lastWord);
+    const offset = part.lastWord.indexOf(lastWord);
+    const head = part.head + part.lastWord.slice(0,offset);
     const state = {
         root,
         textarea,
@@ -411,7 +415,12 @@ async function showSuggestions(textarea, side, segment) {
             const nextText = isWordItem(item)
                 ? glueHeadWord(item.head, item.text)
                 : item.text;
-            applyCompletion(textarea, segment, nextText);
+            const core = cleanTerm(prefix);
+            const start = prefix.indexOf(core);
+            const replacement = isWordItem(item)
+                ? nextText + part.lastWord.slice(offset + lastWord.length)
+                : prefix.slice(0,start) + nextText + prefix.slice(start + core.length).trimEnd();
+            applyCompletion(textarea, segment, replacement);
             dismissPopup();
             textarea.focus();
             // After chaining a word (white → jacket), reopen so Add can offer the full phrase.
@@ -425,12 +434,10 @@ async function showSuggestions(textarea, side, segment) {
 
     try {
         const sideKey = normalizeSide(side);
-        const needle = normalizePrefix(prefix);
-        const { head, lastWord } = splitLastWord(prefix);
-
+        const needle = cleanTerm(normalizePrefix(prefix));
         const wordNeedle = normalizePrefix(lastWord);
         const [dictionary, catalog] = await Promise.all([
-            autocompleteLookup(sideKey, prefix, MAX_ITEMS),
+            autocompleteLookup(sideKey, /\s$/u.test(prefix) ? prefix : cleanTerm(prefix), MAX_ITEMS),
             getUiPref("autocompleteLoras") ? fetchCivitaiLoras() : null,
         ]);
         if (activePopup !== state || abort.signal.aborted) return;

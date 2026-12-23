@@ -2,6 +2,19 @@
 const key = s => s.normalize("NFC").toLowerCase().trim().replace(/\s+/g," ");
 const indexes = new WeakMap();
 
+// Keep internal qualifiers like character_(series), but drop prompt wrappers.
+export function cleanTerm(raw) {
+  let text = raw.trim();
+  if (/^<(?:lora|lyco|hypernet):/i.test(text)) return "";
+  text = text.replace(/^(?:\\?[<(])+/u,"");
+  while (/[)>]$/.test(text)) {
+    const close = text.at(-1), open = close === ")" ? "(" : "<";
+    if (text.split(open).length >= text.split(close).length) break;
+    text = text.replace(/\\?[)>]$/u,"").trimEnd();
+  }
+  return text.replace(/:[\d.]+$/u,"").trim();
+}
+
 export function indexTriggers(models) {
   if (indexes.has(models)) return indexes.get(models);
   const words = new Map(), phrases = new Map();
@@ -15,10 +28,11 @@ export function indexTriggers(models) {
       for (const group of model[field] || []) {
         if (typeof group !== "string") continue;
         for (const raw of group.split(/[,\n]+/)) {
-          const text = raw.trim().replace(/\s+/g," ");
+          const text = cleanTerm(raw).replace(/\s+/g," ");
           if (!text || text.length>1200) continue;
           if (/[ _]/.test(text)) add(phrases,text,source);
-          for (const word of text.split(/[ _]+/)) {
+          for (const part of text.split(/[ _]+/)) {
+            const word = cleanTerm(part);
             if (word.length>=2 && /[\p{L}\p{N}]/u.test(word)) add(words,word,source);
           }
         }
@@ -34,8 +48,8 @@ export function indexTriggers(models) {
 export function completions({head,lastWord,needle,wordNeedle}, dictionary, models) {
   const words = new Map(), phrases = new Map();
   const catalog = models && indexTriggers(models);
-  const storedWords = new Set((dictionary.words || []).map(key));
-  const storedPhrases = new Set((dictionary.items || []).map(row=>key(row.text)));
+  const storedWords = new Set((dictionary.words || []).map(cleanTerm).filter(Boolean).map(key));
+  const storedPhrases = new Set((dictionary.items || []).map(row=>key(cleanTerm(row.text))));
   function addWord(text, source) {
     const id = key(text);
     if (!wordNeedle || id === wordNeedle || !id.startsWith(wordNeedle) || words.has(id)) return;
