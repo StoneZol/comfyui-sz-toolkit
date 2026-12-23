@@ -34,17 +34,28 @@ def _dpapi(raw, encrypt):
 
 
 def path():
+    return root() / "civitai.token"
+
+
+def legacy():
     return root() / "civitai.dpapi"
 
 
+def remove():
+    legacy().unlink(missing_ok=True)
+    path().unlink(missing_ok=True)
+
+
 def status():
-    return {"saved": path().is_file(), "environment": bool(os.getenv("CIVITAI_API_TOKEN")),
-            "supported": os.name == "nt"}
+    return {"saved": path().is_file() or legacy().is_file(), "legacy": not path().is_file() and legacy().is_file(), "environment": bool(os.getenv("CIVITAI_API_TOKEN")),
+            "supported": True}
 
 
 def get():
     try:
-        raw = path().read_bytes()
+        if path().is_file():
+            return path().read_text("ascii").strip()
+        raw = legacy().read_bytes()
     except FileNotFoundError:
         return os.getenv("CIVITAI_API_TOKEN", "").strip()
     try:
@@ -57,11 +68,12 @@ def save(value):
     if not isinstance(value, str) or not 1 <= len(value) <= 1024 or any(
             not 33 <= ord(c) <= 126 for c in value):
         raise ValueError("Paste only the API token, without spaces")
-    raw = _dpapi(value.encode("ascii"), True)
+    raw = value.encode("ascii")
     dest = path()
     with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as tmp:
         tmp.write(raw)
     try:
         os.replace(tmp.name, dest)
+        legacy().unlink(missing_ok=True)
     finally:
         Path(tmp.name).unlink(missing_ok=True)

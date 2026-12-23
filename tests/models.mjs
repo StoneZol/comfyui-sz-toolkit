@@ -38,7 +38,7 @@ globalThis.api={async fetchApi(url,opts){
 const {match,folderLevel,run,bindManagerWheel,request}=await import("../js/models/library.js");
 const {progress}=await import("../js/models/sidebar.js");
 assert.equal(tab.title,"SZ Models");
-assert.deepEqual(tokenSetting.category,["SZ Toolkit","Model Manager","Civitai API token"]);
+assert.deepEqual(tokenSetting.category,["SZ Toolkit","Connections","Civitai API token"]);
 const form=tokenSetting.type("token",()=>assert.fail("secret sent to Comfy settings"));
 await flush();
 const [input,save,remove]=form.children[0].children;

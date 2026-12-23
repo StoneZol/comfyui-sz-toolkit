@@ -1,0 +1,110 @@
+"""Exercise the actual knowledge store with isolated catalogs and a fake local model."""
+import asyncio
+import json
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+import smoke
+
+
+async def run(k):
+    cfg = k.configure({"key": "dummy-token", "enabled": True, "translator":"gemma"})
+    state = await k.handle({})
+    assert state["saved"] and "dummy-token" not in str(state)
+    assert not k.configure({"base":"http://localhost:5566/v1"})["key"]
+    k.configure({"base": cfg["base"]})
+    list(k.records())
+    guide = k.root()/"memory"/"lora-library.md"
+    guide.write_text("Anima/Coast | nautical\n", encoding="utf8")
+    assert k.folder_notes([{"filename":"Anima/Coast/light.safetensors"}])["anima/coast"]=="nautical"
+    assert guide.read_text("utf8")=="Anima/Coast | nautical\n"
+    roles = (await k.handle({"action":"prompts"}))["roles"]
+    assert "writer" in roles
+    saved = await k.handle({"action":"save_prompt","role":"writer","text":"Keep it short"})
+    assert saved["roles"]["writer"]=="Keep it short"
+    reset = await k.handle({"action":"save_prompt","role":"writer","reset":True})
+    assert roles==reset["roles"]
+    rows = [
+        dict(id="lora:1",kind="lora",base="Anima",name="Alya",text="Алиса Михайловна"),
+        dict(id="lora:2",kind="lora",base="Anima",name="Alice",text="Alice"),
+        dict(id="lora:3",kind="lora",base="Other",name="Malice",text="Malice"),
+        dict(id="pair:1",kind="pair",name="Ice",text="Snow")]
+    calls=[]
+    async def fake(cfg,route,data):
+        if route=="/chat/completions":
+            calls.append("translate")
+            return {"choices":[{"message":{"content":"silver hair"}}]}
+        assert route=="/embeddings"
+        calls.extend(data["input"])
+        return {"data":[dict(index=i,embedding=[1,0] if "silver" in s else [0,1])
+                        for i,s in enumerate(data["input"])]}
+    with patch.object(k,"records",lambda:rows), patch.object(k,"post",fake):
+        await k.sync(cfg)
+        assert calls.count("translate")==1 and "search_document: silver hair" in calls
+        calls.clear()
+        await k.sync(dict(cfg,translator="qwen"))
+        assert not calls
+        query=dict(action="search_resources",kind="lora",query="silver hair",base_model="Anima")
+        result=await k.handle(query)
+        assert [x["name"] for x in result["matches"]]==["Alya","Alice"]
+        assert calls==["search_query: silver hair"]
+        assert (await k.handle({"action":"get_resource","id":"lora:1"}))["resource"]["text"]=="Алиса Михайловна"
+        calls.clear()
+        rows[1]["text"]="Alice in Wonderland"
+        await k.sync(cfg)
+        assert calls==["search_document: Alice in Wonderland"]
+        rows.pop()
+        await k.sync(cfg,True)
+        assert (await k.handle({}))["count"]==3 and "translate" not in calls
+        # A bad translation cannot hold up the next record. Keep the active
+        # index until a staging rebuild finishes, then resume only the missing row.
+        rows[0]["text"]="Маяк"
+        rows[1]["text"]="Океан"
+        rows[2]["text"]="Снег"
+        attempts=[]
+        async def unstable(cfg,route,data):
+            if route=="/chat/completions":
+                value=data["messages"][1]["content"]
+                attempts.append(value)
+                if value=="Океан":
+                    return {"choices":[{"finish_reason":"length","message":{"content":"partial"}}]}
+                if value=="Маяк" and attempts.count(value)==1:
+                    return {"choices":[{"finish_reason":"stop","message":{"content":None}}]}
+                return {"choices":[{"finish_reason":"stop","message":{"content":"translated"}}]}
+            assert len(data["input"])==1
+            attempts.append("embed")
+            return await fake(cfg,route,data)
+        with patch.object(k,"post",unstable):
+            status=await k.sync(cfg,True)
+            assert "1 skipped" in status and "output limit" in status
+            assert attempts==["Маяк","Маяк","embed","Океан","Океан","Снег","embed"]
+            assert (await k.handle({"action":"get_resource","id":"lora:1"}))["resource"]["text"]=="Алиса Михайловна"
+        calls.clear()
+        await k.sync(cfg)
+        assert calls==["translate","search_document: silver hair"]
+        assert (await k.handle({"action":"get_resource","id":"lora:1"}))["resource"]["text"]=="Маяк"
+        assert max(map(len,k.chunks("море "*400,480)))<=480
+        rows.append(dict(id="pair:new",name="Test",kind="pair",text="Clouds"))
+        entered=asyncio.Event()
+        async def hold(*args):
+            entered.set()
+            await asyncio.Event().wait()
+        with patch.object(k,"embed",hold):
+            assert (await k.handle({"action":"sync"}))["running"]
+            await asyncio.wait_for(entered.wait(),5)
+            assert not (await k.handle({"action":"stop"}))["running"]
+        calls.clear()
+        await k.sync(cfg)
+        assert calls==["search_document: Clouds"]
+        k.configure({"revision":"2"})
+        assert (await k.handle({}))["count"]==0
+        k.configure({"revision":"1","enabled":False})
+        assert not (await k.handle(query))["matches"]
+
+
+with tempfile.TemporaryDirectory() as root:
+    smoke.check(root)
+    from sz_toolkit.modules.production import knowledge
+    assert Path(root).resolve() in knowledge.root().resolve().parents
+    asyncio.run(run(knowledge))
+print("Knowledge settings, translation, indexing, isolation and retrieval passed")

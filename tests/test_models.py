@@ -56,11 +56,12 @@ with tempfile.TemporaryDirectory() as temp:
                 return payload
             req.json=body
             return json.loads((await routes["set_token"](req)).text)
-        if sys.platform=="win32":
+        if token_store.status()["supported"]:
             secret="test-key-never-use"
             info=await change({"token":secret})
             assert info["saved"] and secret not in str(info)
-            assert secret.encode() not in token_store.path().read_bytes()
+            assert token_store.path().read_text("ascii")==secret
+            if sys.platform!="win32": assert token_store.path().stat().st_mode & 0o077 == 0
             assert token_store.get()==secret
             await change({"token":"second-key"})
             assert token_store.get()=="second-key"

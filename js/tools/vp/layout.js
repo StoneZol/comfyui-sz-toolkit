@@ -24,7 +24,7 @@ export function makeLayout(stored={}) {
 }
 
 // Resolve pairs before grouping. A shared output can belong to only one block.
-function sizePairs(fields) {
+export function sizePairs(fields) {
   const candidates=new Map();
   for (const f of fields) {
     if (f.type!=="INT" || f.unresolved) continue;

@@ -10,6 +10,21 @@ from PIL import Image
 
 with tempfile.TemporaryDirectory() as root:
     smoke.check(root)
+    from sz_toolkit.modules.production.assistant_store import snapshot
+    state = {"story": "Маяк", "scenes": [{"title": "Pier"}]}
+    first = snapshot({"state": state})
+    second = snapshot({"state": {"scenes": []}})
+    assert first != second and snapshot(first)["state"] == state
+    assert snapshot(second)["state"] == {"scenes": []}
+    rolling = {"working": first["id"]}
+    snapshot({**rolling, "state": state})
+    assert snapshot(rolling)["state"] == state
+    snapshot({**rolling, "state": {"scenes": []}})
+    assert snapshot(rolling)["state"] == {"scenes": []}
+    assert snapshot(first)["state"] == state
+    from sz_toolkit.modules.production.local_llm import token_counts
+    assert token_counts(["", "a lighthouse"])[0] == 0
+    assert token_counts(["a lighthouse"])[0] > 0
     import execution
     import nodes
     nodes.NODE_CLASS_MAPPINGS.update(sys.modules["sz_toolkit"].NODE_CLASS_MAPPINGS)

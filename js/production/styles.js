@@ -9,6 +9,30 @@ export function theme(){
 .szp-window .sz-dialog-body.szp{display:flex;flex-direction:column;flex:1;min-height:0;padding:0;overflow:hidden}
 .szp,.szp-node{--accent:#bdaaff;--line:var(--border-color,#42424b);font:13px/1.45 system-ui}
 .szp *,.szp-node *{box-sizing:border-box}
+.szp .assistant-layout input.grow,.szp .assistant-layout select{width:100%;min-width:0}
+.szp .assistant-layout textarea{display:block;width:100%;padding:12px;line-height:1.55;resize:vertical}
+.szp .assistant-layout .assistant-shot textarea{min-height:44px}
+.szp .assistant-layout .assistant-reference{height:74px;width:74px;object-fit:contain}
+.szp .assistant-decision{padding:18px;border:1px solid var(--accent);border-radius:12px;background:var(--bg);overflow-wrap:anywhere}
+.szp .assistant-decision h2{font-size:20px;margin-bottom:0}
+.szp .assistant-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px;align-items:stretch}
+.szp .assistant-grid>.tile{min-width:0;margin:0}
+.szp .assistant-grid label{cursor:pointer;font-size:14px}
+.szp .assistant-grid input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.szp .assistant-grid .tile:not(button) small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.szp .assistant-layout .assistant-match img.assistant-reference{width:100%;height:160px;background:#111;border-radius:6px}
+.szp .assistant-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,345px),1fr))}
+.szp .assistant-fields .row{justify-content:space-between}
+.szp .assistant-fields label.row{margin:0;gap:6px}
+.szp .assistant-fields textarea{min-height:86px}
+.szp .assistant-fields .tile:focus-within{border-color:var(--accent)}
+.szp .assistant-layout button.assistant-match{display:flex;flex-direction:column;width:100%;height:auto;align-items:flex-start;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.szp .assistant-layout button.assistant-match:hover{border-color:var(--accent)}
+.szp .assistant-layout [hidden]{display:none}
+.szp .assistant-layout .assistant-form{border-bottom:1px solid var(--line);padding-bottom:16px}
+.szp .assistant-layout .assistant-shot{border-left:3px solid var(--accent)}
+.szp .assistant-layout section:last-child small{display:block;overflow-wrap:anywhere}
+.szp .assistant-layout section:first-child>button{width:100%}
 .szp .layout{display:grid;grid-template-columns:clamp(195px,20vw,320px) minmax(0,1fr) clamp(245px,23vw,370px);min-height:0;flex:1}
 .szp section{overflow:auto;min-width:0;padding:16px;overscroll-behavior:contain}
 .szp section+section{border-left:1px solid var(--line)}

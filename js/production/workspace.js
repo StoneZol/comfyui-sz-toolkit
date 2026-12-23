@@ -1,3 +1,4 @@
+import {assistant} from "./assistant.js";
 import {readClipboardImageBlob} from "../prompt/pc/pair_preview.js";
 import {GRIP_ICON_SVG,IMAGE_ICON_SVG} from "../prompt/pc/icons.js";
 import {begin,review,previewCovers,imageURL} from "./review.js";
@@ -5,6 +6,7 @@ import {openDialog} from "../dialog.js";
 import {el,button,stylesForDemo} from "./ui.js";
 import {previewScene} from "./runner.js";
 import {blocked,uploadPreview} from "./files.js";
+import {saveDraft,cloneDraft} from "./assistant_state.js";
 import {assignCover,libraryKey,uid,bindCovers,project,parkedSessions,forgetSession,switchProduction,scene,newScene,frameCount,sharedFrames,customFrames,setFrames,plannedSlots,stats,images,runCount,templatePlan,fromPlan} from "./project.js";
 import {editor,row,text,note,label,input,check} from "./editor.js";
 
@@ -43,11 +45,11 @@ export function workspace(node,q,batch) {
   const p=q.p;
   let index=Math.min(q.index??0,p.scenes.length-1);
   const view={filter:"All"};
-  let global=false, library=false;
+  let global=false, library=false, ai=false, disposeAssistant;
   const positions=new Map();
   const events=new AbortController();
   const dirty=()=>{node.setDirtyCanvas(true,true);node.graph?.change?.();node.szpRefresh?.();};
-  openDialog({module:"Production",badge:"SZ",title:"Production",onClose(){events.abort();q.render=null;},
+  openDialog({module:"Production",badge:"SZ",title:"Production",onClose(){disposeAssistant?.();events.abort();q.render=null;},
     render(body,dialog) {
       dialog.root.classList.add("szp-window");
       body.classList.add("szm-detail","szp");
@@ -58,7 +60,8 @@ export function workspace(node,q,batch) {
       const panels=[rail,main,side];
       layout.append(...panels);
       body.append(bar,layout,foot);
-      let viewKey="";
+      let viewKey="",railKey="";
+      const railScroll=new Map();
       async function setPreview(scene,source){
         if(q.filesBusy||q.busy||!p.scenes.includes(scene))return;
         q.filesBusy=true;
@@ -72,7 +75,7 @@ export function workspace(node,q,batch) {
         finally{q.filesBusy=false;q.render?.();}
       }
       document.addEventListener("paste",e=>{
-        if(batch||global||q.busy||q.filesBusy||e.defaultPrevented||
+        if(ai||batch||global||q.busy||q.filesBusy||e.defaultPrevented||
           [...document.querySelectorAll(".sz-dialog-root")].at(-1)!==dialog.root)return;
         if(e.target.closest?.("input,textarea,[contenteditable=true]")&&e.clipboardData?.getData("text/plain"))return;
         const image=Array.from(e.clipboardData?.files??[]).find(f=>f.type.startsWith("image/"));
@@ -81,10 +84,13 @@ export function workspace(node,q,batch) {
         setPreview(p.scenes[index],()=>image);
       },{capture:true,signal:events.signal});
       function redraw(){
+        railScroll.set(railKey,rail.scrollTop);
+        railKey=p.id+":"+(ai?"assistant":batch?"batch":"producer");
         positions.set(viewKey,panels.map(panel=>panel.scrollTop));
-        viewKey=batch+":"+(batch&&view.story?(view.reader?"reader":"story"):"edit")+":"+global+':'+library+"-"+p.scenes[index].id;
+        viewKey=ai?"assistant":batch+":"+(batch&&view.story?(view.reader?"reader":"story"):"edit")+":"+global+':'+library+"-"+p.scenes[index].id;
         draw();
         panels.forEach((panel,i)=>panel.scrollTop=positions.get(viewKey)?.[i]??0);
+        rail.scrollTop=railScroll.get(railKey)??0;
         dirty();
       }
       function act(title,fn,cls="",disabled=false) {
@@ -99,14 +105,25 @@ export function workspace(node,q,batch) {
       }
       function jump(i){global=false;library=false;index=q.index=i;view.filter="All";}
       function draw() {
+        disposeAssistant?.();
+        disposeAssistant=null;
         const s=p.scenes[index], a=stats(p);
         const planLocked=!!q.active||p.scenes.some(scene=>scene.slots.some(slot=>slot.request));
         body.inert=!!q.filesBusy;
         const name=input("Production name",p.name,v=>{p.name=v;if(batch)view.updateDestination?.();dirty();});
-        bar.replaceChildren(pick("Producer",()=>batch=false,!batch),pick("Batch Saver",()=>{batch=true;global=false;},batch),name,
+        bar.replaceChildren(pick("Producer",()=>{ai=false;batch=false;},!ai&&!batch),
+          pick("Batch Saver",()=>{ai=false;batch=true;global=false;},!ai&&batch),
+          act("✦ Assistant",()=>ai=true,ai?"primary":"",planLocked||q.busy||ai),name,
           ...(p.scenes.some(s=>s.cover)?[coverButton(p.scenes,"production-cover")]:[]),
           el("span","szm-pill",quantity(a.total,"frame")+" · "+quantity(runCount(p),"run")+" left"),
           check("Auto-skip failed scenes",p.autoSkip,v=>{p.autoSkip=v;dirty();}));
+        layout.classList.toggle("assistant-layout",ai);
+        if(ai){
+          disposeAssistant=assistant({node,q,rail,main,side,foot,finish:i=>{
+            ai=batch=false;jump(i);redraw();
+          }});
+          return;
+        }
         rail.replaceChildren();
         if(!batch) rail.append(pick("Shared settings",()=>global=true,global,"shared-pick"));
         rail.append(row(label("Scenes"),text(""),note(String(p.scenes.length))));
@@ -318,27 +335,40 @@ export function workspace(node,q,batch) {
         if(q.busy) main.append(el("div","notice","Pause to edit the plan. The submitted job will finish first."));
         side.append(row(pick("Nodes",()=>library=false,!library,"grow"),pick("Library",()=>library=true,library,"grow")));
         editor(node,s,main,library?el("div",""):side,redraw,dirty,p,global);
-        main.inert=q.busy;
-        side.inert=q.busy;
-        function save(update=false){
+        // Keep scroll containers interactive while the editor is locked.
+        if(q.busy)for(const panel of [main,side])for(const child of panel.children)child.inert=true;
+        async function persist(presets,entry){
+          if(q.filesBusy)return false;
+          body.inert=q.filesBusy=true;
+          try{
+            const before=localStorage.getItem(libraryKey);
+            const id=p.id;
+            await saveDraft(p,entry);
+            if(id!==p.id||before!==localStorage.getItem(libraryKey))throw Error("Production changed. Please retry.");
+            localStorage.setItem(libraryKey,JSON.stringify(presets));
+            p.assistantKey=entry.assistantKey;
+            return true;
+          }catch(e){alert("Cannot save production. "+e.message);return false;}
+          finally{body.inert=q.filesBusy=false;}
+        }
+        async function save(update=false){
           if(update){
             const presets=loadPresets();
             const i=presets.findIndex(v=>v.full&&v.name===q.editing.name&&v.category===q.editing.category);
             if(i<0)return alert("Original missing. Use Save production to create a preset.");
             if(!confirm("Update "+q.editing.name+" with the current shared settings and scenes?"))return;
             presets[i]={...templatePlan(p),...q.editing,presetId:uid(),full:true};
-            try{localStorage.setItem(libraryKey,JSON.stringify(presets));}
-            catch{return alert("Cannot save preset in this browser.");}
+            if(!await persist(presets,presets[i]))return;
             bindCovers(p,presets[i]);
             p.name=q.editing.name;
-            library=true;
+            library=true;redraw();
             return;
           }
           openDialog({module:"Production",title:"Save production",nested:true,width:430,render(host,modal){
             host.classList.add("szm-detail","szp-save");
             const nameField=input("Name",p.name,()=>{});
             const category=input("Category",q.category??"",()=>{});
-            const saveButton=button("Save",()=>{
+            const saveButton=button("Save",async()=>{
               const name=nameField.value.trim();
               if(!name){nameField.focus();return;}
               q.category=category.value.trim();
@@ -348,15 +378,17 @@ export function workspace(node,q,batch) {
               if(old>=0&&!confirm("Overwrite "+entry.name+"?"))return;
               if(old>=0)presets.splice(old,1);
               presets.push(entry);
-              try{localStorage.setItem(libraryKey,JSON.stringify(presets));}
-              catch{alert("Cannot save preset in this browser.");return;}
+              saveButton.disabled=true;
+              const saved=await persist(presets,entry);
+              saveButton.disabled=false;
+              if(!saved)return;
               bindCovers(p,entry);
               p.name=name;q.editing={name,category:q.category};
               library=true;
               modal.close();redraw();
             },"primary");
             host.append(note("Name"),nameField,note("Category"),category,
-              note("Includes shared settings, scenes and notes. Takes stay in the current session."),saveButton);
+              note("Includes shared settings, scenes, notes and local assistant state. Takes stay in the current session."),saveButton);
             nameField.focus();nameField.select();
           }});
         }
@@ -395,6 +427,7 @@ export function workspace(node,q,batch) {
         if(q.editing)actions.push(act("Update production",()=>save(true),"",q.busy));
         actions.push(act("Clone production",()=>{
           const copy=fromPlan(templatePlan(p));
+          cloneDraft(p,copy);
           copy.name+=" copy";
           change({plan:copy},"Start a fresh copy of the scenes and shared settings?",true);
         },"",unavailable));

@@ -44,7 +44,10 @@ export function prepare(producer,p,scene,output) {
       data.inputs[key]=JSON.stringify(current);
       const target=targetLoader(n,getConnectedLoraLoaders(n));
       if(!getUiPref("linkedLoras")) continue;
-      if(target){if(overrides[target.id])targets.add(target);}
+      if(target){
+        const loader=overrides[target.id];
+        if(loader&&!loader.explicitStack)targets.add(target);
+      }
       else if(Object.values(spec.groups).some(g=>g.linkedLoras?.length)) throw Error("Choose a linked LoRA loader on #"+id);
     } else if(spec.type==="SZLoRALoader") data.inputs[key]=serializeLorasData(spec.entries);
     else if(spec.type!=="SZValuePresets") data.inputs[key]=spec.value;

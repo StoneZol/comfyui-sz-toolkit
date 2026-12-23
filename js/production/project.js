@@ -306,14 +306,14 @@ export function assignCover(p,s,cover,source,storage=localStorage){
 }
 
 export function templatePlan(p){
-  return JSON.parse(JSON.stringify({name:p.name,sharedFrames:sharedFrames(p),exportSettings:p.exportSettings,autoSkip:p.autoSkip,overrides:p.overrides??{},
-    scenes:p.scenes.map(s=>({name:s.name,enabled:s.enabled!==false,customFrames:customFrames(p,s),frames:frameCount(s),notes:s.notes??"",cover:s.cover,
+  return JSON.parse(JSON.stringify({name:p.name,assistantKey:p.assistantKey,sharedFrames:sharedFrames(p),exportSettings:p.exportSettings,autoSkip:p.autoSkip,overrides:p.overrides??{},
+    scenes:p.scenes.map(s=>({name:s.name,assistantShot:s.assistantShot,enabled:s.enabled!==false,customFrames:customFrames(p,s),frames:frameCount(s),notes:s.notes??"",cover:s.cover,
       overrides:s.overrides}))}));
 }
 export function fromPlan(plan) {
-  return {...project(),name:plan.name,sharedFrames:sharedFrames(plan),
+  return {...project(),name:plan.name,assistantKey:plan.assistantKey,sharedFrames:sharedFrames(plan),
     exportSettings:plan.exportSettings?{...plan.exportSettings}:undefined,autoSkip:!!plan.autoSkip,
-    overrides:JSON.parse(JSON.stringify(plan.overrides??{})),scenes:plan.scenes.map(s=>scene(s.name,s))};
+    overrides:JSON.parse(JSON.stringify(plan.overrides??{})),scenes:plan.scenes.map(s=>({...scene(s.name,s),assistantShot:s.assistantShot}))};
 }
 
 // Park sessions separately from reusable presets. Never duplicate image bytes.
@@ -334,7 +334,7 @@ export function switchProduction(q,next,storage=localStorage){
   if(!target?.plan?.scenes?.length)throw Error("Session no longer available.");
   const p=q.p;
   const keep=parked.filter(item=>item.plan.id!==p.id&&item.plan.id!==target.plan.id);
-  if(images(p).length)keep.unshift({plan:p,index:q.index??0,editing:q.editing,category:q.category,saved:Date.now()});
+  if(images(p).length||target.keepPrevious)keep.unshift({plan:p,index:q.index??0,editing:q.editing,category:q.category,saved:Date.now()});
   // Write before changing the live project so quota failures leave it untouched.
   if(parked.length||keep.length)storage.setItem(parkedKey,JSON.stringify(keep));
   for(const key of Object.keys(p))delete p[key];

@@ -282,7 +282,7 @@ function tokenControl() {
   const field=el("input","");
   field.type="password";
   field.autocomplete="new-password";
-  field.placeholder="Paste Civitai API token";
+  field.placeholder="Civitai token · saved as plaintext";
   field.setAttribute("aria-label",field.placeholder);
   field.style.flex="1 1 190px";
   field.maxLength=1024;
@@ -306,7 +306,7 @@ function tokenControl() {
     try {
       state=await request("token",data);
       field.value="";
-      note.textContent=state.saved ? "Saved on this server · Windows DPAPI" :
+      note.textContent=state.saved ? (state.legacy ? "Saved · Windows DPAPI" : "Saved on this server · plaintext") :
         state.environment ? "Using CIVITAI_API_TOKEN from the server environment" :
         state.supported ? "Optional · no token saved" : "Set CIVITAI_API_TOKEN in the server environment";
       save.textContent=state.saved ? "Replace" : "Save";
@@ -327,7 +327,7 @@ app.registerExtension({
   settings:[{
     id:"SZToolkit.ModelManager.CivitaiToken",
     name:"Civitai API token",
-    category:["SZ Toolkit","Model Manager","Civitai API token"],
+    category:["SZ Toolkit","Connections","Civitai API token"],
     defaultValue:"",
     type:tokenControl,
   },{

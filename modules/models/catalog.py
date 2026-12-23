@@ -123,7 +123,7 @@ def description_html(text):
     return MarkdownIt("commonmark", {"breaks": True}).enable(["table", "strikethrough"]).render(text)
 
 
-def listing(kind, sha=None, live=False):
+def listing(kind, sha=None, live=False, descriptions=False):
     with connect() as db:
         ready = bool(db.execute("SELECT 1 FROM scanned WHERE kind=?", (kind,)).fetchone())
         query = """SELECT f.kind,f.name,f.sha,f.size,f.path,f.mtime,a.cover,a.origin,a.notes,a.custom_words,a.user_groups,a.local,
@@ -146,6 +146,9 @@ def listing(kind, sha=None, live=False):
                         base_model=r["base"] or local.get("base",""), custom=override is not None,
                         notes=r["notes"], cover_origin=r["origin"],
                         local_cover_path=("/sz_toolkit/models/cover/" + r["cover"]) if r["cover"] else "")
+            if descriptions:
+                item.update(model_description=r["description"] or local.get("description") or "",
+                            version_description=r["info"] or "")
             if sha:
                 item.update(author_groups=json.loads(r["words"] or "[]"),
                             model_description=r["description"] or local.get("description",""),

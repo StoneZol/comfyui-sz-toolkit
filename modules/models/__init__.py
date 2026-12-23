@@ -107,13 +107,13 @@ async def set_token(request):
         data = await request.json()
         check(isinstance(data, dict), "Invalid request")
         if data.get("remove") is True:
-            token_store.path().unlink(missing_ok=True)
+            token_store.remove()
         else:
             token_store.save(data.get("token"))
     except ValueError:
         raise web.HTTPBadRequest(text="Paste the Civitai API token without spaces")
     except OSError:
-        raise web.HTTPInternalServerError(text="Cannot update Windows protected token storage")
+        raise web.HTTPInternalServerError(text="Cannot update server token storage")
     return await token_status(request)
 
 
