@@ -43,16 +43,14 @@ ComfyUI supplies torch and aiohttp. Install requirements.txt in its Python envir
 ## Parameter Manager
 
 1. Drag **+ Connect parameter** to a widget input such as KSampler steps, cfg, sampler_name or scheduler. Up to 128 controls appear automatically. Supported inputs include INT, FLOAT, BOOLEAN, STRING and COMBO with readable scalar options.
-2. Drag a grip or edit a position number to move a control and its output together. You can rename the label. An output can feed several compatible inputs.
+2. Rename a control in its row. Drag the grip to change its place in a group or move it to another group. The output sockets stay in place. An output can feed several compatible inputs.
 3. Choose **Save state**. Enter a preset name (for example, Anima) and a state name (Quality). Change values, keep the preset name and enter another state name (Fast). Existing names show **Overwrite state**.
 4. Switch with the arrows or dropdown. The preset button shows * for edits. Reset restores the selected state. Detach keeps the live values. Browse the library to load a saved version or delete a state or preset.
 5. Disconnecting the last wire removes the live controller. Stored states skip missing inputs and retain their values even on overwrite. Reconnect the same target to recover its value. Bindings use the target node ID, class and input name, so a rebuilt graph with different IDs needs its own preset. State counts show matched and total controls. Check unavailable dropdown options before running.
 
-**Groups** opens the same custom editor in Parameter Manager and Producer. The first layout groups fields by their destination. Use **+ Group**, rename the group and drag fields by the grip. A resolution pair moves together. Removing a group leaves its parameters in Unassigned. **Exit groups** returns to the previous view and keeps the custom layout.
+**Groups** are always visible in Parameter Manager and Producer. Fields start grouped by destination. Use **+ Group** to add a group, rename it and drag fields into it. A resolution pair moves together. Removing a group leaves its parameters in Unassigned. New fields also appear there once you customize the layout.
 
 Use **Save** inside a group to create a preset or add named states. **Load** opens the group library. Arrows, the state selector and reset affect only compatible unlocked members. An asterisk marks changes. Group presets and full-manager presets have separate libraries. Bindings still use the receiving node ID, class and widget. Producer inherits the layout until you customize it locally. Its edits leave graph controls unchanged. Save and delete operations in the preset library are shared.
-
-**Flat / Grouped** switches between an ordered list and sections for each receiving node. Drag the grip in a section header onto any part of another section to move all its outputs together. Each layout remembers its own order in the workflow. State changes keep the current layout.
 
 **Locks** keep individual controls unchanged when switching presets or states and when resetting a state. Width and height have separate locks. Manual edits and automatic seed updates still work. Lock choices are saved in the workflow.
 

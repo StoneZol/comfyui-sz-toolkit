@@ -181,7 +181,7 @@ try {
   api.fetchApi=originalFetch;
   console.error=originalError;
 }
-const {tagPicker,formattedDescription,triggerGroups,compatibilityBlock}=await import("../js/models/details.js");
+const {tagPicker,formattedDescription,triggerGroups,compatibilityBlock,rescanFile,readTrainingTags}=await import("../js/models/details.js");
 assert.equal(compatibilityBlock({}),null);
 assert.equal(compatibilityBlock({compatibility:{architecture:"SDXL"}}),null);
 const compat=compatibilityBlock({model_type:"loras",compatibility:{architecture:"Anima",blocks:28,native:28,targets:[40,52]}});
@@ -242,6 +242,33 @@ document.createElement=tag=>tag==="template"?{content:{childNodes:[
   {localName:"strong",childNodes:[textNode]},
   {localName:"a",getAttribute:()=>"javascript:alert(1)",childNodes:[textNode]}
 ]}}:create(tag);
+{
+  const prev=api.fetchApi, seen=[], filename="custom/retrained.safetensors";
+  try{
+    api.fetchApi=async(url,opts)=>{
+      const path=new URL(url,"http://localhost");
+      if(url.endsWith("/sync")){
+        assert.deepEqual(JSON.parse(opts.body),{action:"verify",filename,kind:"loras"});
+        seen.push("verify");
+        return Response.json({running:true});
+      }
+      if(url.endsWith("/status"))return Response.json({phase:"Complete",hashed:1,errors:0,running:false});
+      if(path.pathname.endsWith("/list"))return Response.json({models:[{filename,hash:"new"}]});
+      assert.ok(path.pathname.endsWith("/training_tags"));
+      assert.equal(path.searchParams.get("filename"),filename);
+      const sha=path.searchParams.get("sha");
+      seen.push(sha);
+      return sha==="new"?Response.json({tags:[["fresh",4]]}):new Response("File changed. Scan its folder again.",{status:400});
+    };
+    const result=await readTrainingTags("loras","old",filename,()=>rescanFile("loras",filename));
+    assert.deepEqual(result.tags,[["fresh",4]]);
+    assert.deepEqual(seen,["old","verify","new"]);
+    await assert.rejects(readTrainingTags("loras","old",filename,async()=>({hash:"old"})),/File changed/);
+    assert.deepEqual(seen.slice(3),["old","old"]);
+    api.fetchApi=async()=>new Response("Cannot read training tag metadata.",{status:400});
+    await assert.rejects(readTrainingTags("loras","old",filename,()=>assert.fail()),/Cannot read/);
+  }finally{api.fetchApi=prev;}
+}
 const safe=formattedDescription("test");
 assert.equal(safe.children.length,2);
 assert.equal(safe.children[0].children[0],"safe");

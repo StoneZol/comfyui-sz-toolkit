@@ -1,5 +1,4 @@
 import {initialGroups,groupEditor} from "../tools/vp/group_editor.js";
-import {valueWidget} from "../tools/vp/value_widget.js";
 import {el,button} from "./ui.js";
 import {makeGroupCard} from "../prompt/pc/group_card.js";
 import {openSavePairPopup} from "../prompt/pc/pair_save.js";
@@ -10,8 +9,7 @@ import {listPresets} from "../prompt/pc/api.js";
 import {isExternalGroup} from "../prompt/pc/external.js";
 import {parseLorasData} from "../lora/ullc/presets_data.js";
 import {openLoraBrowser} from "../lora/ullc/lora_browser.js";
-import {seedBar,sizeBar} from "../tools/vp/controls.js";
-import {makeLayout,sections} from "../tools/vp/layout.js";
+import {makeLayout} from "../tools/vp/layout.js";
 import {library as parameterLibrary} from "../tools/vp/build_library.js";
 import {confirmReplacePair,openLoadPairPopup} from "../prompt/pc/pair_load.js";
 import {openLoadTemplatePopup} from "../prompt/pc/template_load.js";
@@ -213,75 +211,22 @@ function parameters(box,n,spec,redraw,dirty,base) {
       redraw();
     },()=>{},true)));
   box.append(toolbar);
-  const localGroups=()=>clone(spec.custom??base?.custom??layout.custom??initialGroups(fields));
-  if(spec.customActive??base?.customActive??layout.customActive){
-    const groups=localGroups();
-    const values=fields.map(f=>({...f,...(locked.includes(f.id)?{}:spec.fields[f.id]??base?.fields?.[f.id]??{})}));
-    groupEditor(box,{
-      fields:values,groups,locked:skip,fixed:f=>locked.includes(f.id),
-      toggleLock:f=>{
-        const ids=extraLocks();
-        spec.groupLocks=ids.includes(f.id)?ids.filter(id=>id!==f.id):[...ids,f.id];
-        dirty();
-      },
-      origin:f=>locked.includes(f.id)?"Locked":spec.fields[f.id]?"Edited":base?.fields?.[f.id]?"Shared":"Workflow",
-      change:f=>{spec.fields[f.id]={value:f.value,mode:f.mode};dirty();},
-      reset:f=>{delete spec.fields[f.id];redraw();},
-      refresh:(render=true)=>{spec.custom=groups;if(render)redraw();else dirty();},
-      exit:()=>{spec.customActive=false;redraw();}
-    });
-    return;
-  }
-  toolbar.append(button("Groups",()=>{spec.customActive=true;redraw();}));
-  const grid=el("div","param-grid");
-  if(fields.length)box.append(grid);
-  for(const group of sections(fields,layout)){
-    const panel=el("div","param-block stack");
-    if(layout.grouped){
-      panel.append(label(group.label));
-      grid.append(panel);
-    }
-    for(const block of group.blocks){
-      const values=block.members.map(f=>({...f,...(spec.fields[f.id]??base?.fields?.[f.id]??{})}));
-      const save=()=>{
-        for(const f of values)if(!locked.includes(f.id))spec.fields[f.id]={value:f.value,mode:f.mode};
-        redraw();
-      };
-      const controls=el("div",layout.grouped?"param-values stack":"param-block stack");
-      (layout.grouped?panel:grid).append(controls);
-      let sizes;
-      for(const f of values) {
-        const fixed=locked.includes(f.id);
-        const original=fields.find(item=>item.id===f.id);
-        if(fixed)Object.assign(f,original);
-        const source=badge(fixed?"🔒 Workflow":spec.fields[f.id]?"Edited":base?.fields?.[f.id]?"Shared":"Workflow");
-        const r=row(text(f.name),source);
-        const reset=button("↺",()=>{delete spec.fields[f.id];redraw();});
-        reset.title="Reset "+f.name;
-        reset.disabled=!spec.fields[f.id];
-        const change=v=>{
-          f.value=v;
-          spec.fields[f.id]={value:v,mode:f.mode};
-          source.textContent="Edited";
-          reset.disabled=false;
-          sizes?.refresh();
-          dirty();
-        };
-        const control=valueWidget(f,change);
-        control.inert=fixed;
-        r.append(control);
-        if(!fixed)r.append(reset);
-        controls.append(r);
-        if(f.mode){const bar=seedBar(f,save);bar.inert=fixed;controls.append(bar);}
-      }
-      if(values.length===2&&!values.some(f=>locked.includes(f.id))){
-        sizes=sizeBar(...values,save);
-        controls.append(sizes.bar);
-      }
-    }
-  }
-  if(!fields.length) box.append(note("Connect parameters on the graph first."));
+  const groups=clone(spec.custom??base?.custom??layout.custom??initialGroups(fields));
+  const values=fields.map(f=>({...f,...(locked.includes(f.id)?{}:spec.fields[f.id]??base?.fields?.[f.id]??{})}));
+  groupEditor(box,{
+    fields:values,groups,locked:skip,fixed:f=>locked.includes(f.id),
+    toggleLock:f=>{
+      const ids=extraLocks();
+      spec.groupLocks=ids.includes(f.id)?ids.filter(id=>id!==f.id):[...ids,f.id];
+      dirty();
+    },
+    origin:f=>locked.includes(f.id)?"Locked":spec.fields[f.id]?"Edited":base?.fields?.[f.id]?"Shared":"Workflow",
+    change:f=>{spec.fields[f.id]={value:f.value,mode:f.mode};dirty();},
+    reset:f=>{delete spec.fields[f.id];redraw();},
+    refresh:(render=true)=>{spec.custom=groups;if(render)redraw();else dirty();},
+  });
 }
+
 function loras(box,spec,redraw,dirty) {
   let drag=-1;
   const stack=spec.entries;

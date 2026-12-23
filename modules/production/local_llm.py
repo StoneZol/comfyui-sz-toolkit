@@ -14,6 +14,8 @@ from aiohttp import web
 from server import PromptServer
 
 
+MAX_TOKENS = 24000
+
 def endpoint(value):
     match = re.fullmatch(r"http://(?:localhost|127\.0\.0\.1):(\d{1,5})/v1/?", str(value))
     if not match or not 1 <= int(match[1]) <= 65535:
@@ -77,7 +79,7 @@ def chat_payload(data):
     temperature = data.get("temperature", 0.55)
     if type(temperature) not in (int, float) or not 0 <= temperature <= 2:
         raise ValueError("Temperature must be a number from 0 to 2.")
-    payload = dict(model=model, messages=messages, temperature=temperature, max_tokens=1600, stream=False)
+    payload = dict(model=model, messages=messages, temperature=temperature, max_tokens=MAX_TOKENS, stream=False)
     if data.get("tools"):
         payload.update(tools=data["tools"], tool_choice="auto")
     return payload

@@ -159,7 +159,13 @@ def listing(kind, sha=None, live=False, descriptions=False):
                     from ..anima.adapter import compatibility
                     import folder_paths
                     current = folder_paths.get_full_path(kind, r["name"])
-                    if current and str(Path(current).resolve()) == r["path"]:
+                    try:
+                        stat = Path(current).stat() if current else None
+                        item["file_changed"] = (not stat or str(Path(current).resolve()) != r["path"]
+                                                or (stat.st_size, stat.st_mtime_ns) != (r["size"], r["mtime"]))
+                    except OSError:
+                        item["file_changed"] = True
+                    if not item["file_changed"]:
                         info = compatibility(kind, Path(current), sha, r["size"], r["mtime"], item["base_model"], local.get("anima"))
                         if info:
                             item["compatibility"] = info

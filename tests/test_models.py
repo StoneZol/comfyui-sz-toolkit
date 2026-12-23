@@ -212,6 +212,19 @@ with tempfile.TemporaryDirectory() as temp:
     tags=json.loads(asyncio.run(routes["training_tags"](req)).text)["tags"]
     assert tags==[["green hair",7],["coat",2],["hat",1]]
     assert not sync.training_tags("loras",hashes[0],names[0])
+    assert not catalog.listing("loras",sha)["models"][0]["file_changed"]
+    save_file({"w":np.ones(3)},str(root/filename),metadata={
+        "ss_tag_frequency":json.dumps({"new":{"new tag":5}}),"modelspec.trigger_phrase":"retrained"})
+    assert catalog.listing("loras",sha)["models"][0]["file_changed"]
+    with unittest.TestCase().assertRaises(web.HTTPBadRequest):
+        asyncio.run(routes["training_tags"](req))
+    sync.scan("loras",filename=filename,verify=True)
+    updated=hashlib.sha256((root/filename).read_bytes()).hexdigest()
+    assert updated!=sha and not catalog.listing("loras",sha)["models"]
+    fresh=catalog.listing("loras",updated)["models"][0]
+    assert not fresh["file_changed"] and fresh["trained_words"]==["retrained"]
+    req.query["sha"]=updated
+    assert json.loads(asyncio.run(routes["training_tags"](req)).text)["tags"]==[["new tag",5]]
     (root/filename).write_bytes(b"changed")
     with unittest.TestCase().assertRaises(web.HTTPBadRequest):
         asyncio.run(routes["training_tags"](req))

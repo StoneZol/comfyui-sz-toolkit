@@ -1,19 +1,22 @@
 import {element,button,library,saveState} from "./build_library.js";
 import {accepts} from "./bindings.js";
-import {sections} from "./layout.js";
+import {blocksFor} from "./layout.js";
 import {valueWidget} from "./value_widget.js";
 import {stateLock,seedBar,sizeBar} from "./controls.js";
 import {GRIP_ICON_SVG,LOAD_ICON_SVG,SAVE_ICON_SVG} from "../sp/icons.js";
 
 export function initialGroups(fields){
-  return sections(fields,{grouped:true,inner:{}}).map(g=>({
-    name:g.label,ids:g.blocks.flatMap(b=>b.members.map(f=>f.id))
-  }));
+  const groups=new Map();
+  for(const block of blocksFor(fields)){
+    if(!groups.has(block.target))groups.set(block.target,{name:block.label,ids:[]});
+    groups.get(block.target).ids.push(...block.members.map(f=>f.id));
+  }
+  return [...groups.values()];
 }
 
 // A width/height block travels as one. Keep disconnected IDs for reconnection.
 export function distribute(fields,groups){
-  const blocks=sections(fields,{grouped:false,inner:{}}).flatMap(g=>g.blocks);
+  const blocks=blocksFor(fields);
   const remaining=new Set(blocks);
   const result=groups.map(group=>{
     const assigned=[];
@@ -44,7 +47,7 @@ export function matching(fields,state,locked){
 }
 
 export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>false,
-  change,refresh,reset,origin,exit}){
+  change,refresh,reset,origin,rename,unlink}){
   const root=element("div","szvp-custom szvp-parameters");
   host.append(root);
   let dragged=null,height=42;
@@ -58,7 +61,7 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
     groups.push({name:"Group "+n,ids:[]});
     refresh();
   });
-  root.append(line(add,element("small","szvp-grow","Drag parameters by the grip"),button("Exit groups",exit)));
+  root.append(line(add,element("small","szvp-grow","Drag parameters by the grip")));
   for(const {group,blocks} of distribute(fields,groups)){
     const card=element("div","szvp-custom-card");
     root.append(card);
@@ -168,14 +171,30 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
       const commit=()=>{for(const f of block.members)change(f);refresh();};
       const sizes=second?sizeBar(first,second,commit):null;
       for(const f of block.members){
-        const title=element("span","szvp-grow",f.name);
+        const title=rename?element("input","szvp-grow szvp-field-name"):element("span","szvp-grow",f.name);
+        if(rename){
+          title.value=f.name;
+          title.maxLength=80;
+          title.setAttribute("aria-label","Parameter name");
+          title.onchange=()=>{rename(f,title.value.trim()||f.name);title.value=f.name;};
+        }
         title.title=f.targets.map(t=>t.detail||t.label).join("\n");
         const lock=stateLock(()=>locked(f),()=>toggleLock(f));
         lock.disabled=fixed(f);
-        const badge=element("small","",origin?.(f)??("#"+f.targets[0].id));
-        const control=valueWidget(f,v=>{f.value=v;change(f);updatePreset();sizes?.refresh();if(origin)badge.textContent=origin(f);});
+        const shared=unlink&&f.targets.length>1;
+        const badge=shared?button("⚠ ×"+f.targets.length,()=>unlink(f,badge),"szvp-target-id")
+          :element("small","szvp-target-id",origin?.(f)??("#"+f.targets[0].id));
+        badge.title=title.title;
+        const control=valueWidget(f,v=>{f.value=v;change(f);row.classList.remove("invalid");updatePreset();sizes?.refresh();if(origin)badge.textContent=origin(f);});
         control.inert=fixed(f);
         const row=line(f===first?grip:element("span","szvp-custom-grip"),title,badge,lock,control);
+        if(unlink){
+          const remove=button("×",()=>unlink(f,remove),"szvp-unlink");
+          remove.title=shared?"Choose a connection to remove":"Disconnect "+f.targets[0].detail;
+          row.classList.toggle("szvp-shared",!!shared);
+          row.classList.toggle("invalid",!accepts(f,f.value));
+          row.append(remove);
+        }
         if(reset&&!fixed(f)){
           const undo=button("↺",()=>reset(f));undo.title="Reset "+f.name;row.append(undo);
         }

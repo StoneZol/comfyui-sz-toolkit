@@ -1,7 +1,7 @@
 import {styles} from "../models/styles.js";
 import {theme} from "./styles.js";
 import {button as baseButton} from "../models/library.js";
-import * as icons from "../prompt/pc/icons.js";
+import * as icons from "../components/icons.js";
 export {el} from "../models/library.js";
 
 const glyph=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="'+path+'"/></svg>';
@@ -11,7 +11,7 @@ const custom={
   CONTROLS:glyph("M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8z M13 15h4v4h-4z")
 };
 const actions=[
-  [/^Browse|^Open Output|^Library|^Load production/,"FOLDER"],[/^Producer|^New production/,"FILM"],[/^Shared|^Nodes/,"CONTROLS"],
+  [/^Browse|^Open Output|^Library/,"FOLDER"],[/^Producer|^New production/,"FILM"],[/^Shared|^Nodes/,"CONTROLS"],
   [/^Load/,"LOAD"],[/^Save|^Update|^Finalize/,"SAVE"],
   [/^Clone|^Open copy/,"COPY"],[/^Edit|^Customize|^Use in/,"EDIT"],
   [/^Reset|^Retry|^Restore/,"RESET"],[/^Remove|^Delete/,"TRASH"],

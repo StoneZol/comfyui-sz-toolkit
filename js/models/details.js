@@ -97,13 +97,36 @@ export function tagPicker(body,tags) {
   paint();
 }
 
-function showTags(kind,sha,filename) {
+export async function rescanFile(kind,filename) {
+  if(!filename)throw Error("Missing file name.");
+  const state=await run("verify",kind,{filename});
+  if(state.error||state.errors||state.phase!=="Complete"||state.hashed!==1)
+    throw Error(state.error||"Could not verify this file. Check that it exists and training has finished.");
+  const fresh=(await list(kind)).models.find(m=>m.filename===filename);
+  if(!fresh?.hash)throw Error("File not found after local rescan.");
+  return fresh;
+}
+
+export async function readTrainingTags(kind,sha,filename,rescan) {
+  const read=hash=>request("training_tags?"+new URLSearchParams({kind,sha:hash,filename}));
+  try{return await read(sha);}
+  catch(e){
+    if(!/^File (changed|not indexed)\./.test(e.message))throw e;
+    const fresh=await rescan();
+    return read(fresh.hash);
+  }
+}
+
+function showTags(kind,sha,filename,rescan) {
   openDialog({module:"Models",title:"Training tags",width:720,nested:true,
     render(body) {
       body.classList.add("szm-detail");
       const status=el("div","szm-muted","Reading training metadata…");
       body.append(status);
-      request("training_tags?"+new URLSearchParams({kind,sha,filename})).then(({tags})=>{
+      readTrainingTags(kind,sha,filename,()=>{
+        status.textContent="File changed. Rescanning locally…";
+        return rescan();
+      }).then(({tags})=>{
         body.replaceChildren();
         tagPicker(body,tags);
       }).catch(e=>{status.textContent=e.message;});
@@ -259,12 +282,28 @@ export function showDetails(row) {
     render(body,card) {
       body.classList.add("szm-detail");
       bindManagerWheel(body);
-      const status = el("div","szm-status","Reading local metadata…");
-      body.append(status);
-      const kind = row.model_type, sha = row.hash;
-      list(kind,sha).then(({models})=>{
-        const m = models.find(x=>x.filename===row.filename);
-        if (!m) throw Error("File no longer indexed. Scan its folder again.");
+      const kind=row.model_type, filename=row.filename;
+      async function load(sha,allowScan=true,message="") {
+        const status = el("div","szm-status","Reading local metadata…");
+        body.onpaste=null;
+        body.replaceChildren(status);
+        try {
+          const {models}=await list(kind,sha);
+          if(!status.isConnected)return;
+          const m=models.find(x=>x.filename===filename);
+          if(!m||m.file_changed){
+            if(!allowScan)throw Error("File changed during scan. Wait for training to finish and reopen details.");
+            status.textContent="File changed. Rescanning locally…";
+            const fresh=await rescanFile(kind,filename);
+            if(status.isConnected)return load(fresh.hash,false);
+            return;
+          }
+          renderModel(m,sha,status);
+          status.textContent=message;
+        }catch(e){status.textContent=e.message;}
+      }
+      load(row.hash);
+      function renderModel(m,sha,status){
         const hero = el("div","szm-hero");
         const img = el("img","szm-thumb");
         img.alt = "No cover";
@@ -316,38 +355,46 @@ export function showDetails(row) {
         upload.onchange=()=>{
           if(upload.files[0]) replaceCover(()=>upload.files[0]);
         };
-        body.addEventListener("paste",e=>{
+        body.onpaste=e=>{
           const file=Array.from(e.clipboardData?.files || []).find(f=>f.type.startsWith("image/"));
           if(!file) return;
           e.preventDefault();
           e.stopPropagation();
           replaceCover(()=>file);
-        });
-        const descriptionArea=el("div","");
-        const sync=button("Refresh info",async()=>{
-          sync.disabled=true;
-          try {
-            const state=await run("refresh",kind,{filename:m.filename});
-            if(!state)return;
-            if(state.error||state.missing||!state.matched){
-              status.textContent=state.error||(state.missing?"No match on Civitai":"Sync failed");
-              return;
+        };
+        async function rescan(online=false){
+          if(!status.isConnected)throw Error("Model details closed.");
+          if((notes.value!==(m.notes??"")||reset.checked)&&!confirm("Discard unsaved edits and reload this file?"))
+            throw Error("Rescan cancelled. Save your changes before retrying.");
+          status.textContent="Checking file locally…";
+          body.inert=true;
+          try{
+            const fresh=await rescanFile(kind,filename);
+            let message="Local metadata refreshed.";
+            if(online&&status.isConnected){
+              status.textContent=message+" Checking Civitai…";
+              try{
+                const state=await run("refresh",kind,{filename});
+                if(state){
+                  message+=" "+(state.error||(state.missing?"No match on Civitai.":
+                    state.errors||!state.matched?"Civitai refresh incomplete.":"Civitai metadata refreshed."));
+                }
+              }catch(e){message+=" "+e.message;}
             }
-            const fresh=(await list(kind,sha)).models.find(x=>x.filename===m.filename);
-            if(!fresh)throw Error("File no longer indexed. Scan its folder again.");
-            descriptionArea.replaceChildren();
-            descriptions(descriptionArea,fresh.descriptions);
-            status.textContent=state.errors?"Partial refresh. Check the ComfyUI log.":
-              descriptionArea.childElementCount?"Refreshed. See descriptions below.":"Refreshed. No description available.";
-          } catch (e) {status.textContent=e.message;}
-          finally {sync.disabled=false;}
-        });
+            if(status.isConnected)await load(fresh.hash,false,message);
+            return fresh;
+          }catch(e){status.textContent=e.message;throw e;}
+          finally{body.inert=false;}
+        }
+        const descriptionArea=el("div","");
+        const sync=button("Refresh info",()=>rescan(true).catch(e=>{status.textContent=e.message;}));
+        sync.title="Rescan this file locally, then optionally refresh metadata from Civitai.";
         const tools=el("div","szm-bar");
         tools.append(change,paste,upload,sync);
         meta.append(tools);
         hero.append(img,meta);
         if(/\.safetensors$/i.test(m.filename))
-          tools.append(button("Training tags",()=>showTags(kind,sha,m.filename)));
+          tools.append(button("Training tags",()=>showTags(kind,sha,m.filename,rescan)));
         const groups=triggerGroups(m.author_groups);
         const local=el("div","szm-groups");
         const reset=el("input","");
@@ -383,6 +430,7 @@ export function showDetails(row) {
             if(reset.checked) payload.words=null;
             await request("edit",payload);
             changed();
+            m.notes=payload.notes;
             status.textContent="Saved locally";
             if(payload.words===null) {
               reset.checked=false;
@@ -403,7 +451,7 @@ export function showDetails(row) {
         if(m.tags.length) body.append(el("div","szm-muted",m.tags.join(" · ")));
         descriptions(descriptionArea,m.descriptions);
         body.append(descriptionArea);
-      }).catch(e=>status.textContent=e.message);
+      }
     }
   });
 }

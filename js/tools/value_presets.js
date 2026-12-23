@@ -1,16 +1,14 @@
 import {initialGroups,groupEditor} from "./vp/group_editor.js";
-import { valueWidget } from "./vp/value_widget.js";
 import { app } from "../../../scripts/app.js";
 import { registerNode, toolbarButton } from "../ui.js";
 import { injectStyles } from "./sp/styles.js";
 import { LOAD_ICON_SVG, SAVE_ICON_SVG } from "./sp/icons.js";
-import { makeFieldOrderControls, dropItemById, moveItemToIndex } from "./vp/fields.js";
 import { hideDataWidget } from "./vp/shadow_fields.js";
-import { LIMIT, accepts, applyState, common, describe, linksAt, record, reorder } from "./vp/bindings.js";
+import { LIMIT, accepts, applyState, common, describe, linksAt, record } from "./vp/bindings.js";
 import { button, element, library, saveState } from "./vp/build_library.js";
 
-import { destinations, flatten, makeLayout, remember, sections } from "./vp/layout.js";
-import { disconnect, isSeed, modes, nextSeed, seedBar, sizeBar, stateLock } from "./vp/controls.js";
+import { destinations, makeLayout } from "./vp/layout.js";
+import { disconnect, isSeed, modes, nextSeed } from "./vp/controls.js";
 
 injectStyles("sz-size-presets-styles");
 
@@ -49,18 +47,7 @@ export function mountParameters(node) {
   manager.onclick=()=>browse(manager);
   const save=button("",()=>saveState(save,build,current(),()=>fields,load),"szsp-save-btn");
   save.innerHTML=SAVE_ICON_SVG+"<span>Save state</span>";
-  const view=button("Flat",()=>{
-    layout.grouped=!layout.grouped;
-    arrange();
-  },"szvp-view");
-  view.title="Toggle flat list / grouped by destination";
-  const custom=button("Groups",()=>{
-    layout.custom??=initialGroups(fields);
-    layout.customActive=true;
-    persist();paint();
-  },"szvp-view");
-  custom.title="Create custom parameter groups";
-  bar.append(preset,save,view,manager,custom);
+  bar.append(preset,save,manager);
   const nav=element("div","szvp-state-line");
   const selector=element("select","szsp-popup-input");
   selector.setAttribute("aria-label","Parameter state");
@@ -122,17 +109,6 @@ export function mountParameters(node) {
     }
   }
 
-  function arrange(groups=sections(fields,layout),notify=true) {
-    remember(layout,groups);
-    const next=flatten(groups);
-    reorder(node,fields,next);
-    fields=next;
-    labelOutputs();
-    persist();
-    paint();
-    if (notify) node.graph?.change?.();
-  }
-
   function load(next,i=0) {
     build=next;
     index=i;
@@ -161,110 +137,21 @@ export function mountParameters(node) {
     nav.hidden=!build;
     selector.replaceChildren();
     build?.states.forEach((s,i)=>selector.add(new Option(s.name,String(i),false,i===index)));
-    custom.hidden=!!layout.customActive;
-    view.hidden=!!layout.customActive;
-    view.textContent=layout.grouped?"Grouped":"Flat";
-    view.setAttribute("aria-pressed",String(layout.grouped));
     rows.replaceChildren();
-    extraHeight=0;
-    if(layout.customActive){
-      const size=groupEditor(rows,{
-        fields,groups:layout.custom,
-        locked:f=>layout.locked.includes(f.id),
-        toggleLock:f=>{
-          layout.locked=layout.locked.includes(f.id)?layout.locked.filter(id=>id!==f.id):[...layout.locked,f.id];
-          persist();
-        },
-        change:()=>{persist();updateStatus();},
-        refresh:(render=true)=>{persist();if(render)paint();node.graph?.change?.();},
-        exit:()=>{layout.customActive=false;persist();paint();}
-      });
-      extraHeight=size-fields.length*28;
-      fit();
-      return;
-    }
-    const groups=sections(fields,layout);
-    const drag={};
-    function grip(list,idx,replace) {
-      return makeFieldOrderControls({index:idx,id:list[idx].id,drag,scope:list,group:list===groups,
-        onReorder:(_,pos)=>{if(pos!==idx) replace(moveItemToIndex(list,idx,pos));},
-        onDrop:(from,to,after)=>{
-          if (list.some(item=>item.id===from)) replace(dropItemById(list,from,to,after));
-        }});
-    }
-    function renderRow(f,order,refresh,indent=false) {
-      const i=fields.indexOf(f);
-      const shared=f.targets.length>1;
-      const row=element("div","szvp-field-row"+(shared?" szvp-shared":""));
-      const target=shared
-        ? button("⚠ ×"+f.targets.length,()=>disconnect(node,f,i,target),"szvp-target-id")
-        : element("span","szvp-target-id","#"+f.targets[0].id);
-      target.title=node.outputs[i].tooltip;
-      const name=element("input","szvp-field-name");
-      name.value=f.name;
-      name.maxLength=80;
-      name.title=node.outputs[i].tooltip;
-      name.onchange=()=>{
-        f.name=name.value.trim() || f.name;
-        name.value=f.name;
-        labelOutputs();persist();updateStatus();
-      };
-      const lock=stateLock(()=>layout.locked.includes(f.id),()=>{
-        layout.locked=layout.locked.includes(f.id)
-          ?layout.locked.filter(id=>id!==f.id):[...layout.locked,f.id];
+    const groups=layout.custom??initialGroups(fields);
+    const size=groupEditor(rows,{
+      fields,groups,
+      locked:f=>layout.locked.includes(f.id),
+      toggleLock:f=>{
+        layout.locked=layout.locked.includes(f.id)?layout.locked.filter(id=>id!==f.id):[...layout.locked,f.id];
         persist();
-      });
-      const control=valueWidget(f,v=>{
-        f.value=v;
-        row.classList.remove("invalid");
-        refresh?.();
-        persist();updateStatus();
-      });
-      row.classList.toggle("invalid",!accepts(f,f.value));
-      const unlink=button("×",()=>disconnect(node,f,i,unlink),"szvp-unlink");
-      unlink.title=shared?"Choose a connection to remove":"Disconnect "+f.targets[0].detail;
-      if (order) row.append(order.dragHandle,order.pos);
-      else if (indent) row.append(element("span","szvp-grip-space"));
-      if (!layout.grouped || shared) row.append(target);
-      row.append(name,lock,control,unlink);
-      return row;
-    }
-    groups.forEach((g,gi)=>{
-      const container=layout.grouped?element("div","szvp-group"):rows;
-      if (layout.grouped) {
-        const head=element("div","szvp-field-row szvp-section");
-        if (groups.length>1) {
-          const order=grip(groups,gi,arrange);
-          order.wireRowDrop(container);
-          head.append(order.dragHandle,order.pos);
-        }
-        head.append(element("strong","",g.label));
-        container.append(head);
-        rows.append(container);
-        extraHeight+=28;
-      }
-      g.blocks.forEach((block,bi)=>{
-        const order=!layout.grouped || g.blocks.length>1
-          ? grip(g.blocks,bi,blocks=>{g.blocks=blocks;arrange(groups);})
-          : null;
-        const [first,second]=block.members;
-        const change=()=>{persist();paint();};
-        const sizes=second?sizeBar(first,second,change):null;
-        const row=renderRow(first,order,sizes?.refresh);
-        if (!sizes && !isSeed(first)) {
-          order?.wireRowDrop(row);
-          container.append(row);
-          return;
-        }
-        const box=element("div","szvp-block");
-        order?.wireRowDrop(box);
-        box.append(row);
-        if (sizes) box.append(renderRow(second,null,sizes.refresh,!!order),sizes.bar);
-        else box.append(seedBar(first,change));
-        container.append(box);
-        extraHeight+=32;
-      });
+      },
+      rename:(f,name)=>{f.name=name;labelOutputs();persist();updateStatus();},
+      unlink:(f,anchor)=>disconnect(node,f,fields.indexOf(f),anchor),
+      change:()=>{persist();updateStatus();},
+      refresh:(render=true)=>{layout.custom=groups;persist();if(render)paint();node.graph?.change?.();}
     });
+    extraHeight=size-fields.length*28;
     fit();
   }
   function fit(){
@@ -320,7 +207,7 @@ export function mountParameters(node) {
       }
       fields=next;
       if (spare && node.outputs.length===fields.length) node.addOutput("+ Connect parameter","*");
-      arrange(undefined,false);
+      labelOutputs();persist();paint();
     } finally {syncing=false;}
   }
   function schedule() {

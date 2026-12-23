@@ -41,7 +41,9 @@ Element.prototype.setAttribute=function(k,v){this[k]=v;};
 Element.prototype.replaceChildren=function(...args){this.children=[]; this.append(...args);};
 let details;
 globalThis.openTestDialog=opts=>{
+  details?.remove();
   details=new Element();
+  document.body.append(details);
   opts.render(details,{close(){}});
 };
 const extensions=[];
@@ -156,4 +158,33 @@ for(const [id,kind,name] of [
   await flush();
   assert.equal(requests,before);
 }
+const {showDetails}=await import("../js/models/details.js");
+const old={filename:"local/custom.safetensors",model_type:"loras",hash:"old",file_changed:true};
+const fresh={...old,hash:"new",file_changed:false,trained_words:[],tags:[],notes:"",size:200};
+let verified=0;
+api.fetchApi=async(url,opts)=>{
+  if(url.endsWith("/sync")){
+    assert.deepEqual(JSON.parse(opts.body),{action:"verify",kind:"loras",filename:old.filename});
+    verified++;
+    return Response.json({running:true});
+  }
+  if(url.endsWith("/status"))return Response.json({phase:"Complete",hashed:1,running:false});
+  assert(url.includes("/models/list?"));
+  return Response.json({models:[url.includes("sha=old")?old:fresh]});
+};
+showDetails(old);
+await flush();
+assert.equal(verified,1);
+assert.equal(details.find("szm-hash").children[1].textContent,"new");
+const tools=details.find("szm-bar").children;
+assert(!tools.some(b=>b.textContent==="Rescan file"));
+let asked=false;
+window.confirm=()=>{asked=true;return false;};
+fresh.hash="retrained";
+tools.find(b=>b.textContent==="Refresh info").dispatchEvent(new Event("click"));
+await flush();
+assert.equal(verified,2);
+assert(asked);
+assert.equal(details.find("szm-hash").children[1].textContent,"retrained");
+assert.equal(details.find("szm-status").textContent,"Local metadata refreshed.");
 console.log("Four compact selectors, shared LoRA browser, hover badges, hidden native fields, opt-in and preset resolution passed");

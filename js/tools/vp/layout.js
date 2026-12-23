@@ -12,15 +12,9 @@ export function destinations(node,i) {
   });
 }
 
-function byOrder(items,order) {
-  const ranks=new Map((order || []).map((id,i)=>[id,i]));
-  return [...items].sort((a,b)=>(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity));
-}
-
 export function makeLayout(stored={}) {
   return {custom:Array.isArray(stored?.custom)?stored.custom:undefined,
-    customActive:!!stored?.customActive&&Array.isArray(stored?.custom),grouped:!!stored?.grouped,flat:stored?.flat || [],groups:stored?.groups || [],
-    locked:Array.isArray(stored?.locked)?[...stored.locked]:[],inner:{...stored?.inner}};
+    locked:Array.isArray(stored?.locked)?[...stored.locked]:[]};
 }
 
 // Resolve pairs before grouping. A shared output can belong to only one block.
@@ -46,48 +40,16 @@ export function sizePairs(fields) {
   return pairs;
 }
 
-export function sections(fields,layout) {
-  const pairs=sizePairs(fields);
-  const buckets=new Map();
-  for (const field of fields) {
+export function blocksFor(fields){
+  const pairs=sizePairs(fields),used=new Set(),blocks=[];
+  for(const field of fields){
+    if(used.has(field))continue;
     const pair=pairs.get(field);
-    const shared=!pair && field.targets.length>1;
-    const dest=pair?.dest ?? field.targets[0];
-    const id=!layout.grouped?"flat":shared?"shared":"node:"+dest.id;
-    if (!buckets.has(id)) buckets.set(id,{id,label:shared?"Shared parameters":dest.label,items:[]});
-    buckets.get(id).items.push(field);
+    const members=pair?[pair.width,pair.height]:[field];
+    members.forEach(f=>used.add(f));
+    const dest=pair?.dest??field.targets[0];
+    const shared=!pair&&field.targets.length>1;
+    blocks.push({id:members[0].id,members,target:shared?"shared":dest.id,label:shared?"Shared parameters":dest.label});
   }
-  const groups=byOrder([...buckets.values()],layout.groups);
-  for (const group of groups) {
-    const arranged=byOrder(group.items,layout.grouped?layout.inner[group.id]:layout.flat);
-    const used=new Set();
-    group.blocks=[];
-    for (const f of arranged) {
-      if (used.has(f)) continue;
-      const pair=pairs.get(f);
-      const members=pair?[pair.width,pair.height]:[f];
-      members.forEach(m=>used.add(m));
-      group.blocks.push({id:members[0].id,members});
-    }
-  }
-  return groups;
-}
-
-export const flatten=groups=>groups.flatMap(g=>g.blocks.flatMap(b=>b.members));
-
-export function remember(layout,groups) {
-  // Retain disconnected IDs so plugging a field back in also restores its place.
-  const merge=(old,items)=>{
-    const ids=items.map(x=>x.id);
-    const present=new Set(ids);
-    const all=[...(old || [])];
-    let i=0;
-    for(let n=0;n<all.length;n++) if(present.has(all[n])) all[n]=ids[i++];
-    return all.concat(ids.slice(i));
-  };
-  if (!layout.grouped) layout.flat=merge(layout.flat,flatten(groups));
-  else {
-    layout.groups=merge(layout.groups,groups);
-    for(const g of groups) layout.inner[g.id]=merge(layout.inner[g.id],flatten([g]));
-  }
+  return blocks;
 }
