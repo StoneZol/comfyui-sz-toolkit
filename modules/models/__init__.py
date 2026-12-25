@@ -48,30 +48,56 @@ def model_directory(kind, folder="", filename=""):
     raise web.HTTPNotFound(text="Folder no longer available")
 
 
+@routes.get(PREFIX + "/duplicates")
+async def duplicates(request):
+    from . import organization
+    result = await asyncio.to_thread(organization.duplicates)
+    return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+
 @routes.post(PREFIX + "/delete_preview")
 @routes.post(PREFIX + "/delete")
 async def delete_file(request):
     from . import removal
 
-    try:
-        local = ip_address(request.remote).is_loopback
-    except ValueError:
-        local = False
-    if (not local or request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
-            or "X-Forwarded-For" in request.headers or "Forwarded" in request.headers):
-        raise web.HTTPForbidden(text="Delete files from the local ComfyUI interface only.")
-    check(request.content_type == "application/json", "JSON required")
-    data = await request.json()
-    check(isinstance(data, dict), "Invalid request")
-    kind, name, sha = (data.get(key) for key in ("kind","filename","sha"))
-    check(isinstance(kind,str) and kind in catalog.KINDS and isinstance(name,str) and name
-          and isinstance(sha,str) and catalog.SHA.fullmatch(sha), "Invalid model")
+    data, kind, name, sha = await local_file_request(request)
     ticket = None
     if request.path.endswith("/delete"):
         ticket = data.get("ticket")
         check(isinstance(ticket,str) and ticket, "Confirm deletion first.")
     result = await asyncio.to_thread(removal.remove, kind, name, sha, ticket)
     return web.json_response(result, headers={"Cache-Control":"no-store"})
+
+
+async def local_file_request(request):
+    try:
+        local = ip_address(request.remote).is_loopback
+    except (ValueError, TypeError):
+        local = False
+    if (not local or request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+            or "X-Forwarded-For" in request.headers or "Forwarded" in request.headers):
+        raise web.HTTPForbidden(text="Manage files from the local ComfyUI interface only.")
+    check(request.content_type == "application/json", "JSON required")
+    data = await request.json()
+    check(isinstance(data, dict), "Invalid request")
+    kind, name, sha = (data.get(key) for key in ("kind","filename","sha"))
+    check(isinstance(kind,str) and kind in catalog.KINDS and isinstance(name,str) and name
+          and isinstance(sha,str) and catalog.SHA.fullmatch(sha), "Invalid model")
+    return data, kind, name, sha
+
+
+@routes.post(PREFIX + "/move_folders")
+@routes.post(PREFIX + "/move")
+async def move_file(request):
+    from . import organization
+
+    data, kind, name, sha = await local_file_request(request)
+    move = request.path.endswith("/move")
+    folder, new_folder = data.get("folder"), data.get("new_folder", "")
+    check(isinstance(folder, str) or (not move and folder is None), "Choose a destination")
+    check(isinstance(new_folder, str), "Invalid folder")
+    result = await asyncio.to_thread(organization.organize, kind, name, sha, folder, new_folder, move)
+    return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 
 @routes.post(PREFIX + "/open_folder")
@@ -221,7 +247,7 @@ async def start(request):
         folder, name = data.get("folder",""), data.get("filename","")
         check(isinstance(folder,str) and isinstance(name,str), "Invalid scope")
         if kind == "all":
-            check(action in ("smart","import","verify") and not folder and not name, "Invalid library job")
+            check(action in ("smart","import","verify","scan") and not folder and not name, "Invalid library job")
         else:
             check(kind in catalog.KINDS, "Invalid type")
         if not sync.start(action,kind,folder,name):

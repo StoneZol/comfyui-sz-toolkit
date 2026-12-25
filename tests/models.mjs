@@ -103,7 +103,7 @@ assert.equal(byClass("szm-path").children.at(-1).textContent,"b");
 click(byClass("szm-path").children[0]);
 await flush();
 assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{kind:"loras",folder:"a/b"});
-assert.equal(grid.children[0].children[0].children.length,1);
+assert.equal(grid.children[0].children[0].children[1].className,"szm-move-icon");
 const jobMenu=root.children[1].children[0];
 assert.equal(jobMenu["aria-label"],"Operation");
 assert.equal(jobMenu.value,"smart");
@@ -160,6 +160,10 @@ jobs.children[0].value="import";
 click(jobs.children[1]);
 await flush();
 assert.deepEqual(JSON.parse(calls.findLast(([url])=>url.endsWith("/sync"))[1].body),{action:"import",kind:"all"});
+const checkDuplicates=restored.children[0].children.find(c=>c.textContent==="Duplicates");
+click(checkDuplicates);
+await flush();
+assert.deepEqual(JSON.parse(calls.findLast(([url])=>url.endsWith("/sync"))[1].body),{action:"scan",kind:"all"});
 const maintenance=verifySetting.type();
 click(maintenance.children[0]);
 await flush();
@@ -180,6 +184,51 @@ try {
 } finally {
   api.fetchApi=originalFetch;
   console.error=originalError;
+}
+const {movePicker,duplicateReport}=await import("../js/models/organization.js");
+{
+  const area=new El();
+  area.classList={add(){}};
+  const source={...rows[0],filename:"a\\local.pt"};
+  let moved,closed=false,submitted;
+  const original=api.fetchApi;
+  api.fetchApi=async(url,opts)=>{
+    if(url.endsWith("/move_folders")){
+      const {folder="a"}=JSON.parse(opts.body);
+      return Response.json({folder,root:"/models/loras",folders:folder?[]:["empty"]});
+    }
+    if(url.endsWith("/move")){
+      submitted=JSON.parse(opts.body);
+      return Response.json({filename:"empty/people/local.pt"});
+    }
+    if(url.endsWith("/duplicates"))return Response.json({groups:[
+      {hash:"abc",size:2048,files:[source,{...source,filename:"second/file.pt"}]}]});
+    return original(url,opts);
+  };
+  movePicker(area,{close(){closed=true;}},source,file=>moved=file);
+  await flush();
+  const [,,crumbs,dirs,extra,dest,,,actions]=area.children;
+  assert.ok(actions.children[1].disabled);
+  click(crumbs.children[0]);await flush();
+  click(dirs.children[0]);await flush();
+  extra.value="people";extra.oninput();
+  assert.match(dest.textContent,/empty\/people\/local.pt/);
+  click(actions.children[1]);await flush();
+  assert.ok(closed);
+  assert.equal(moved,"empty/people/local.pt");
+  assert.deepEqual(submitted,{kind:"loras",sha:"abc",filename:source.filename,folder:"empty",new_folder:"people"});
+  area.replaceChildren();
+  let selected;
+  const dispose=duplicateReport(area,m=>selected=m);
+  await flush();
+  const [summary,,search,,groups]=area.children;
+  assert.match(summary.textContent,/1 group.*1 extra copy.*2.00 KiB/);
+  click(groups.children[0].children[3].children[0]);
+  assert.equal(selected.filename,"second/file.pt");
+  search.value="unknown";search.oninput();
+  assert.match(summary.textContent,/0 groups/);
+  dispose();
+  api.fetchApi=original;
 }
 const {tagPicker,formattedDescription,triggerGroups,compatibilityBlock,rescanFile,readTrainingTags}=await import("../js/models/details.js");
 assert.equal(compatibilityBlock({}),null);

@@ -1,6 +1,7 @@
 import {app} from "../../../scripts/app.js";
 import {bindManagerWheel, modelFrame, el, button, events, list, match, folderLevel, folderButton, request, run, watch} from "./library.js";
 import {showDetails} from "./details.js";
+import {moveButton,showDuplicates} from "./organization.js";
 import {styles} from "./styles.js";
 
 const kinds = {loras:"LoRAs",checkpoints:"Checkpoints",diffusion_models:"Diffusion models",
@@ -63,7 +64,20 @@ function render(host) {
   const info=el("div","szm-status");
   const title=el("div","szm-bar");
   const count=el("span","szm-pill");
-  title.append(el("strong","","SZ Model Manager"),count);
+  const duplicates=button("Duplicates",async()=>{
+    duplicates.disabled=true;
+    info.textContent="Checking files locally…";
+    try{
+      const job=await run("scan","all");
+      if(signal.aborted||job.phase==="Stopped")return;
+      if(job.phase!=="Complete")throw Error(job.error||"Local scan did not complete.");
+      showDuplicates(showDetails,job.errors);
+    }catch(e){info.textContent=e.message;}
+    finally{duplicates.disabled=false;}
+  },"szm-duplicates");
+  duplicates.title="Find identical files across all model types locally";
+  duplicates.append(el("i","pi pi-clone"));
+  title.append(el("strong","","SZ Model Manager"),count,duplicates);
   const reload=button("↻",()=>load());
   reload.title="Refresh files from ComfyUI";
   reload.setAttribute("aria-label",reload.title);
@@ -213,7 +227,7 @@ function render(host) {
         card.append(frame,el("strong","",row.civitai_model_name||filename),
           el("small","",row.civitai_model_name ? filename : row.version_name || "Local file"));
         const tile=el("div","szm-tile");
-        tile.append(card);
+        tile.append(card,moveButton(row,path=>{info.textContent="Moved to "+path;},true));
         fragment.append(tile);
       }
       limit+=size;
@@ -259,7 +273,7 @@ function render(host) {
     info.textContent=progress(s);
     info.title=s.current || "";
     meter.hidden=stop.hidden=!s.running;
-    start.disabled=action.disabled=s.running;
+    duplicates.disabled=start.disabled=action.disabled=s.running;
     for(const tab of tabs.values()) tab.disabled=s.running;
     meter.max=s.total||1;
     meter.value=s.done||0;

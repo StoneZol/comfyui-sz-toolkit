@@ -345,6 +345,84 @@ with tempfile.TemporaryDirectory() as temp:
             imported.assert_called_once_with(legacy)
             assert sync.status["done"]==sync.status["total"]==3
             assert sync.status["reused"]==3 and len(calls)==1
+        async def organizer_api():
+            data = dict(kind="checkpoints", filename="other.pt", sha=hashlib.sha256(b"identical model").hexdigest())
+            async def payload():
+                return data
+            req=types.SimpleNamespace(remote="127.0.0.1",headers={},content_type="application/json",json=payload)
+            async def call(path):
+                req.path=path
+                return json.loads((await routes["move_file"](req)).text)
+            async def groups():
+                return json.loads((await routes["duplicates"](req)).text)["groups"]
+            test=unittest.TestCase()
+            result=await groups()
+            # Two different paths, even though the same file is also registered as VAE.
+            assert len(result)==1 and len(result[0]["files"])==2 and result[0]["hash"]==data["sha"]
+            assert {m["filename"] for m in result[0]["files"]}=={"other.pt","one/global.pt"}
+            (root/"empty").mkdir()
+            (root/"other.png").write_bytes(b"sidecar")
+            req.remote="192.0.2.1"
+            with test.assertRaises(web.HTTPForbidden):
+                await call("/move_folders")
+            req.remote="127.0.0.1"
+            assert "empty" in (await call("/move_folders"))["folders"]
+            with test.assertRaises(web.HTTPBadRequest):
+                await call("/move")
+            for bad in ("..","one/../two","/absolute","C:/other","one\\two","one//two",".git"):
+                data["folder"]=bad
+                with test.assertRaises(web.HTTPBadRequest):
+                    await call("/move")
+            data.update(folder="empty",new_folder="../bad")
+            with test.assertRaises(web.HTTPBadRequest):
+                await call("/move")
+            data.pop("new_folder")
+            collision=root/"empty/other.pt"
+            collision.write_bytes(b"do not replace")
+            with test.assertRaises(web.HTTPConflict):
+                await call("/move")
+            assert collision.read_bytes()==b"do not replace" and (root/"other.pt").exists()
+            data["folder"]="one"
+            extra=root/"another-root"
+            (extra/"one").mkdir(parents=True)
+            (extra/"one/other.pt").write_bytes(b"other registered model")
+            with patch.object(folder_paths,"get_folder_paths",lambda kind:[str(extra),str(root)]):
+                with test.assertRaises(web.HTTPConflict):
+                    await call("/move")
+            with test.assertRaises(web.HTTPConflict), patch("sz.modules.models.organization.relocate",side_effect=PermissionError()):
+                await call("/move")
+            assert catalog.listing("checkpoints")["models"][0]["filename"]=="other.pt"
+            with catalog.connect() as db:
+                db.execute("UPDATE assets SET notes='keep',user_groups='[\"red\"]',cover='test.webp' WHERE sha=?", (data["sha"],))
+            data["new_folder"]="Персонажи"
+            target=Path("one/Персонажи/other.pt")
+            assert (await call("/move"))["filename"]==str(target)
+            library["checkpoints"]=[str(target)]
+            assert (root/target).read_bytes()==b"identical model" and not (root/"other.pt").exists()
+            assert (root/"other.png").read_bytes()==b"sidecar"
+            item=catalog.listing("checkpoints")["models"][0]
+            assert item["filename"]==str(target) and item["notes"]=="keep" and item["user_groups"]==["red"]
+            assert item["local_cover_path"].endswith("test.webp") and item["hash"]==data["sha"]
+            assert not any(key[0]==str((root/"other.pt").resolve()) for key in catalog.known_hashes())
+            assert any(key[0]==str((root/target).resolve()) for key in catalog.known_hashes())
+            assert len((await groups())[0]["files"])==2
+            data.update(filename=str(target),folder="",new_folder="")
+            assert (await call("/move"))["filename"]=="other.pt"
+            library["checkpoints"]=["other.pt"]
+            (root/"other.pt").write_bytes(b"changed")
+            assert not await groups()
+            with test.assertRaises(web.HTTPConflict):
+                await call("/move")
+        asyncio.run(organizer_api())
+        async def offline_check():
+            async def payload():
+                return {"action":"scan","kind":"all"}
+            with patch.object(sync,"start",return_value=True) as start:
+                await routes["start"](types.SimpleNamespace(json=payload))
+                start.assert_called_once_with("scan","all","","")
+        asyncio.run(offline_check())
+        global_job("scan")
+        assert len(calls)==1
     # A model's name or a familiar block count alone must never expose Anima compatibility.
     def inspect_file(kind, name, keys, base=""):
         path=root/name

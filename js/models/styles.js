@@ -45,6 +45,23 @@ export function styles() {
 .szm-dir span{flex:1;overflow-wrap:anywhere}
 .szm-dir .pi-angle-right{opacity:.55;font-size:11px}
 .szm-tile{min-width:0;position:relative}
+.szm button.szm-duplicates,.szm-detail button.szm-move{display:inline-flex;gap:6px;align-items:center;flex:none}
+.szm button.szm-duplicates{flex-direction:row-reverse;margin-left:auto}
+.szm button.szm-move-icon{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:31px;height:31px;padding:0;background:#201e32e8;color:#eee8ff}
+.szm button.szm-move-icon:hover{background:#6850af}
+.szm-grid[data-view=list] button.szm-card{padding-right:40px}
+.szm-grid[data-view=list] button.szm-move-icon{top:50%;transform:translateY(-50%)}
+.szm-detail.szm-organize{overflow:hidden;min-height:0}
+.szm-organize .szm-folders{flex:1 1 auto;min-height:74px;max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+.szm-folders>*{flex:none}
+.szm-detail button.szm-dir{display:flex;align-items:center;text-align:left;gap:9px}
+.szm-organize .szm-status:empty{display:none}
+.szm-dupe{display:grid;gap:7px;min-width:0;padding:12px;border:1px solid var(--edge);border-radius:9px}
+.szm-dupe .szm-frame{width:44px;height:44px;flex:none}
+.szm-dupe .szm-frame img{object-fit:contain}
+.szm-dupe .szm-pill{margin-left:auto;white-space:nowrap;flex:none}
+.szm-dupe button.szm-copy-path{flex:1;text-align:left;overflow-wrap:anywhere}
+.szm-dupe code{font-size:11px}
 .szm-filepath{display:flex;align-items:center;gap:6px;max-width:100%}
 .szm-filepath button.szm-open,.szm-path button.szm-open{flex:none}
 .szm-path button.szm-open{padding:4px 6px;background:var(--bg);border:1px solid var(--edge)}

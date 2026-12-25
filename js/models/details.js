@@ -1,6 +1,7 @@
 import {openDialog} from "../dialog.js";
 import {bindManagerWheel, el, button, copy, folderButton, request, changed, list, run} from "./library.js";
 import {styles} from "./styles.js";
+import {moveButton} from "./organization.js";
 
 // Parse in an inert template. Never insert remote nodes or their attributes into the live DOM.
 const allowed=new Set("p br strong em b i u s del hr blockquote pre code ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr th td a".split(" "));
@@ -311,7 +312,11 @@ export function showDetails(row) {
         const meta = el("div","szm-info");
         const path=el("div","szm-filepath");
         path.append(el("span","szm-muted",m.filename),
-          folderButton(()=>({kind,filename:m.filename}),status,"Open containing folder"));
+          folderButton(()=>({kind,filename:m.filename}),status,"Open containing folder"),moveButton(m,()=>card.close(),false,()=>{
+            if(notes.value===(m.notes??"")&&!reset.checked&&!save.disabled)return true;
+            status.textContent="Save your changes before moving this file.";
+            return false;
+          }));
         const heading=el("div","szm-tools");
         heading.append(el("strong","",m.civitai_model_name || m.filename.split(/[\\/]/).pop()),
           el("span","szm-pill szm-model-base",m.base_model || "Unknown base"));
