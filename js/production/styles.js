@@ -21,6 +21,11 @@ export function theme(){
 .szp .assistant-grid input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 .szp .assistant-grid .tile:not(button) small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .szp .assistant-layout .assistant-match img.assistant-reference{width:100%;height:160px;background:#111;border-radius:6px}
+.szp .memory-change{display:grid;grid-template-columns:80px 1fr 1fr 1.6fr 1.6fr auto;align-items:end;gap:8px}
+.szp .memory-field{display:grid;gap:4px;min-width:0}
+.szp .memory-field:nth-child(4) small{color:#82d8ae}
+.szp .memory-field:nth-child(5) small{color:#f49e9e}
+@media(max-width:1300px){.szp .memory-change{grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line);padding-top:8px}}
 .szp .assistant-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,345px),1fr))}
 .szp .assistant-fields .row{justify-content:space-between}
 .szp .assistant-fields label.row{margin:0;gap:6px}

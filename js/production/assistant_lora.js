@@ -2,7 +2,7 @@ import {button,el} from "./ui.js";
 import {modelFrame} from "../models/library.js";
 import {displayFieldsFromEntry,displayFieldsFromMeta,getCachedLoraMeta,openLoraDetails} from "../lora/ullc/civitai_toolkit_info.js";
 
-export function keepCard(entry,d) {
+export function keepCard(entry,d,onChange) {
   const path=entry.lora;
   const id=JSON.stringify([d.loader,path]);
   const meta=getCachedLoraMeta(path);
@@ -25,6 +25,7 @@ export function keepCard(entry,d) {
   const toggle=button("",()=>{
     if(d.keep.has(id))d.keep.delete(id);else d.keep.add(id);
     paint();
+    onChange?.();
   },"lora-pin");
   function paint(){
     const locked=d.keep.has(id);

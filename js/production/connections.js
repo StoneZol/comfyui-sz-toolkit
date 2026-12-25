@@ -31,9 +31,42 @@ function panel(){
   const help=document.createElement("small");
   help.textContent="Server plaintext storage. Blank keeps the token unless URL changes. Auto tries tools with JSON recovery. JSON skips native calls.";
   root.append(help);
+  const limits=document.createElement("details");
+  const caption=document.createElement("summary");
+  caption.textContent="Agent token budgets";
+  const grid=document.createElement("div");
+  grid.style.cssText="display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:6px;align-items:center;margin:8px 0";
+  const budgets={};
+  for(const name of ["Stage","Context","Max reply"]){
+    const header=document.createElement("strong");header.textContent=name;grid.append(header);
+  }
+  for(const [stage,name] of Object.entries({interpreter:"Story translation",director:"Director / edits",
+      writer:"Scene writer + LoRAs",reviewer:"Reviewer",catalog:"Catalog translation"})){
+    const label=document.createElement("span");label.textContent=name;grid.append(label);
+    budgets[stage]={};
+    for(const key of ["context","output"]){
+      const input=document.createElement("input");
+      input.type="number";input.min=key==="context"?"0":"1";input.step="1";input.required=true;
+      input.style.cssText="width:100%;min-width:0;padding:5px";
+      input.setAttribute("aria-label",name+" "+key+" tokens");
+      budgets[stage][key]=input;
+      grid.append(input);
+    }
+  }
+  const explanation=document.createElement("small");
+  explanation.textContent="Context is a soft budget for input + reply. 0 disables estimation. Input includes tools, excludes image tokens. Max reply limits generated tokens. Set the actual context window in LM Studio. Changes apply to new requests and new catalog jobs.";
+  limits.append(caption,grid,explanation);root.append(limits);
   const note=document.createElement("div"),status=document.createElement("small");
   const save=async(clear=false)=>{
-    show(await knowledge({action:"configure",base:base.value,key:clear?"":key.value.trim(),clear,
+    const values={};
+    for(const [stage,inputs] of Object.entries(budgets)){
+      values[stage]={};
+      for(const [key,input] of Object.entries(inputs)){
+        if(!input.reportValidity()||!Number.isSafeInteger(input.valueAsNumber))throw Error("Check "+stage+" "+key+" tokens.");
+        values[stage][key]=input.valueAsNumber;
+      }
+    }
+    show(await knowledge({action:"configure",budgets:values,base:base.value,key:clear?"":key.value.trim(),clear,
       mode:mode.value,enabled:enabled.checked,encoder:encoder.value,revision:revision.value,translator:translator.value}),true);
     note.textContent="Settings saved.";
   };
@@ -60,6 +93,10 @@ function panel(){
   function show(c,fill=false){
     if(fill){
       for(const [k,f] of Object.entries({base,encoder,translator,revision,mode}))f.value=c[k];
+      for(const [stage,inputs] of Object.entries(budgets)){
+        inputs.context.value=c.budgets?.[stage]?.context??0;
+        inputs.output.value=c.budgets?.[stage]?.output??24000;
+      }
       key.value="";key.placeholder=c.saved?"Saved on server":"Optional";enabled.checked=c.enabled;
     }
     running=!!c.running;updateButtons();

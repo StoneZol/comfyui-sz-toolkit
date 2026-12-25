@@ -9,6 +9,32 @@ import smoke
 
 async def run(k):
     cfg = k.configure({"key": "dummy-token", "enabled": True, "translator":"gemma"})
+    from sz_toolkit.modules.production.local_llm import chat_payload
+    assert cfg["budgets"]["writer"] == {"context":0, "output":24000}
+    limits = {"writer":{"context":4096,"output":24000}, "director":{"output":712},
+              "catalog":{"output":912}, "reviewer":{"output":500}, "interpreter":{"output":800}}
+    updated = k.configure({"budgets":limits})
+    assert k.settings()["budgets"] == updated["budgets"]
+    assert k.space(cfg) == k.space(updated)
+    cfg = updated
+    data = {"model":"test","messages":[{"role":"user","content":"example"}]}
+    for stage in ("director","reviewer","interpreter"):
+        payload = chat_payload(dict(data,stage=stage),cfg["budgets"])
+        assert payload["max_tokens"] == limits[stage]["output"] and "stage" not in payload
+    limit = chat_payload(data,cfg["budgets"])["max_tokens"]
+    assert 0 < chat_payload(dict(data,tools=[{"name":"example"}]),cfg["budgets"])["max_tokens"] < limit < 4096
+    try:
+        chat_payload(data, {"writer":{"context":10}})
+        raise AssertionError("overflow accepted")
+    except ValueError as exc:
+        assert "context budget" in str(exc)
+    for invalid in ({"output":0},{"context":-1},{"output":1.3},{"output":True}):
+        try:
+            k.configure({"budgets":{"writer":invalid}})
+            raise AssertionError("bad budget saved")
+        except ValueError:
+            pass
+    assert k.settings()["budgets"] == cfg["budgets"]
     state = await k.handle({})
     assert state["saved"] and "dummy-token" not in str(state)
     assert not k.configure({"base":"http://localhost:5566/v1"})["key"]
@@ -32,6 +58,7 @@ async def run(k):
     calls=[]
     async def fake(cfg,route,data):
         if route=="/chat/completions":
+            assert data["max_tokens"] == 912
             calls.append("translate")
             return {"choices":[{"message":{"content":"silver hair"}}]}
         assert route=="/embeddings"

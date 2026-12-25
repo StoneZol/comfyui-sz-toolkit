@@ -40,7 +40,7 @@ export function autoPick(query,hits){
 }
 
 export async function editPlan(d,direction,ask){
-  const reply=await ask({temperature:0,messages:[
+  const reply=await ask({stage:"director",temperature:0,messages:[
     {role:"system",content:"Map the user's edit to existing shot numbers. Use only requested shots. Do not insert or delete. For each requested change return English direction. Return one JSON object with edits like "+JSON.stringify({edits:[{shot:2,direction:"Use evening light"}]})},
     {role:"user",content:JSON.stringify({direction,shots:d.scenes.map((s,i)=>[i+1,s.title,s.notes.slice(0,120)])})}]});
   const edits=readDraft(reply.content).edits;

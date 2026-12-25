@@ -17,7 +17,9 @@ with tempfile.TemporaryDirectory() as root:
     assert first != second and snapshot(first)["state"] == state
     assert snapshot(second)["state"] == {"scenes": []}
     rolling = {"working": first["id"]}
+    assert snapshot({**rolling, "optional": True}) == {"state": None}
     snapshot({**rolling, "state": state})
+    assert snapshot({"working": second["id"], "optional": True}) == {"state": None}
     assert snapshot(rolling)["state"] == state
     snapshot({**rolling, "state": {"scenes": []}})
     assert snapshot(rolling)["state"] == {"scenes": []}

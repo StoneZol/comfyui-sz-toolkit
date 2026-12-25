@@ -1,4 +1,4 @@
-"""Immutable local snapshots for production assistant drafts."""
+"""Local working drafts by production ID and immutable library snapshots."""
 import asyncio
 from contextlib import closing
 from ipaddress import ip_address
@@ -42,6 +42,8 @@ def snapshot(data):
         sql = "SELECT payload FROM working WHERE id=?" if working else "SELECT payload FROM drafts WHERE id=?"
         row = db.execute(sql, (key,)).fetchone()
         if not row:
+            if working and data.get("optional") is True:
+                return {"state": None}
             raise ValueError("Assistant snapshot not found on this computer.")
         return {"state": json.loads(row[0])}
 

@@ -15,6 +15,48 @@ from server import PromptServer
 
 
 MAX_TOKENS = 24000
+STAGES = ("interpreter", "director", "writer", "reviewer", "catalog")
+
+
+def token_budgets(raw):
+    if not isinstance(raw, dict) or set(raw) - set(STAGES):
+        raise ValueError("Invalid assistant stages.")
+    result = {}
+    for stage in STAGES:
+        limits = raw.get(stage, {})
+        if not isinstance(limits, dict):
+            raise ValueError(f"Invalid limits for {stage}.")
+        context = limits.get("context", 0)
+        output = limits.get("output", MAX_TOKENS)
+        if type(context) is not int or context < 0 or type(output) is not int or output < 1:
+            raise ValueError(f"{stage}: use whole numbers, context >= 0 and output >= 1.")
+        result[stage] = dict(context=context, output=output)
+    return result
+
+
+def limit_reply(payload, stage, budgets):
+    if stage not in STAGES:
+        raise ValueError("Unknown assistant stage.")
+    limits = token_budgets(budgets)[stage]
+    output = limits["output"]
+    if limits["context"]:
+        # Approximate text budget only. LM Studio owns the tokenizer and image cost.
+        messages = []
+        for m in payload["messages"]:
+            content = m.get("content")
+            if isinstance(content, list):
+                content = [part for part in content if part.get("type") == "text"]
+            messages.append({**m, "content": content})
+        text = json.dumps([messages, payload.get("tools")], ensure_ascii=False, separators=(",", ":"))
+        estimate = 64 + 6 * len(messages) + (len(text.encode("utf8")) + 2) // 3
+        output = min(output, limits["context"] - estimate)
+        if output < 1:
+            raise ValueError(f"{stage}: estimated input ({estimate} tokens) fills the context budget "
+                             f"({limits['context']}). Shorten input or increase the stage budget.")
+    payload["max_tokens"] = output
+    return payload
+
+
 
 def endpoint(value):
     match = re.fullmatch(r"http://(?:localhost|127\.0\.0\.1):(\d{1,5})/v1/?", str(value))
@@ -54,7 +96,7 @@ def png_reference(url):
         raise ValueError("Cannot decode reference image") from exc
 
 
-def chat_payload(data):
+def chat_payload(data, budgets=None):
     model = data.get("model")
     messages = data.get("messages")
     if not isinstance(model, str) or not model.strip() or not isinstance(messages, list) or not messages:
@@ -79,10 +121,10 @@ def chat_payload(data):
     temperature = data.get("temperature", 0.55)
     if type(temperature) not in (int, float) or not 0 <= temperature <= 2:
         raise ValueError("Temperature must be a number from 0 to 2.")
-    payload = dict(model=model, messages=messages, temperature=temperature, max_tokens=MAX_TOKENS, stream=False)
+    payload = dict(model=model, messages=messages, temperature=temperature, stream=False)
     if data.get("tools"):
         payload.update(tools=data["tools"], tool_choice="auto")
-    return payload
+    return limit_reply(payload, data.get("stage", "writer"), {} if budgets is None else budgets)
 
 
 def local_request(request):
@@ -101,19 +143,19 @@ async def assistant(request):
         if data.get("action") == "tokens":
             counts = await asyncio.to_thread(token_counts, data.get("texts"))
             return web.json_response({"counts": counts})
+        from .knowledge import settings
+        cfg = settings()
         if "base" in data:
             base = endpoint(data["base"])
             key = data.get("key") or ""
         else:
-            from .knowledge import settings
-            cfg = settings()
             base, key = cfg["base"], cfg["key"]
         if not isinstance(key, str) or not re.fullmatch(r"[!-~]{0,2048}", key):
             raise ValueError("Invalid API key format")
         headers = {"Authorization": "Bearer " + key} if key else {}
         listing = data.get("action") == "models"
         url = base + ("/models" if listing else "/chat/completions")
-        body = None if listing else await asyncio.to_thread(chat_payload, data)
+        body = None if listing else await asyncio.to_thread(chat_payload, data, cfg['budgets'])
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15 if listing else 240)) as client:
             async with client.request("GET" if listing else "POST", url, headers=headers,
                                       json=body, allow_redirects=False) as response:
@@ -126,12 +168,15 @@ async def assistant(request):
             out = {"models": [m["id"] for m in result["data"] if isinstance(m.get("id"), str)]}
         else:
             msg = result["choices"][0]["message"]
-            out = {"content": msg.get("content") or "", "tool_calls": msg.get("tool_calls") or []}
+            out = {"content": msg.get("content") or "", "tool_calls": msg.get("tool_calls") or [],
+                   "output_limit": body["max_tokens"]}
             if result["choices"][0].get("finish_reason"):
                 out["finish_reason"] = result["choices"][0]["finish_reason"]
             usage = result.get("usage") or {}
             if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int):
                 out["prompt_tokens"] = usage["prompt_tokens"]
+            if isinstance(usage, dict) and isinstance(usage.get("completion_tokens"), int):
+                out["completion_tokens"] = usage["completion_tokens"]
         return web.json_response(out, headers={"Cache-Control": "no-store"})
     except json.JSONDecodeError:
         error = "Expected an OpenAI-compatible JSON response."

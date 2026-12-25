@@ -40,10 +40,10 @@ globalThis.api={addEventListener(){},async fetchApi(url,opts){
   }
   if(payload.tools?.[0]?.function.name==="plan_prompt"){
     planned++;
-    return Response.json({tool_calls:[{function:{name:"plan_prompt",arguments:JSON.stringify({write:["p3"],presets:["P1"],beats:["Walk to pier"]})}}]});
+    return Response.json({tool_calls:[{function:{name:"plan_prompt",arguments:JSON.stringify({write:["p3"],presets:["P1"],beats:["Walk to pier"],continuity:[{shot:1,subject:"Pier",category:"Weather",show:"drizzle",avoid:"snow"}]})}}]});
   }
   if(payload.action==="models")return Response.json({models:["gemma"]});
-  if(payload.action==="tokens")return Response.json({counts:payload.texts.map(()=>18)});
+  if(payload.action==="tokens")return Response.json({counts:payload.texts.map(()=>420)});
   if(payload.messages?.[0]?.content?.startsWith("Map the user's edit"))return Response.json({content:JSON.stringify({edits:[{shot:1,direction:"Add a boat"}]})});
   assert.match(JSON.stringify(payload.messages),/Walk to pier/);
   temperatures.push(payload.temperature);
@@ -82,16 +82,22 @@ await click("Create storyboard");
 await click("#33 → Latent #7 · 512×512 → 1024×1536");
 const coat=main.all().find(x=>x.value==="navy coat");
 coat.value="dark blue coat";coat.oninput();
+const weather=main.all().find(x=>x.value==="drizzle");
+weather.value="rain";weather.oninput();
 await click("Start drafting");
 assert.ok(find("Scene · positive · text"));
 assert.ok(!find("Clothes · positive · text"));
 assert.equal(working.scenes.length,1);
 assert.deepEqual(working.beats,["Walk to pier"]);
+assert.equal(working.continuity[0].show,"rain");
+assert.equal(working.scenes[0].continuity[0].avoid,"snow");
+assert.ok(find("Qwen · 420 / 420 tokens (+ / −) · Above target"));
 await click("Add scenes to Producer");
 await click("Confirm changes");
 assert.ok(done);
 assert.deepEqual(p.scenes[0].overrides[33].fields,{f0:{value:1024},f1:{value:1536}});
 assert.equal(p.scenes[0].overrides[12].groups.g2.positive,"mist");
+assert.equal(Object.values(p.scenes[0].overrides[12].groups).find(g=>g.title==="Continuity").negative,"snow");
 assert.equal(p.scenes[0].overrides[12].groups.g1.positive,"dark blue coat");
 assert.equal(p.scenes[0].overrides[12].groups.g1.negative,"red");
 dispose();
@@ -118,6 +124,8 @@ assert.equal(draft.memory.length,1);
 const restored=fromPlan(entry);
 const saved=await loadDraft(restored);
 assert.equal(saved.story,story.value);
+assert.equal(saved.continuity[0].show,"rain");
+assert.equal(saved.scenes[0].continuity[0].avoid,"snow");
 assert.deepEqual(saved.memory,draft.memory);
 assert.ok(!JSON.stringify(stored).includes("secret"));
 assert.equal(saved.scenes[0].applied,restored.scenes[0].assistantShot);

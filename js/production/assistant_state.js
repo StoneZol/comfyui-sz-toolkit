@@ -13,8 +13,8 @@ async function snapshot(body){
 }
 
 export function serializeDraft(d){
-  const {story,count,native,search,reference,prompt,loader,memory,signature,fixed,beats,size}=d;
-  return {story,count,native,search,reference,prompt,loader,memory,signature,fixed,beats,size,
+  const {story,count,native,search,reference,prompt,loader,memory,continuity,oneShot,signature,fixed,beats,size}=d;
+  return {story,count,native,search,reference,prompt,loader,memory,continuity,oneShot,signature,fixed,beats,size,
     picks:[...d.picks],keep:[...d.keep],fields:d.layout?.fields,
     scenes:d.scenes.map(s=>({...s,loras:s.loras.map(({filename,hash,civitai_model_name,base_model})=>
       ({filename,hash,civitai_model_name,base_model}))}))};
@@ -24,7 +24,7 @@ export function restoreDraft(p,state){
   return {...data,id:p.id,log:[],keep:new Set(keep),picks:new Map(picks),layout:fields?{fields}:null};
 }
 export async function saveDraft(p,entry){
-  const d=drafts.get(p.scenes);
+  const d=drafts.get(p.scenes)??await workingDraft(p);
   if(!d)return;
   const {id}=await snapshot({state:serializeDraft(d)});
   entry.assistantKey=id;
@@ -80,17 +80,49 @@ const recoveryKey="SZToolkit.Assistant.recovery";
 export function recovery(){
   try{return JSON.parse(localStorage.getItem(recoveryKey));}catch{return null;}
 }
+// Keep writes ordered even if the dialog closes while a request is in flight.
+const writes=new Map();
 export async function checkpoint(d){
-  const key=recovery()?.key||uid();
-  await snapshot({working:key,state:serializeDraft(d)});
-  localStorage.setItem(recoveryKey,JSON.stringify({key,project:d.id}));
+  const key=d.id;
+  const state=structuredClone(serializeDraft(d));
+  const previous=writes.get(key);
+  const write=(previous??Promise.resolve()).catch(()=>{}).then(()=>snapshot({working:key,state}));
+  writes.set(key,write);
+  try{
+    await write;
+    try{localStorage.setItem(recoveryKey,JSON.stringify({key,project:key}));}catch{}
+  }finally{
+    if(writes.get(key)===write)writes.delete(key);
+  }
+}
+
+async function workingDraft(p){
+  const key=p.id;
+  await writes.get(key);
+  let {state}=await snapshot({working:key,optional:true});
+  // A pre-upgrade browser may still point at its old random working key.
+  const slot=recovery();
+  if(!state&&slot?.project===key&&slot.key!==key&&/^[a-f0-9]{32}$/.test(slot.key)){
+    ({state}=await snapshot({working:slot.key,optional:true}));
+  }
+  return state?restoreDraft(p,state):null;
+}
+
+export async function openDraft(p){
+  const saved=await workingDraft(p)??(p.assistantKey?await loadDraft(p):null);
+  if(saved)reconcileLinks(p,saved);
+  return saved;
+}
+
+function reconcileLinks(p,d){
+  const links=new Set(p.scenes.map(s=>s.assistantShot));
+  for(const shot of d.scenes)if(shot.applied&&!links.has(shot.applied))delete shot.applied;
 }
 export async function recover(p){
   const slot=recovery();
+  await writes.get(slot.key);
   const result=await snapshot({working:slot.key});
   const saved=restoreDraft(p,result.state);
-  if(slot.project!==p.id)for(const shot of saved.scenes){
-    if(!shot.applied||!p.scenes.some(s=>s.assistantShot===shot.applied))delete shot.applied;
-  }
+  reconcileLinks(p,saved);
   return saved;
 }
