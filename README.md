@@ -170,7 +170,26 @@ Review and edit each shot, then confirm the changes in the center. Assistant act
 
 **Agent token budgets** in Settings → SZ Toolkit → Connections applies server-wide. Choose separate values for story translation, Director planning and edits, Scene Writer with LoRA search, Reviewer and catalog translation. **Max reply** caps generated tokens per call (default 24000). **Context** is an optional soft limit for input plus reply. At 0, only Max reply applies. With a positive value the toolkit subtracts an estimated cost for text, tool schemas and message overhead from Context, reducing the reply allowance if needed. Image tokens are excluded. If the estimated input already fills the budget, the request stops without trimming your story. Set the actual model context in LM Studio. Budget changes apply on the next request or catalog job and do not invalidate existing vectors.
 
-Model instructions, a style example and temperature (0–2, default 0.55) are stored per LM Studio model in this browser. Temperature applies to both new storyboards and regenerated shots. The Anima budget counts the selected manager’s combined prompt using the local Qwen tokenizer, separately for positive and negative. The default 256 is an advisory target for each assembled side, including continuity. It excludes external inputs and downstream additions. Longer drafts show a warning and can still be applied. Set it to 0 to disable counting. New LoRA strengths default to 1. Existing productions offer Replace or Append before applying a new script. No render, export or deletion tools are exposed. This is an in-process tool interface, not an external MCP server.
+Model instructions, a style example and temperature (0–2, default 0.55) are stored per LM Studio model in this browser. Temperature applies to both new storyboards and regenerated shots. The Anima budget counts the selected manager’s combined prompt using the local Qwen tokenizer, separately for positive and negative. The default 256 is an advisory target for each assembled side, including continuity. It excludes external inputs and downstream additions. Longer drafts show a warning and can still be applied. Set it to 0 to disable counting. New LoRA strengths default to 1. Existing productions offer Replace or Append before applying a new script. No render, export or deletion tools are exposed. Use the optional MCP connection below for external agents.
+
+## Local MCP server (experimental)
+
+1. Restart ComfyUI after installing the requirements. Open the local interface through localhost or 127.0.0.1. Wire Producer to Prompt Manager and optionally to LoRA Loader and Parameter Manager. A local chat model is optional for MCP.
+2. Open **Producer → Assistant**, enter the story and choose 1–32 shots. Select **MCP → Share production**. Review the prompt fields and shot memory, then click **Start sharing**. Locked text is readable as context. Only selected fields are writable.
+3. Click **Copy MCP config**. Merge the `sz-toolkit` entry into your local client's `mcpServers` and connect after sharing. The stdio client starts the bundled Python script. It uses the running ComfyUI port and needs no separate MCP package. Reuse the config until you move the installation.
+4. Ask the agent to call `get_production`, search the libraries and build the requested shots with `put_scene`. For example, “Read the shared brief. Build the first three shots using the editable fields. Keep the same character and wardrobe. Check the draft and tell me which LoRAs you used.”
+5. In **Assistant → MCP**, click **Refresh → Review draft → Import draft**. Import replaces the Assistant draft. Check the cards and apply through the usual Producer confirmation. **Disconnect** discards the external draft and revokes access. Imported shots stay in the local Assistant draft.
+
+Only share with trusted clients. An external model may receive project text and any records the client retrieves, including local model names, notes, triggers and saved prompts. No reference images, generated images, credentials or full workflow are sent by the tools. One session is active per ComfyUI process. It expires after two hours or a server restart. Closing the panel leaves access enabled. Sharing again rotates the key and replaces the external draft. Import before disconnecting or restarting.
+
+| Tools | Scope |
+| --- | --- |
+| `get_production` | Read a snapshot of the story, editable and locked fields, fixed LoRAs, size targets and per-scene image and approval counts. |
+| `search_models`, `search_prompts`, `get_resource` | Search indexed model files, prompt pairs and templates. Optional `semantic=true` on LoRAs uses the configured local embedding service and falls back to text. |
+| `get_storyboard`, `put_scene`, `remove_scene` | Read or edit one-based shots in a separate draft. Use the current revision for each edit. Include every selected key in `values` and exact catalog filenames in `loras`. |
+| `set_memory`, `set_resolution` | Replace the list of continuity events or propose a common size for one unlocked width and height pair. |
+
+The Streamable HTTP endpoint is `POST /sz_toolkit/production/mcp` on the local ComfyUI server. Native HTTP clients require the current bearer token. The stdio configuration only references the local connection file at `user/sz-toolkit/production/mcp-connection.json`. Keep that file private and exclude it from backups and exports. The server never executes external commands or queues renders on behalf of MCP clients.
 
 ## Producer and Batch Saver — first prototype
 

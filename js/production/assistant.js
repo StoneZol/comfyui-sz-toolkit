@@ -1,6 +1,7 @@
 import {dimensions,assignSize,autoPick,editPlan,record,moveHistory} from "./assistant_actions.js";
 import {knowledge,interpret,retrieval,blend} from "./knowledge_client.js";
 import {api} from "../../../scripts/api.js";
+import {mcpPanel} from "./mcp.js";
 import {el,button} from "./ui.js";
 import {row,label,note,text,input,check} from "./editor.js";
 import {graphNodes,kind,widget,groups} from "./runner.js";
@@ -306,14 +307,18 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
       await autosave();
     });
   }
-  function current(){
+  function reviewed(review){
+    return {prompt:d.prompt,values:review.values,extra:review.extra,disabled:review.disabled};
+  }
+  function current(review){
     const pm=targets("SZPromptManager").find(n=>String(n.id)===d.prompt);
     const loader=targets("SZLoRALoader").find(n=>String(n.id)===d.loader);
     if(!pm)return {stack:[],layout:null,loader};
     const raw=widget(pm,"blocks_data")?.value;
-    const layout=promptLayout(groups(raw),p.overrides[pm.id],d.picks.get(d.prompt));
+    const source=review?{prompt:d.prompt,fixed:reviewed(review),picks:new Map([[d.prompt,review.picks]])}:d;
+    const layout=promptLayout(groups(raw),p.overrides[pm.id],source.picks.get(d.prompt));
     const stack=loader?parseLorasData(widget(loader,"loras_data")?.value).entries:[];
-    withFixed(layout,d);
+    withFixed(layout,source);
     return {pm,loader,stack,layout:layout.fields.length?layout:null};
   }
   refreshTargets();
@@ -405,7 +410,19 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
       signal.throwIfAborted();d.reference=ref;showReference();saveSoon();
     });
   };
-  form.append(row(el("h2","grow","Storyboard assistant"),label("Scenes"),amount),
+  const mcp=button("MCP",()=>task(signal=>mcpPanel({
+    p,d,decision,chooser,signal,current,pins,sizes,confirmAction,
+    async accept(review,layout,prepared){
+      d.fixed=reviewed(review);
+      d.picks.set(d.prompt,review.picks);
+      Object.assign(d,prepared,{layout,signature:signature(layout),beats:[],history:[],future:[]});
+      paint();
+      await autosave();
+      report("MCP draft imported. Review shots before applying.");
+    }
+  })));
+  mcp.title="Share this production with a local MCP client or review its draft";
+  form.append(row(el("h2","grow","Storyboard assistant"),mcp,label("Scenes"),amount),
     area(d.story,"Describe the story, characters, style and camera direction…",v=>{d.story=v;saveSoon();},6),
     row(button("Choose reference",()=>file.click()),button("Clear reference",()=>{d.reference=null;showReference();saveSoon();}),file,image),
     setup,row(generate,resume,check("One shot at a time",!!d.oneShot,v=>{d.oneShot=v;saveSoon();})),note("Draft only. Review prompts and LoRAs below before adding scenes."));
@@ -464,7 +481,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
   }
   foot.append(counter,status,text(""),auto,stop,apply);
 
-  const sizes=()=>dimensions(d.story,targets("SZValuePresets"),p);
+  const sizes=(story=d.story)=>dimensions(story,targets("SZValuePresets"),p);
   function run(continuing,index=null,instruction=""){
     if(!d.story.trim()||!connection.model)return report("Connect a model and enter a story.");
     task(async signal=>{
@@ -536,7 +553,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
       if(d.loraMode==="manual")models=[];
       signal.throwIfAborted();
       if(review){
-        d.fixed={prompt:d.prompt,values:review.values,extra:review.extra,disabled:review.disabled};
+        d.fixed=reviewed(review);
         d.picks.set(d.prompt,review.picks);
         refreshTargets();
         layout=current().layout;
@@ -611,7 +628,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
             throw Error("LoRA changed or missing · "+m.filename+". Refresh the catalog and review this shot.");
         }
       }
-      if(d.size)assignSize(scenes,d.size,sizes());
+      if(d.size)assignSize(scenes,d.size,sizes(d.size.w+"x"+d.size.h));
       const first=p.scenes[0];
       const blank=p.scenes.length===1&&first.name==="Scene 01"&&!first.notes&&!first.cover&&first.enabled!==false&&
         !Object.keys(first.overrides).length&&first.slots.length===1&&first.slots[0].status==="Pending"&&

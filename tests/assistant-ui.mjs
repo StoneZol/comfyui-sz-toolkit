@@ -282,3 +282,48 @@ const layout=withFixed(promptLayout([{id:"a",title:"Character",positive:"Old"}],
   {prompt:"12",picks:new Map(),fixed:{prompt:"12",disabled:["a"],values:{}}});
 assert.ok(!layout.fields.some(f=>f.selected));
 assert.equal(shotEdits(layout,{values:{}}).a.enabled,false);
+{
+  const producer=project(), close=mount(producer);
+  await flush();await flush();
+  const draft=drafts.get(producer.scenes);
+  const initial=JSON.stringify(producer);
+  const input=main.all().find(x=>x.placeholder?.startsWith("Describe the story"));
+  input.value="Walk along the coast";input.oninput();
+  let published;
+  api.fetchApi=async(url,opts)=>{
+    if(!url.endsWith("/mcp/control"))return original(url,opts);
+    const msg=JSON.parse(opts.body);
+    assert.equal(msg.production,producer.id);
+    if(msg.action==="status")return Response.json({active:false});
+    if(msg.action==="share"){
+      published=msg;
+      return Response.json({active:true,same:true,session:"test",count:1,requested:4,expires:1000,config:{}});
+    }
+    assert.equal(msg.action,"read");
+    return Response.json({revision:"one",requested:4,binding:published.binding,
+      size:{width:1024,height:1536,target:"33/7"},memory:[{shot:1,subject:"Sky",category:"weather",show:"mist",avoid:"rain"}],
+      scenes:[{title:"Harbour",notes:"At dawn",values:{p2:"coat",p3:"boats"},loras:[]}]});
+  };
+  await click("MCP");
+  await click("Share production");
+  await click("Start sharing");
+  assert.equal(published.context.story,input.value);
+  assert.deepEqual(published.context.fields.filter(f=>f.selected).map(f=>f.key),["p2","p3"]);
+  assert.ok(!JSON.stringify(published.context).includes("safetensors"));
+  assert.deepEqual(published.context.targets,["33/7"]);
+  await click("Review draft");
+  assert.equal(draft.scenes.length,0);
+  assert.ok(find("Import draft"),draft.status);
+  await click("Import draft");
+  assert.equal(draft.scenes[0].title,"Harbour");
+  assert.equal(draft.scenes[0].continuity[0].show,"mist");
+  assert.equal(JSON.stringify(producer),initial);
+  await click("Add scenes to Producer");
+  await click("Confirm changes");
+  assert.equal(producer.scenes[0].overrides[12].groups.g2.positive,"boats");
+  assert.deepEqual(producer.scenes[0].overrides[33].fields,{f0:{value:1024},f1:{value:1536}});
+  assert.ok(!JSON.stringify(producer).includes("Walk along the coast"));
+  close();
+  api.fetchApi=original;
+  console.log("MCP field review, import, isolation and Apply passed");
+}

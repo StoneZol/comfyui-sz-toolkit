@@ -3,24 +3,30 @@ import {accepts} from "../tools/vp/bindings.js";
 import {readDraft,queryKey} from "./assistant_core.js";
 
 export function dimensions(story,nodes,p){
-  const found=[...story.matchAll(/(?:^|[^\d])(\d{2,5})\s*[xх×*]\s*(\d{2,5})(?!\d)/gi)];
-  if(!found.length)return [];
+  const inspect=story===null;
+  const found=[...(story??"").matchAll(/(?:^|[^\d])(\d{2,5})\s*[xх×*]\s*(\d{2,5})(?!\d)/gi)];
+  if(!found.length&&!inspect)return [];
   const sizes=[...new Set(found.map(m=>m[1]+"×"+m[2]))];
   if(sizes.length>1)throw Error("Multiple sizes requested. Specify a single production size or set sizes per scene manually.");
-  const [w,h]=sizes[0].split("×").map(Number);
+  const [w,h]=inspect?[]:sizes[0].split("×").map(Number);
   const options=[];
   for(const node of nodes){
     const base=p.overrides[node.id];
     const locked=new Set([...(node.properties?.szParameterLayout?.locked??[]),...(base?.groupLocks??[])]);
     for(const {width,height,dest} of new Set(sizePairs(node.szpFields?.()??[]).values())){
       const fields=[width,height];
-      const invalid=fields.some((f,i)=>locked.has(f.id)||!accepts(f,i?h:w));
+      const invalid=fields.some((f,i)=>locked.has(f.id)||(!inspect&&!accepts(f,i?h:w)));
+      if(inspect){
+        if(!invalid)options.push({node:node.id,dest:dest.id,label:dest.label,
+          ranges:fields.map(f=>[f.min,f.max])});
+        continue;
+      }
       const prior=fields.map(f=>base?.fields?.[f.id]?.value??f.value).join("×");
       options.push({node:node.id,ids:fields.map(f=>f.id),dest:dest.id,w,h,invalid,
         label:"#"+node.id+" → "+(dest.label||dest.id)+" · "+prior+" → "+sizes[0]+(invalid?" · Locked or out of bounds":"")});
     }
   }
-  return options.length?options:[{label:sizes[0]+" · No wired Parameter Manager size pair",invalid:true}];
+  return inspect||options.length?options:[{label:sizes[0]+" · No wired Parameter Manager size pair",invalid:true}];
 }
 
 export function assignSize(scenes,choice,current){

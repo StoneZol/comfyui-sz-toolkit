@@ -70,6 +70,12 @@ Follow-up to the [Producer and Batch Saver prototype](DESIGN.md#planned-sz-produ
 - [x] Keep API model selection and temperature in Assistant. Edit role prompts through Settings and restore defaults.
 - [ ] Verify server-side credentials after restart and in a fresh browser with model listing, drafting and Civitai sync. Test remote prompt editing and Linux file permissions.
 
+## MCP · External storyboard agents
+
+- [x] Opt-in local HTTP and stdio transports, expiring access, generated client config and isolated external drafts.
+- [x] Shared field permissions, live catalog and prompt search, optional hybrid LoRA search, scene edits, memory, size targets and explicit import before Apply.
+- [ ] Verify on the desktop with a local LM Studio agent, including reconnect, conflicting revisions and a 15-shot production.
+
 ## Later experiments
 
 - [ ] Future experiment — Test whether scene-writing subagents can improve scene fidelity by adapting prompt wording and length to the active generation model and its text encoder. Compare results with the same scenes and seeds.

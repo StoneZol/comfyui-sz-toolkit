@@ -129,7 +129,7 @@ export function damagedShot(s){
     return [s.title,s.notes,...values].some(value=>value?.trim()&&!generated(value,value.length));
   }catch{return true;}
 }
-function draft(args,known,layout){
+export function draft(args,known,layout){
   const title=generated(args.title,100);
 
   const ids=[...new Set(args.loras??[])];

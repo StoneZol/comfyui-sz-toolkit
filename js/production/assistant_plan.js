@@ -129,14 +129,14 @@ export function memoryEditor(host,initial,count){
   };
 }
 
-export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false}){
+export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,startLabel="Start drafting"}){
   const grid=el("div","assistant-grid assistant-fields");
   const fields=layout.fields.map(f=>({...f,selected:plan&&!f.fixed?plan.write.includes(f.key):f.selected}));
   const disabled=new Set(fields.filter(f=>!f.enabled).map(f=>f.id));
   const extra=(d.fixed?.prompt===d.prompt?d.fixed.extra??[]:[]).map(g=>({...g}));
   const beats=plan?.beats??[];
   const summary=note("");
-  const start=button("Start drafting",()=>{
+  const start=button(startLabel,()=>{
     const continuity=readMemory();
     if(!continuity)return;
     const picks={},values={};

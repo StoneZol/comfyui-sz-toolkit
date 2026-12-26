@@ -12,6 +12,7 @@ storage.py → data_dir(module) creates the directory under folder_paths.get_use
 | lora/lora_presets.sqlite | lora/db/db.py |
 | production/previews/ | production/files.py |
 | production/assistant.sqlite | production/assistant_store.py |
+| production/mcp-connection.json | production/mcp_server.py (temporary credential, never export) |
 | saver/naming.sqlite3 | saver/ais/patterns.py |
 | catalog/catalog.sqlite and catalog/covers/ | models/catalog.py and models/covers.py |
 | catalog/civitai.token and legacy catalog/civitai.dpapi | models/token_store.py |

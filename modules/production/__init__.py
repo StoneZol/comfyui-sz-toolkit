@@ -3,7 +3,7 @@ import re
 from uuid import uuid4
 
 from ..saver.ais.prompt_metadata import encoder_prompt
-from . import files, local_llm, assistant_store, knowledge  # Register disk and local assistant routes.
+from . import files, local_llm, assistant_store, knowledge, mcp_server  # Register disk and local assistant routes.
 
 
 class Producer:
