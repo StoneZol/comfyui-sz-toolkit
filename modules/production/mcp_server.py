@@ -75,8 +75,8 @@ async def control(request):
     try:
         body=await request.json()
         action=body["action"]
-        prod=body["production"]
-        if not isinstance(prod,str) or not prod:
+        target={key:body[key] for key in ("workflowId","producerId","production")}
+        if any(not isinstance(value,str) or not value.strip() or len(value)>256 for value in target.values()):
             raise ValueError()
         if action=="share":
             context=body["context"]
@@ -90,16 +90,17 @@ async def control(request):
             store_connection(config)
             if active:
                 active["timer"].cancel()
-            active=dict(id=secrets.token_hex(16),production=prod,draft=Draft(context),binding=body["binding"],
+            context.update(workflowId=target["workflowId"],producerId=target["producerId"],productionId=target["production"])
+            active=dict(id=secrets.token_hex(16),target=target,draft=Draft(context),binding=body["binding"],activity=None,
                         expires=int(time.time())+7200,token=config["token"])
             active["timer"]=asyncio.get_running_loop().call_later(7200,stop,active)
         elif action=="stop":
-            if active and active["id"]!=body["session"]:
+            if active and (active["id"]!=body["session"] or active["target"]!=target):
                 return reply({"error":"Session changed. Refresh first."},409)
             if active:
                 stop(active)
         elif action=="read":
-            if not active or active["production"]!=prod or active["id"]!=body["session"]:
+            if not active or active["target"]!=target or active["id"]!=body["session"]:
                 return reply({"error":"Share this production first."},409)
             return reply(dict(**active["draft"].read(),binding=active["binding"]))
         elif action!="status":
@@ -108,7 +109,8 @@ async def control(request):
             return reply({"active":False})
         client=dict(command=sys.executable,args=["-I","-B",str(Path(__file__).with_name("mcp_stdio.py").resolve()),
                                                  str(connection_file().resolve())])
-        return reply(dict(active=True,session=active["id"],same=active["production"]==prod,
+        return reply(dict(active=True,session=active["id"],same=active["target"]==target,
+                          **active["target"],activity=active["activity"],
                           name=active["draft"].context["name"],expires=active["expires"],
                           config={"mcpServers":{"sz-toolkit":client}},**active["draft"].summary()))
     except (ValueError,TypeError,KeyError):
@@ -160,8 +162,10 @@ async def mcp(request):
             data=await session["draft"].call(name,params.get("arguments",{}))
             if session is not active:
                 raise ValueError("Session expired.")
+            session["activity"]=dict(tool=name,at=int(time.time()),ok=True)
             result={"content":[{"type":"text","text":json.dumps(data,ensure_ascii=False)}],"isError":False}
         except ValueError as exc:
+            session["activity"]=dict(tool=name[:60],at=int(time.time()),ok=False,error=str(exc)[:240])
             result={"content":[{"type":"text","text":str(exc)[:240]}],"isError":True}
         except Exception as exc:
             log.warning("[SZ MCP] Tool failed (%s)",type(exc).__name__)

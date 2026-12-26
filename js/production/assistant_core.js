@@ -39,6 +39,7 @@ export function shotEdits(layout,shot){
       edits[f.id]??={...layout.groups.find(g=>g.id===f.id),enabled:false};
       continue;
     }
+    if(f.selected&&shot.inherit?.includes(f.key)&&!shot.values?.[f.key])continue;
     const value=f.selected?shot.values?.[f.key]:f.value;
     if(typeof value!=="string")throw Error("Missing "+f.title+" / "+f.side);
     const g=edits[f.id]??={...layout.groups.find(g=>g.id===f.id),enabled:true,

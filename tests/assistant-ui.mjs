@@ -51,7 +51,7 @@ globalThis.api={addEventListener(){},async fetchApi(url,opts){
   return Response.json({content:JSON.stringify({title:"Pier",notes:"Morning",p2:"coat",p3:JSON.stringify(payload.messages).includes("Add a boat")?"boat":"mist"})});
 }};
 const {assistant}=await import("../js/production/assistant.js");
-const node={type:"SZProducer",graph:{}};
+const node={id:17,type:"SZProducer",graph:{id:"workflow-17"}};
 node.graph.nodes=[{id:12,type:"SZPromptManager",graph:node.graph,inputs:[{name:"producer",type:"SZ_PROJECT",link:0}],getInputNode:()=>node,
   widgets:[{name:"blocks_data",value:JSON.stringify(["Master","Clothes","Scene"].map((title,i)=>({id:"g"+i,title,positive:"initial"})))}]}];
 const sizes=["width","height"].map((name,i)=>({id:"f"+i,type:"INT",name,value:512,min:64,max:4096,targets:[{id:7,name,label:"Latent #7"}]}));
@@ -294,32 +294,47 @@ assert.equal(shotEdits(layout,{values:{}}).a.enabled,false);
     if(!url.endsWith("/mcp/control"))return original(url,opts);
     const msg=JSON.parse(opts.body);
     assert.equal(msg.production,producer.id);
-    if(msg.action==="status")return Response.json({active:false});
+    assert.equal(msg.workflowId,"workflow-17");
+    assert.equal(msg.producerId,"17");
+    if(msg.action==="status")return Response.json(published?
+      {active:true,same:true,session:"test",name:"Live",count:1,requested:18,frames_per_scene:3,
+       expires:1000,activity:{tool:"put_scene",at:100,ok:true}}:{active:false});
     if(msg.action==="share"){
       published=msg;
-      return Response.json({active:true,same:true,session:"test",count:1,requested:4,expires:1000,config:{}});
+      return Response.json({active:true,same:true,session:"test",count:0,requested:4,expires:1000,config:{}});
     }
     assert.equal(msg.action,"read");
-    return Response.json({revision:"one",requested:4,binding:published.binding,
+    return Response.json({revision:"one",requested:18,frames_per_scene:3,binding:published.binding,
       size:{width:1024,height:1536,target:"33/7"},memory:[{shot:1,subject:"Sky",category:"weather",show:"mist",avoid:"rain"}],
-      scenes:[{title:"Harbour",notes:"At dawn",values:{p2:"coat",p3:"boats"},loras:[]}]});
+      scenes:[{title:"Harbour",notes:"At dawn",values:{p2:"",p3:"boats"},inherit:["p2"],loras:[]}]});
   };
   await click("MCP");
   await click("Share production");
+  const hint=main.all().find(x=>x.placeholder==="Optional agent hint for this pair");
+  hint.value="Lens and lighting";hint.oninput();
   await click("Start sharing");
+  assert.equal(published.context.fields[0].hint,hint.value);
   assert.equal(published.context.story,input.value);
   assert.deepEqual(published.context.fields.filter(f=>f.selected).map(f=>f.key),["p2","p3"]);
   assert.ok(!JSON.stringify(published.context).includes("safetensors"));
   assert.deepEqual(published.context.targets,["33/7"]);
+  assert.equal(find("Review draft").hidden,true);
+  await new Promise(resolve=>setTimeout(resolve,2200));
+  assert.equal(find("Review draft").hidden,false);
+  assert(main.all().some(e=>e.textContent?.includes("1 / 18 shots × 3 frames")));
+  assert(main.all().some(e=>e.textContent?.includes("put_scene")));
   await click("Review draft");
   assert.equal(draft.scenes.length,0);
   assert.ok(find("Import draft"),draft.status);
   await click("Import draft");
+  assert.equal(draft.count,18);
   assert.equal(draft.scenes[0].title,"Harbour");
   assert.equal(draft.scenes[0].continuity[0].show,"mist");
   assert.equal(JSON.stringify(producer),initial);
   await click("Add scenes to Producer");
   await click("Confirm changes");
+  assert.equal(producer.scenes[0].slots.length,3);
+  assert.equal(producer.scenes[0].overrides[12].groups.g1,undefined);
   assert.equal(producer.scenes[0].overrides[12].groups.g2.positive,"boats");
   assert.deepEqual(producer.scenes[0].overrides[33].fields,{f0:{value:1024},f1:{value:1536}});
   assert.ok(!JSON.stringify(producer).includes("Walk along the coast"));

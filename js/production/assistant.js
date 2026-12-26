@@ -5,7 +5,7 @@ import {mcpPanel} from "./mcp.js";
 import {el,button} from "./ui.js";
 import {row,label,note,text,input,check} from "./editor.js";
 import {graphNodes,kind,widget,groups} from "./runner.js";
-import {wiredTo,switchProduction,templatePlan,fromPlan} from "./project.js";
+import {wiredTo,switchProduction,templatePlan,fromPlan,setFrames} from "./project.js";
 import {pickLoras} from "./assistant_lora.js";
 import {list} from "../models/library.js";
 import {parseLorasData} from "../lora/ullc/presets_data.js";
@@ -125,7 +125,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
   const regenerating=new Set();
   const rendered=[];
   function paint(reuse=false){
-    counter.textContent=d.scenes.length+" / "+d.count+" scenes";
+    counter.textContent=d.scenes.length+" / "+d.count+" scenes"+(d.mcpFrames?" × "+d.mcpFrames+" frames":"");
     apply.disabled=!!controller||!pending(d).length||!d.prompt;
     apply.textContent=d.scenes.some(s=>s.applied)?"Apply changes ("+pending(d).length+")":"Add scenes to Producer";
     resume.disabled=!!controller||!d.signature||d.scenes.length>=d.count;
@@ -168,7 +168,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
         area(s.notes,"Scene notes",v=>s.notes=v,2));
       if(s.values){
         for(const f of d.layout.fields.filter(v=>v.selected)){
-          card.append(label(f.title+" · "+f.side+" · "+f.format),
+          card.append(label(f.title+" · "+f.side+" · "+f.format+(s.inherit?.includes(f.key)?" · empty inherits workflow":"")),
             area(s.values[f.key],f.title,v=>{s.values[f.key]=v;s.tokens=null;metric.textContent="Recheck on apply";},2));
         }
       }else card.append(label("Positive"),area(s.positive,"Positive tags",v=>s.positive=v,3),
@@ -411,11 +411,12 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
     });
   };
   const mcp=button("MCP",()=>task(signal=>mcpPanel({
-    p,d,decision,chooser,signal,current,pins,sizes,confirmAction,
+    node,p,d,decision,chooser,signal,current,pins,sizes,confirmAction,
     async accept(review,layout,prepared){
       d.fixed=reviewed(review);
       d.picks.set(d.prompt,review.picks);
       Object.assign(d,prepared,{layout,signature:signature(layout),beats:[],history:[],future:[]});
+      amount.value=d.count;
       paint();
       await autosave();
       report("MCP draft imported. Review shots before applying.");
@@ -558,7 +559,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
         refreshTargets();
         layout=current().layout;
       }
-      if(!continuing){d.size=size;d.history=[];d.future=[];d.beats=review?.beats??[];d.continuity=review?.continuity??[];d.scenes=[];d.layout=layout;d.signature=signature(layout);
+      if(!continuing){d.mcpFrames=null;d.size=size;d.history=[];d.future=[];d.beats=review?.beats??[];d.continuity=review?.continuity??[];d.scenes=[];d.layout=layout;d.signature=signature(layout);
         replacing=false;
         paint();
         await autosave();
@@ -621,6 +622,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
       await measure(layout,rows,signal);
       signal.throwIfAborted();
       const scenes=buildScenes(p,rows,pm.id,loader?.id,stack,layout);
+      if(d.mcpFrames)for(const scene of scenes)setFrames(p,scene,d.mcpFrames);
       if(rows.some(r=>r.loras.length)){
         const available=(await list("loras",null,true)).models;
         for(const row of rows)for(const m of row.loras){

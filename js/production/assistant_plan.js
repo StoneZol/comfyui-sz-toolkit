@@ -129,7 +129,7 @@ export function memoryEditor(host,initial,count){
   };
 }
 
-export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,startLabel="Start drafting"}){
+export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,sharing=false,startLabel="Start drafting"}){
   const grid=el("div","assistant-grid assistant-fields");
   const fields=layout.fields.map(f=>({...f,selected:plan&&!f.fixed?plan.write.includes(f.key):f.selected}));
   const disabled=new Set(fields.filter(f=>!f.enabled).map(f=>f.id));
@@ -144,9 +144,12 @@ export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,sta
       picks[fieldId(f)]=!disabled.has(f.id)&&f.selected;
       if(f.fixed||(!f.enabled&&!disabled.has(f.id)))values[fieldId(f)]=f.value;
     }
-    select({picks,values,beats,extra,continuity,disabled:[...disabled]});
+    const hints=Object.fromEntries(fields.filter(f=>f.hint?.trim()).map(f=>[f.id,f.hint.trim()]));
+    select({picks,values,beats,extra,continuity,disabled:[...disabled],...(sharing?{hints}:{})});
   },"primary");
+  const refreshAccess=[];
   function update(){
+    for(const refresh of refreshAccess)refresh();
     const count=fields.filter(f=>f.selected&&!disabled.has(f.id)).length;
     summary.textContent=count+" editable · "+(fields.length-count)+" locked";
     start.disabled=fields.length>0&&count===0;
@@ -155,7 +158,7 @@ export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,sta
     const pair=fields.slice(i,i+2);
     const original=layout.fields.length>i?layout.fields.slice(i,i+2):pair.map(f=>({...f}));
     const custom=extra.find(g=>g.id===pair[0].id);
-    const stale=pair[0].enabled&&!custom&&!pair.some(f=>f.fixed)&&variable(pair[0].title);
+    const stale=!sharing&&pair[0].enabled&&!custom&&!pair.some(f=>f.fixed)&&variable(pair[0].title);
     if(stale)for(const f of pair){f.value="";f.fixed=true;}
     const box=el("div","tile stack");
     const info=note("");
@@ -221,6 +224,19 @@ export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,sta
       }):note(f.format);
       box.append(row(label(f.side),mode,lock),input);
     }
+    if(sharing){
+      const hint=control("Optional agent hint for this pair","",v=>{pair[0].hint=v;});
+      hint.maxLength=240;
+      const enable=button("Allow positive",()=>{
+        disabled.delete(id);
+        pair[0].selected=true;
+        editors[0].sync();
+        paintEnabled();
+        update();
+      });
+      refreshAccess.push(()=>{enable.hidden=pair[0].selected&&!disabled.has(id);});
+      box.append(row(hint,enable));
+    }
     const suggestion=plan?.chosen.find(v=>v.field===pair[0].key);
     if(suggestion&&!disabled.has(id)&&!original.some(f=>f.fixed)){
       fill(suggestion.pair);
@@ -230,6 +246,7 @@ export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,sta
     grid.append(box);
   }
   for(let i=0;i<fields.length;i+=2)drawPair(i);
+
   const add=button("+ Pair",()=>{
     const g={id:"assistant-"+uid(),szAdded:true,title:"Pair "+(fields.length/2+1),positiveTagMode:true,enabled:true};
     extra.push(g);

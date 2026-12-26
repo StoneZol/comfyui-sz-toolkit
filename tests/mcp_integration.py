@@ -29,16 +29,24 @@ async def run():
         headers={"Origin":origin,"Sec-Fetch-Site":"same-origin"}
         async def ui(action,**options):
             res=await client.post(server.ROUTE+"/control",headers=headers,
-                json=dict(action=action,production="demo",**options))
+                json=dict(action=action,production="demo",workflowId=options.pop("workflowId","workflow-A"),producerId=options.pop("producerId","11"),**options))
             assert res.status==200,await res.text()
             return await res.json()
         context=dict(name="Example",story="Маяк",count=2,fields=[dict(key="p1",selected=False),
-                     dict(key="p2",selected=True)],targets=["5/2"],allowLoras=True)
+                     dict(key="p2",title="Location",side="positive",selected=True),
+                     dict(key="light",title="照明",side="positive",selected=True)],targets=["5/2"],allowLoras=True)
         assert not (await ui("status"))["active"]
         assert (await client.post(server.ROUTE,json={})).status==401
         assert (await client.post(server.ROUTE+"/control",json={})).status==403
         shared=await ui("share",context=context,binding={})
         assert "token" not in str(shared)
+        assert shared["same"] and shared["workflowId"]=="workflow-A"
+        assert not (await ui("status",workflowId="workflow-B"))["same"]
+        assert not (await ui("status",producerId="22"))["same"]
+        for action in ("read","stop"):
+            mismatch=await client.post(server.ROUTE+"/control",headers=headers,
+                json=dict(action=action,production="demo",workflowId="workflow-B",producerId="11",session=shared["session"]))
+            assert mismatch.status==409
         token=json.loads(server.connection_file().read_text())["token"]
         bad=await client.post(server.ROUTE,json={},headers={"Authorization":"Bearer "+token,"Origin":"https://example.com"})
         assert bad.status==403
@@ -87,7 +95,7 @@ for(const transport of [new StdioClientTransport(config),
             assert (await rpc("initialize",dict(protocolVersion="2025-06-18")))["result"]["protocolVersion"]=="2025-06-18"
             await rpc("notifications/initialized",{},True)
             tools=(await rpc("tools/list",{}))["result"]["tools"]
-            assert len(tools)==9
+            assert len(tools)==10
             assert (await rpc("missing",{}))["error"]["code"]==-32601
             assert (await tool("search_models",query="coastal"))["matches"][0]["filename"]=="fog.pt"
             from sz_toolkit.modules.production import knowledge
@@ -99,10 +107,14 @@ for(const transport of [new StdioClientTransport(config),
                 assert (await tool("search_models",query="coastal",semantic=True))["search"]=="text"
             pair=(await tool("search_prompts",query="apple"))["matches"][0]
             assert (await tool("get_resource",id=pair["id"]))["positive"]=="apple"
-            rev=(await tool("get_production"))["draft"]["revision"]
+            snapshot=await tool("get_production")
+            assert snapshot["production"]["workflowId"]=="workflow-A" and snapshot["production"]["producerId"]=="11"
+            assert (await ui("status"))["activity"]["tool"]=="get_production"
+            rev=snapshot["draft"]["revision"]
             await tool("put_scene",True,revision=rev,shot=1,title="Title",values={"p1":"locked"})
             await tool("put_scene",True,revision=rev,shot=1,title="Title",values={"p2":"sky"},loras=["missing"])
             await tool("put_scene",True,revision=rev,shot=3,title="Title",values={"p2":"sky"})
+            assert not (await ui("status"))["activity"]["ok"]
             await tool("delete_file",True)
             first=await tool("put_scene",revision=rev,shot=1,title="Pier",values={"p2":"sea"},loras=["fog.pt"])
             await tool("remove_scene",True,revision=rev,shot=1)
@@ -111,10 +123,19 @@ for(const transport of [new StdioClientTransport(config),
             assert (await tool("get_storyboard",shot=2))["scene"]["title"]=="Dock"
             fourth=await tool("remove_scene",revision=third["revision"],shot=2)
             fifth=await tool("set_memory",revision=fourth["revision"],events=[dict(shot=1,subject="Sky",category="weather",show="mist",avoid="rain")])
-            await tool("set_resolution",revision=fifth["revision"],target="5/2",width=1024,height=1536)
+            await tool("set_plan",True,revision=fifth["revision"],shots=18,frames_per_scene=0)
+            plan=await tool("set_plan",revision=fifth["revision"],shots=18,frames_per_scene=3)
+            assert plan["requested"]==18 and plan["frames_per_scene"]==3
+            await tool("put_scene",True,revision=plan["revision"],shot=2,title="Locked",values={"p2":"sky"},inherit=["p1"])
+            for i in range(2,19):
+                plan=await tool("put_scene",revision=plan["revision"],shot=i,title=str(i),values={"p2":"sky"},loras=["fog.pt"] if i<=12 else [])
+            await tool("set_plan",True,revision=plan["revision"],shots=12,frames_per_scene=3)
+            await tool("set_resolution",revision=plan["revision"],target="5/2",width=1024,height=1536)
             result=await ui("read",session=shared["session"])
             assert result["size"]["height"]==1536 and result["memory"][0]["show"]=="mist"
-            assert result["count"]==1 and result["scenes"][0]["loras"][0]["hash"]==sha
+            assert result["scenes"][0]["inherit"]==["light"] and result["scenes"][0]["values"]["light"]==""
+            assert result["count"]==18 and result["scenes"][0]["loras"][0]["hash"]==sha
+            assert result["frames_per_scene"]==3 and sum(bool(s["loras"]) for s in result["scenes"])==12
             assert not (await ui("stop",session=shared["session"]))["active"]
             assert not server.connection_file().exists()
             assert "error" in await rpc("ping",{})

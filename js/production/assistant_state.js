@@ -15,7 +15,7 @@ async function snapshot(body){
 export function serializeDraft(d){
   const {story,count,native,search,reference,prompt,loader,memory,continuity,oneShot,signature,fixed,beats,size}=d;
   return {story,count,native,search,reference,prompt,loader,memory,continuity,oneShot,signature,fixed,beats,size,
-    picks:[...d.picks],pins:d.pins,loraMode:d.loraMode,fields:d.layout?.fields,
+    mcpFrames:d.mcpFrames,picks:[...d.picks],pins:d.pins,loraMode:d.loraMode,fields:d.layout?.fields,
     scenes:d.scenes.map(s=>({...s,loras:s.loras.map(({filename,hash,civitai_model_name,base_model})=>
       ({filename,hash,civitai_model_name,base_model}))}))};
 }

@@ -10,7 +10,15 @@
 2. Open **Producer → Assistant**, enter the story and choose 1–32 shots. Select **MCP → Share production**. Review the prompt fields and shot memory, then click **Start sharing**. Locked text is readable as context. Only selected fields are writable.
 3. Click **Copy MCP config**. Merge the `sz-toolkit` entry into your local client's `mcpServers` and connect after sharing. The stdio client starts the bundled Python script. It uses the running ComfyUI port and needs no separate MCP package. Reuse the config until you move the installation.
 4. Ask the agent to call `get_production`, search the libraries and build the requested shots with `put_scene`. For example, “Read the shared brief. Build the first three shots using the editable fields. Keep the same character and wardrobe. Check the draft and tell me which LoRAs you used.”
-5. In **Assistant → MCP**, click **Refresh → Review draft → Import draft**. Import replaces the Assistant draft. Check the cards and apply through the usual Producer confirmation. **Disconnect** discards the external draft and revokes access. Imported shots stay in the local Assistant draft.
+5. In **Assistant → MCP**, click **Review draft → Import draft**. Import replaces the Assistant draft. Check the cards and apply through the usual Producer confirmation. **Disconnect** discards the external draft and revokes access. Imported shots stay in the local Assistant draft.
+
+## Check the active workflow
+
+Compare the panel’s workflow ID, Producer node number and production ID with `get_production` (`workflowId`, `producerId`, `productionId`). A graph without an ID receives a temporary ID until reload. Only the matching workflow, node and production can review or disconnect the draft.
+
+While open, the panel checks progress every two seconds. It shows the last tool call, errors and the number of draft shots written. A successful read can leave the counter at zero. **Review draft** appears after the first shot is written. Closing the panel stops polling.
+
+Use **Allow positive** on any pair to enable its positive side for the agent. Add an optional hint if the name alone does not explain what belongs there. The agent sees your field names, formats, locks and hints. Omit a writable key to inherit its workflow value, or send an empty string to clear it. With **set_plan**, the agent can propose 18 shots and three frames per scene even when the initial scene count is four. Each new scene gets a custom frame count. An agent can include empty writable keys in the `inherit` list of `put_scene` to leave those fields to the workflow. For a full pair to inherit, leave both sides free of overrides.
 
 ## Tool reference
 
@@ -18,6 +26,7 @@
 | --- | --- |
 | `get_production` | Read a snapshot of the story, editable and locked fields, fixed LoRAs, size targets and per-scene image and approval counts. |
 | `search_models`, `search_prompts`, `get_resource` | Search indexed model files, prompt pairs and templates. Optional `semantic=true` on LoRAs uses the configured local embedding service and falls back to text. |
+| `set_plan` | Propose 1–32 shots and 1–100 runs per shot. Import shows the total before Apply. Existing scenes and results stay untouched while drafting. |
 | `get_storyboard`, `put_scene`, `remove_scene` | Read or edit one-based shots in a separate draft. Use the current revision for each edit. Include every selected key in `values` and exact catalog filenames in `loras`. |
 | `set_memory`, `set_resolution` | Replace the list of continuity events or propose a common size for one unlocked width and height pair. |
 
