@@ -3,11 +3,14 @@ import {registerHooks} from "node:module";
 import {setImmediate as flush} from "node:timers/promises";
 import {project} from "../js/production/project.js";
 registerHooks({resolve(id,c,next){
+  if(id.endsWith("/dialog.js"))return {shortCircuit:true,url:"data:text/javascript,export const openDialog=opts=>globalThis.openTestDialog(opts)"};
   if(id.endsWith("/scripts/app.js"))return {shortCircuit:true,url:"data:text/javascript,export const app=globalThis.app"};
   if(id.endsWith("/scripts/api.js"))return {shortCircuit:true,url:"data:text/javascript,export const api=globalThis.api"};
   return next(id,c);
 }});
 class El extends EventTarget{
+  classList={toggle(){}};
+  focus(){}
   children=[];style={};value="";dataset={};
   constructor(tag){super();this.tag=tag;}
   click(){if(!this.disabled)this.dispatchEvent(new Event('click'));}
@@ -28,7 +31,16 @@ globalThis.Option=class{constructor(name,value){this.value=value;}};
 globalThis.confirm=()=>true;
 const storage=new Map(),temperatures=[];
 globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
-globalThis.fetch=async()=>Response.json({presets:[{title:"Keeper",category:"Clothes/Coast",positive:"navy coat",negative:"red"}]});
+let popup;
+globalThis.requestAnimationFrame=fn=>fn();
+globalThis.openTestDialog=opts=>{
+  assert.ok(opts.nested);
+  popup=new El("div");
+  opts.render(popup,{close(){popup=null;}});
+};
+globalThis.fetch=async url=>Response.json(url.endsWith("/categories")?
+  {ok:true,categories:[{name:"Clothes/Coast",count:1},{name:"Weather/Rain",count:2}]}:
+  {presets:[{title:"Keeper",category:"Clothes/Coast",positive:"navy coat",negative:"red"}]});
 const byId=new Map();
 let working,planned=0;
 globalThis.api={addEventListener(){},async fetchApi(url,opts){
@@ -78,7 +90,14 @@ assert.equal(planned,1);
 assert.ok(find("Suggested · Clothes/Coast / Keeper"));
 assert.ok(find("🔒 Locked"));
 await click("+ Pair");
-assert.ok(main.all().some(x=>x.placeholder==="Pair name"));
+assert.ok(!popup.all().some(x=>x.textContent==="Clothes"));
+popup.all().find(x=>x.textContent==="Weather").click();
+assert.ok(main.all().some(x=>x.placeholder==="Pair name"&&x.value==="Weather"));
+await click("+ Pair");
+assert.ok(!popup.all().some(x=>x.textContent==="Weather"));
+popup.all().find(x=>x.tag==="input").value="Camera";
+popup.all().find(x=>x.textContent==="Add").click();
+assert.ok(main.all().some(x=>x.placeholder==="Pair name"&&x.value==="Camera"));
 await click("Back");
 await click("Create storyboard");
 await click("#33 → Latent #7 · 512×512 → 1024×1536");
@@ -200,7 +219,10 @@ amountOther.value="1";amountOther.onchange();
 const input=main.all().find(x=>x.tag==="textarea");
 input.value="A keeper 1024x1536";input.oninput();
 api.fetchApi=async(url,opts)=>{
-  if(url.includes("/models/list"))return Response.json({models:Array.from({length:35},(_,i)=>({filename:"keeper"+i+".safetensors",notes:i===18?"Harbor lights":""}))});
+  if(url.includes("/models/list"))return Response.json({models:Array.from({length:35},(_,i)=>({
+    filename:"keeper"+i+".safetensors",notes:i===18?"Harbor lights":"",
+    ...(i===32?{civitai_model_name:"Pier at sunset",local_cover_path:"/cover/sunset.webp"}:{})
+  }))});
   const payload=JSON.parse(opts.body);
   if(payload.messages){
     if(JSON.stringify(payload.messages).includes("Local search data:"))
@@ -216,6 +238,14 @@ assert.ok(main.all().includes(find("Skip this search")));
 const chooseFile=name=>main.all().find(x=>x.className==="tile stack assistant-match"&&x.children.some(c=>c.textContent===name)).click();
 chooseFile("keeper0.safetensors");
 assert.ok(find("35 matches"));
+await click("Browse all");
+const firstMatch=main.all().find(x=>x.className==="tile stack assistant-match");
+assert.equal(firstMatch.title,"keeper32.safetensors");
+assert.ok(firstMatch.children.some(c=>c.textContent==="Pier at sunset"));
+assert.ok(firstMatch.all().some(c=>c.tag==="img"&&c.src?.endsWith("/cover/sunset.webp")));
+firstMatch.click();
+assert.ok(find("Pier at sunset ×"));
+firstMatch.click();
 const filter=main.all().find(x=>x.placeholder?.startsWith("Search names"));
 filter.value="bor lig";filter.oninput();
 assert.ok(find("1 matches"));

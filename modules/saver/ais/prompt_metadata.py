@@ -1,4 +1,6 @@
-"""Resolve SZ text links in the file's API prompt without editing the workflow."""
+"""Resolve encoder text in file metadata without editing the running graph."""
+import json
+
 from ...prompt.nodes import _parse_blocks, compose_side
 
 _TEXT_FIELDS = ("text", "text_g", "text_l", "clip_l", "clip_g", "t5xxl")
@@ -103,7 +105,11 @@ def encoder_prompt(prompt, saver_id=None, execution_list=None):
                 memo[ref] = (text, False)
         return memo[ref]
 
-    result = prompt.copy()
+    # Executor cache keys can contain local paths and float("nan"), which
+    # invalidates the entire prompt chunk for strict JSON readers.
+    result = {key: {k: v for k, v in node.items() if k != "is_changed"}
+              if isinstance(node, dict) and "is_changed" in node else node
+              for key, node in prompt.items()}
     for key in _ancestors(prompt, saver_id):
         node = prompt[key]
         if not node.get("class_type", "").startswith("CLIPTextEncode"):
@@ -116,5 +122,74 @@ def encoder_prompt(prompt, saver_id=None, execution_list=None):
                 if managed:
                     changes[name] = text
         if changes:
-            result[key] = {**node, "inputs": {**inputs, **changes}}
+            result[key] = {**result[key], "inputs": {**inputs, **changes}}
     return result
+
+
+def shot_metadata(prompt, extra, saver_id, execution_list=None):
+    """Mirror executed CLIP text for readers that inspect only workflow widgets."""
+    prompt = encoder_prompt(prompt, saver_id, execution_list)
+    workflow = extra.get("workflow") if isinstance(extra, dict) else None
+    if not prompt or not isinstance(workflow, dict) or not isinstance(workflow.get("nodes"), list):
+        return prompt, extra
+    branch = _ancestors(prompt, saver_id)
+    nodes = workflow["nodes"].copy()
+    for i, node in enumerate(nodes):
+        if not isinstance(node, dict) or node.get("type") != "CLIPTextEncode":
+            continue
+        key = str(node.get("id"))
+        if key not in branch or prompt[key].get("class_type") != "CLIPTextEncode":
+            continue
+        text = prompt[key].get("inputs", {}).get("text")
+        if not isinstance(text, str):
+            continue
+        # Native CLIPTextEncode has one text widget, even if wired to a manager.
+        # Preserve its socket and links so subsequent edits still flow through.
+        values = node.get("widgets_values") or []
+        if isinstance(values, list):
+            nodes[i] = {**node, "widgets_values": [text, *values[1:]]}
+    return prompt, {**extra, "workflow": {**workflow, "nodes": nodes}}
+
+
+def shot_parameters(prompt, saver_id, width, height):
+    """Plain PNG infotext for a single sampler with unambiguous encoder text."""
+    branch = _ancestors(prompt, saver_id)
+    samplers = [prompt[k]["inputs"] for k in branch
+                if prompt[k].get("class_type") in ("KSampler", "KSamplerAdvanced")
+                and isinstance(prompt[k].get("inputs"), dict)]
+    if len(samplers) != 1:
+        return None
+    sampler = samplers[0]
+
+    def text(side):
+        source = sampler.get(side)
+        if _link(source):
+            encoder = prompt.get(str(source[0]), {})
+            if encoder.get("class_type") == "CLIPTextEncode":
+                return encoder.get("inputs", {}).get("text")
+
+    positive, negative = text("positive"), text("negative")
+    if not isinstance(positive, str) or not isinstance(negative, str):
+        return None
+
+    def scalar(value):
+        if _link(value):
+            node = prompt.get(str(value[0]), {})
+            if node.get("class_type") != "SZValuePresets" or value[1] < 0:
+                return None
+            try:
+                fields = json.loads(node["inputs"]["fields_json"])["fields"]
+                value = fields[value[1]]["value"]
+            except (TypeError, ValueError, KeyError, IndexError):
+                return None
+        return value if isinstance(value, (str, int, float)) else None
+
+    parts = []
+    for label, key in (("Steps", "steps"), ("Sampler", "sampler_name"),
+                       ("Schedule type", "scheduler"), ("CFG scale", "cfg"),
+                       ("Seed", "seed" if "seed" in sampler else "noise_seed")):
+        value = scalar(sampler.get(key))
+        if value is not None:
+            parts.append(f"{label}: {value}")
+    parts.append(f"Size: {width}x{height}")
+    return f"{positive}\nNegative prompt: {negative}\n" + ", ".join(parts)

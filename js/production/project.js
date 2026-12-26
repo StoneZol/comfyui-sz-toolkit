@@ -1,4 +1,4 @@
-import {indexOfLora,normLoraPath} from "../lora/ullc/lora_stack.js";
+import {indexOfLora,normLoraPath,replaceEntryAt} from "../lora/ullc/lora_stack.js";
 
 export function uid(){
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
@@ -155,10 +155,16 @@ export function sourceFor(node) {
   return null;
 }
 
-export function wiredTo(n,producer) {
-  if(!producer || n?.graph!==producer.graph || [2,4].includes(n.mode))return false;
+export function controllerFor(n) {
+  if(!n?.graph)return null;
   const slot=n.inputs?.findIndex(i=>i.name==="producer"&&i.type==="SZ_PROJECT")??-1;
-  return slot>=0 && n.inputs[slot].link!=null && sourceFor(n.getInputNode?.(slot))===producer;
+  if(slot<0||n.inputs[slot].link==null)return null;
+  const owner=sourceFor(n.getInputNode?.(slot));
+  return owner?.graph===n.graph?owner:null;
+}
+
+export function wiredTo(n,producer) {
+  return !!producer && controllerFor(n)===producer && ![2,4].includes(n.mode);
 }
 
 export function controls(producer,p,s) {
@@ -256,7 +262,6 @@ export class Queue {
     }
   }
 }
-// Assistant stacks include disabled snapshots of every workflow LoRA.
 // Overlay enabled shared rows by path without changing the saved scene.
 export function sceneLoras(shared,local){
   const paths=new Set(local.loraExceptions??[]);
@@ -267,8 +272,10 @@ export function sceneLoras(shared,local){
     const key=normLoraPath(row.lora);
     if(!key||row.enabled===false||paths.has(key))continue;
     const i=indexOfLora(entries,row.lora);
+    // A snapshot of an auto-linked row must not become a permanent manual
+    // LoRA or overwrite a local row before the shot's owners are resolved.
+    if(i>=0&&row.szLink&&!row.szLink.manual)continue;
     const copy={...row,enabled:true};
-    delete copy.szLink;
     inherited.set(key,copy);
     if(i<0)entries.push(copy);
     else entries[i]=copy;
@@ -287,6 +294,39 @@ export function sceneLoras(shared,local){
   return {entries,save,inherited};
 }
 
+// Scope replacements to one loader. Include disabled rows so later enabling
+// a local override cannot silently bring back the previous character.
+export function replaceProductionLora(p,id,from,to){
+  const key=normLoraPath(from), next=normLoraPath(to);
+  if(!key||!next||key===next)return;
+  for(const scope of [p,...p.scenes]){
+    const spec=scope.overrides[id];
+    if(spec?.type!=="SZLoRALoader"||!spec.entries)continue;
+    const i=indexOfLora(spec.entries,from);
+    if(i>=0)replaceEntryAt(spec.entries,i,to);
+    if(spec.loraExceptions)spec.loraExceptions=[...new Set(spec.loraExceptions.map(k=>k===key?next:k))];
+  }
+  redirectLora(p.overrides[id],from,to);
+  for(const scene of p.scenes){
+    const spec=scene.overrides[id];
+    if(spec?.replacements?.length)redirectLora(spec,from,to);
+  }
+}
+
+export function redirectLora(spec,from,to){
+  const key=normLoraPath(from), next=normLoraPath(to);
+  if(!key||!next||key===next)return;
+  const swaps=spec.replacements??=[];
+  for(const item of swaps)if(normLoraPath(item.to)===key)item.to=to;
+  spec.replacements=[...swaps.filter(item=>item.from!==key&&item.from!==next),{from:key,to}];
+}
+
+export function productionLink(spec,link){
+  const mapped=spec.inheritedSwaps?.find(item=>item.from===normLoraPath(link.lora))?.to??link.lora;
+  const to=spec.replacements?.find(item=>item.from===normLoraPath(mapped))?.to??mapped;
+  return to!==link.lora?{lora:to,strengthModel:link.strengthModel,strengthClip:link.strengthClip}:link;
+}
+
 // A production owns shared values. A scene only stores the differences.
 export function effective(p,s) {
   const merged=Object.fromEntries(Object.entries(p.overrides).filter(([,v])=>v.enabled!==false));
@@ -294,7 +334,7 @@ export function effective(p,s) {
     if(local.enabled===false){delete merged[id]; continue;}
     const shared=merged[id];
     if(local.type==="SZLoRALoader"&&shared?.type===local.type){
-      merged[id]={...local,entries:sceneLoras(shared,local).entries};
+      merged[id]={...local,inheritedSwaps:shared.replacements,entries:sceneLoras(shared,local).entries};
       continue;
     }
     const part=local.type==="SZPromptManager"?"groups":local.type==="SZValuePresets"?"fields":null;
@@ -385,7 +425,13 @@ export function promptGroups(base,spec,strict=false) {
   const groups=new Map(base.map(g=>[g.id,g]));
   for(const [id,edit] of Object.entries(spec.groups)) {
     if(edit.szRemoved) groups.delete(id);
-    else if(groups.has(id)||edit.szAdded) groups.set(id,{...groups.get(id),...edit});
+    else if(groups.has(id)||edit.szAdded){
+      const next={...groups.get(id),...edit};
+      for(const side of ["positive","negative"]){
+        if(Object.hasOwn(edit,side)&&!edit[side+"Muted"])delete next[side+"Muted"];
+      }
+      groups.set(id,next);
+    }
     else if(strict) throw Error("Prompt group no longer exists. Reset this override.");
   }
   const order=new Map(spec.order?.map((id,i)=>[id,i]));

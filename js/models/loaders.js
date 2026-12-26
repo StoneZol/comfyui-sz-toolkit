@@ -195,6 +195,8 @@ function mount(node,id) {
   styles();
   hideFilename(field);
   const {panel,refresh,current,dispose}=modelCard(node,id,field);
+  node.szpHost=panel;
+  node.szpNativeFields=specs[id].slice(3).map(name=>widget(node,name)).filter(Boolean);
   const dom=node.addDOMWidget("sz_model_card","div",panel,{
     serialize:false,hideOnZoom:false,hideInPanel:true,getMinHeight:()=>42
   });

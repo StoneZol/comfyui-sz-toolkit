@@ -104,6 +104,17 @@ export async function begin(q,failedOnly,redraw) {
 
 function showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resize}){
   const reader=view.reader;
+  // Reader uses full-resolution originals. Drop off-screen sources, keeping
+  // their measured ratios so the scroll position survives unloading.
+  if(reader&&typeof IntersectionObserver!=="undefined"){
+    view.readerObserver=new IntersectionObserver(entries=>{
+      for(const {target:img,isIntersecting} of entries){
+        if(!img.isConnected)continue;
+        if(isIntersecting)img.src=img.dataset.original;
+        else img.removeAttribute("src");
+      }
+    },{root:main,rootMargin:"650px 0px"});
+  }
   const open=i=>gallery(approved.slice(),i,redraw,dirty,true);
   const empty=[...groups.values()].filter(group=>!group.length).length;
   const galleryButton=button("Gallery",()=>open(0));
@@ -160,7 +171,15 @@ function showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resiz
       const card=el("div","review-card story-card");
       const preview=button("",()=>open(index),"open-image");
       const img=reader?el("img","szp-art"):thumb(item,p);
-      if(reader){img.loading="lazy";img.alt=item.scene.name;img.src=imageURL(item.file);}
+      if(reader){
+        img.alt=item.scene.name;
+        img.decoding="async";
+        img.style.aspectRatio="auto 1 / 1";
+        img.onload=()=>{if(img.naturalHeight)img.style.aspectRatio=img.naturalWidth+" / "+img.naturalHeight;};
+        img.dataset.original=imageURL(item.file);
+        if(view.readerObserver)view.readerObserver.observe(img);
+        else{img.loading="lazy";img.src=img.dataset.original;}
+      }
       img.draggable=false;
       preview.append(img);
       preview.title="Open gallery";
@@ -185,6 +204,13 @@ function showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resiz
 
 const thumbKey="SZToolkit.BatchSaver.thumbnailSize";
 const minSize=135,maxSize=440;
+export function repeatControl(q,s,redraw){
+  const next=check("Generate another batch",!!s.nextBatch,()=>{markScene(s);redraw();});
+  next.classList.add("next-batch");
+  next.querySelector("input").disabled=!!blocked(q)||!canRepeat(s);
+  return next;
+}
+
 function canRepeat(s){
   return s.enabled!==false&&!plannedSlots(s).some(v=>["Pending","Failed"].includes(v.status)||v.request||v.remaining);
 }
@@ -264,10 +290,7 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
   const fold=act(folded?"Expand all":"Collapse all",()=>{
     for(const pass of passes.keys())folded?view.folded.delete(keyOf(pass)):view.folded.add(keyOf(pass));
   },"",!passes.size);
-  const ready=canRepeat(s);
-  const next=check("Generate another batch",!!s.nextBatch,()=>{markScene(s);redraw();});
-  next.classList.add("next-batch");
-  next.querySelector("input").disabled=!!blocked(q)||!ready;
+  const next=repeatControl(q,s,redraw);
   main.append(row(el("h2","grow",s.name),act("Edit scene →",edit)),
     row(next,note(s.enabled===false?"Scene disabled":frameCount(s)+" frame"+(frameCount(s)===1?"":"s"))),
     row(...Object.entries(counts).map(([f,n])=>pick(f+" ("+n+")",()=>view.filter=f,view.filter===f)),

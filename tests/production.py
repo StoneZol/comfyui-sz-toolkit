@@ -1,5 +1,7 @@
 """Exercise the local ComfyUI executor on a two-image CPU graph in temporary storage."""
 import asyncio
+import io
+import json
 from copy import deepcopy
 import sys
 import tempfile
@@ -59,12 +61,47 @@ with tempfile.TemporaryDirectory() as root:
             with Image.open(Path(root)/images[0]["subfolder"]/images[0]["filename"]) as img:
                 assert img.width == (24 if i == 2 else 16)
                 assert "workflow" in img.info and "prompt" in img.info
+                assert "is_changed" not in json.loads(img.info["prompt"])["3"]
     from sz_toolkit.modules.production.files import operate
     base = dict(session="a"*32, scene="b"*32, slot="c"*32, filename=images[0]["filename"])
     opts = dict(folder="Final", pattern="shot_{counter:03d}", format="png", quality=90,
                 compression=4, effort=4, lossless=False, metadata=True)
     job = dict(base, action="export", settings=opts, number=1, total=2)
     src = Path(root)/images[0]["subfolder"]/base["filename"]
+    # Older Comfy takes can contain NaN in executor cache keys. JS readers
+    # must be able to parse the entire API graph without lossy repairs.
+    from sz_toolkit.modules.production.files import _export
+    from sz_toolkit.modules.saver.ais.metadata import build_pnginfo, inject_png_text_chunks
+    old_graph = deepcopy(graph)
+    old_graph["3"]["is_changed"] = [float("nan")]
+    old_graph["3"]["inputs"]["images"] = ["10", 0]
+    old_graph.update({
+        "10": {"class_type": "VAEDecode", "inputs": {"samples": ["11", 0]}},
+        "11": {"class_type": "KSampler", "inputs": {
+            "positive": ["12", 0], "negative": ["13", 0], "seed": 123,
+            "steps": ["14", 1], "cfg": ["14", 0], "sampler_name": "euler"}},
+        "12": {"class_type": "CLIPTextEncode", "inputs": {"text": "маяк"}},
+        "13": {"class_type": "CLIPTextEncode", "inputs": {"text": "fog"}},
+        "14": {"class_type": "SZValuePresets", "inputs": {
+            "fields_json": '{"fields":[{"value":1},{"value":10}]}'}}})
+    old_png = Path(root)/"old.png"
+    Image.new("RGB", (24, 16)).save(old_png, pnginfo=build_pnginfo(old_graph, {"workflow": {"nodes": []}}))
+    for keep in (True, False):
+        test = _export(old_png, dict(job, settings=dict(opts, folder="Check", metadata=keep)))
+        with Image.open(Path(root)/test["path"]) as img:
+            if keep:
+                api = json.loads(img.info["prompt"])
+                json.dumps(api, allow_nan=False)
+                assert "is_changed" not in api["3"]
+                expected = "маяк\nNegative prompt: fog\nSteps: 10, Sampler: euler, CFG scale: 1, Seed: 123, Size: 24x16"
+                assert img.info["parameters"] == expected
+            else:
+                assert not {"workflow", "parameters", "prompt"}.intersection(img.info)
+    buf = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(buf, format="PNG")
+    injected = inject_png_text_chunks(buf.getvalue(), {}, {"parameters": expected})
+    with Image.open(io.BytesIO(injected)) as img:
+        assert img.info["parameters"] == expected
     from sz_toolkit.modules.production.files import _folders
     assert ".sz-production" not in _folders("")["children"]
     assert _folders("", "Albums")["folder"] == "Albums"

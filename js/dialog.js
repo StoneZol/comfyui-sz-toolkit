@@ -53,7 +53,7 @@ function installStyles() {
 }
 
 .sz-dialog-nested {
-  z-index: 11100;
+  z-index: 12100;
 }
 
 .sz-dialog-centered {

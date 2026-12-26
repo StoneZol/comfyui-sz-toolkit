@@ -1,8 +1,12 @@
-import { getConnectedLoraLoaders, targetLoader } from "./connections.js";
-import { indexModels, resolveLink } from "./lora_links.js";
+import { getConnectedLoraLoaders, targetLoader, subscribe } from "./connections.js";
+import { indexModels, resolveLink, pathKey } from "./lora_links.js";
 
 // All ownership is derived from the current graph. No global prompt or file state.
 const providers = new WeakMap(), pending = new WeakSet();
+export function loaderModels(node) {
+  return providers.get(node)?.models?.();
+}
+
 function schedule(graph) {
   if (!graph || pending.has(graph)) return;
   pending.add(graph);
@@ -10,6 +14,52 @@ function schedule(graph) {
     pending.delete(graph);
     reconcileGraph(graph);
   });
+}
+
+// Both the live graph and a Producer shot resolve the same pair declarations.
+// The caller chooses which loaders it owns and where to apply the requests.
+export function resolveLinks(manager, groups, {enabled=true, accepts=()=>true, remap=link=>link}={}) {
+  const connected=getConnectedLoraLoaders(manager);
+  const target=targetLoader(manager,connected);
+  const requests=[], warnings=new Set();
+  const running=manager.mode!==2 && manager.mode!==4;
+  const provider=providers.get(target);
+  const models=enabled && target && provider?.models?.();
+  const index=models && indexModels(models);
+  for(const group of enabled?groups:[]){
+    if(!(group.loadedTitle?.trim()||group.triggerLinked)||!Array.isArray(group.linkedLoras)||!group.linkedLoras.length)continue;
+    if(!target){
+      warnings.add(connected.length>1?"Choose a Linked LoRAs target in this node’s settings.":"Connect an active SZ LoRA Loader to lora_stack.");
+      continue;
+    }
+    if(!accepts(target)){
+      warnings.add("Enable LoRA Loader #"+target.id+" to apply linked LoRAs.");
+      continue;
+    }
+    const active=running&&group.enabled!==false;
+    const owner=(manager.title||"Prompt Manager")+" #"+manager.id+" · "+(group.loadedTitle||group.title||"Triggers");
+    for(const raw of group.linkedLoras){
+      if(!raw?.lora||typeof raw.lora!=="string")continue;
+      const item=remap(raw,target);
+      const model=index&&resolveLink(item,index);
+      if(!model&&(index||provider?.exists?.(item.lora)===false)){
+        warnings.add("Unavailable LoRA · "+item.lora);
+        continue;
+      }
+      requests.push({link:{...item,lora:model?.filename||item.lora},owner,enabled:active,groupId:group.id});
+    }
+  }
+  return {target,requests,warning:[...warnings].join("\n")};
+}
+
+export function activeLinks(plan,entries=[]){
+  const paths=new Set(entries.filter(row=>row.enabled!==false).map(row=>pathKey(row.lora)));
+  return new Set(plan.requests.filter(r=>r.enabled&&paths.has(pathKey(r.link.lora))).map(r=>r.groupId));
+}
+
+function updateBadges(provider){
+  const plan=provider.plan;
+  if(plan)provider.badges(activeLinks(plan,providers.get(plan.target)?.entries?.()));
 }
 
 function reconcileGraph(graph) {
@@ -20,41 +70,18 @@ function reconcileGraph(graph) {
     if (provider.apply) loaders.set(node, {provider, requests:[]});
     else managers.push([node,provider]);
   }
-  for (const [manager, provider] of managers) {
-    const groups = provider.groups().filter(g => (g.loadedTitle || g.triggerLinked) &&
-      Array.isArray(g.linkedLoras) && g.linkedLoras.length);
-    const warnings = new Set();
-    const running = manager.mode !== 2 && manager.mode !== 4;
-    if (groups.length && provider.enabled()) {
-      const connected = getConnectedLoraLoaders(manager);
-      const target = loaders.get(targetLoader(manager, connected));
-      if (!target) warnings.add(connected.length > 1 ?
-        "Choose a Linked LoRAs target in this node’s settings." : "Connect an active SZ LoRA Loader to lora_stack.");
-      else {
-        const models = target.provider.models();
-        const index = models && indexModels(models);
-        for (const group of groups) {
-          const enabled = running && group.enabled !== false;
-          const owner = (manager.title || "Prompt Manager") + " #" + manager.id + " · " + (group.loadedTitle || group.title || "Triggers");
-          for (const item of group.linkedLoras) {
-            if (!item || typeof item.lora !== "string") continue;
-            const model = index && resolveLink(item, index);
-            if (!model && (index || !target.provider.exists(item.lora))) {
-              warnings.add("Unavailable LoRA · " + item.lora);
-              continue;
-            }
-            const link = {...item, lora:model?.filename || item.lora};
-            target.requests.push({link, owner, enabled});
-          }
-        }
-      }
-    }
-    provider.warn([...warnings].join("\n"));
+  for(const [manager,provider] of managers){
+    const plan=resolveLinks(manager,provider.groups(),{enabled:provider.enabled(),accepts:n=>loaders.has(n)});
+    loaders.get(plan.target)?.requests.push(...plan.requests);
+    provider.warn(plan.warning);
+    if(provider.badges)provider.plan=plan;
   }
   for (const {provider, requests} of loaders.values()) provider.apply(requests);
+  for(const [,provider] of managers)updateBadges(provider);
 }
 
 export function registerLinks(node, provider) {
+  if(provider.badges)subscribe(node,()=>updateBadges(provider));
   let graph = node.graph;
   const refresh = () => schedule(graph = node.graph || graph);
   providers.set(node, provider);

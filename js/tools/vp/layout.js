@@ -13,7 +13,7 @@ export function destinations(node,i) {
 }
 
 export function makeLayout(stored={}) {
-  return {custom:Array.isArray(stored?.custom)?stored.custom:undefined,
+  return {loraMode:stored?.loraMode,custom:Array.isArray(stored?.custom)?stored.custom:undefined,
     locked:Array.isArray(stored?.locked)?[...stored.locked]:[]};
 }
 

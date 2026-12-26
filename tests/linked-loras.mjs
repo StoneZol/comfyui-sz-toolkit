@@ -41,21 +41,23 @@ const graph={nodes:[]};
 function loader(id) {
   const node={type:"SZLoRALoader", id, graph, rows:[]};
   graph.nodes.push(node);
-  registerLinks(node,{models:()=>models, apply(req){node.rows=reconcile(node.rows,req)}});
+  registerLinks(node,{models:()=>models,entries:()=>node.rows,apply(req){node.rows=reconcile(node.rows,req)}});
   return node;
 }
 function manager(id, targets, weight) {
-  const group={loadedTitle:"Djitri",linkedLoras:[link("new",weight)]};
+  const group={id:"person",loadedTitle:"Djitri",linkedLoras:[link("new",weight)]};
   const node={type:"SZPromptManager", id, graph, group, properties:{},
     getInputNode(i){return targets[i]},
     inputs:targets.map((_,i)=>({name:i?"lora_stack_"+(i+1):"lora_stack",type:"SZ_LORA_STACK",link:i}))};
   graph.nodes.push(node);
-  node.refresh=registerLinks(node,{groups:()=>[group],enabled:()=>true,warn:text=>node.warning=text});
+  node.refresh=registerLinks(node,{groups:()=>[group,{id:"empty"}],enabled:()=>true,warn:text=>node.warning=text,
+    badges:linked=>node.linked=[...linked]});
   return node;
 }
 const a=loader(1), b=loader(2), m=manager(3,[a,b],0.7);
 await Promise.resolve();
 assert.match(m.warning,/Choose/);
+assert.deepEqual(m.linked,[]);
 assert.equal(a.rows.length+b.rows.length,0);
 m.properties.sz_lora_target="2";
 m.refresh();
@@ -64,6 +66,13 @@ await Promise.resolve();
 assert.equal(a.rows.length,0);
 assert.equal(b.rows.length,1);
 assert.equal(b.rows[0].szLink.owners.length,2);
+assert.deepEqual(m.linked,["person"]);
+b.rows[0].enabled=false;
+notifyConnections(b);
+assert.deepEqual(m.linked,[]);
+b.rows[0].enabled=true;
+notifyConnections(b);
+assert.deepEqual(m.linked,["person"]);
 assert.equal(b.rows[0].strengthModel,0.7);
 assert.ok(!("conflict" in b.rows[0].szLink));
 let count=0;
@@ -74,6 +83,8 @@ m.group.enabled=false;
 m.refresh();
 await Promise.resolve();
 assert.equal(b.rows[0].strengthModel,0.9);
+assert.deepEqual(m.linked,[]);
+assert.deepEqual(n.linked,["person"]);
 assert.equal(b.rows[0].szLink.owners.length,2);
 assert.equal(b.rows[0].enabled,true);
 n.onRemoved();

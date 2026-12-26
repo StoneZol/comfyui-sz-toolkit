@@ -25,7 +25,8 @@ def build_pnginfo(prompt: dict | None, extra_pnginfo: dict | None) -> PngInfo | 
         has = True
     if extra_pnginfo:
         for key, value in extra_pnginfo.items():
-            meta.add_text(str(key), _json_dumps(value))
+            raw = key == "parameters" and isinstance(value, str)
+            meta.add_text(str(key), value if raw else _json_dumps(value))
             has = True
     return meta if has else None
 
@@ -50,23 +51,13 @@ def build_comfy_exif(pil_img: Image.Image, prompt: dict | None, extra_pnginfo: d
 
 
 def inject_png_text_chunks(png_bytes: bytes, prompt: dict | None, extra_pnginfo: dict | None) -> bytes:
-    """Insert tEXt chunks after IHDR (same idea as core SaveImageAdvanced)."""
+    """Insert the same tEXt / Unicode iTXt chunks as the Pillow path."""
     if len(png_bytes) < 8 or png_bytes[:8] != b"\x89PNG\r\n\x1a\n":
         return png_bytes
 
-    entries: list[tuple[str, str]] = []
-    if prompt is not None:
-        entries.append(("prompt", _json_dumps(prompt)))
-    if extra_pnginfo:
-        for key, value in extra_pnginfo.items():
-            entries.append((str(key), _json_dumps(value)))
-    if not entries:
+    meta = build_pnginfo(prompt, extra_pnginfo)
+    if not meta:
         return png_bytes
-
-    def make_text_chunk(key: str, value: str) -> bytes:
-        # JSON is ASCII-escaped → latin-1 safe (Comfy tEXt convention)
-        data = key.encode("latin-1", "replace") + b"\0" + value.encode("latin-1", "strict")
-        return struct.pack(">I", len(data)) + b"tEXt" + data + struct.pack(">I", _crc32(b"tEXt" + data))
 
     out = bytearray(png_bytes[:8])
     offset = 8
@@ -80,8 +71,8 @@ def inject_png_text_chunks(png_bytes: bytes, prompt: dict | None, extra_pnginfo:
         out.extend(png_bytes[offset:chunk_end])
         offset = chunk_end
         if chunk_type == b"IHDR" and not inserted:
-            for key, value in entries:
-                out.extend(make_text_chunk(key, value))
+            for kind, data, *_ in meta.chunks:
+                out.extend(struct.pack(">I", len(data)) + kind + data + struct.pack(">I", _crc32(kind + data)))
             inserted = True
         if chunk_type == b"IEND":
             break

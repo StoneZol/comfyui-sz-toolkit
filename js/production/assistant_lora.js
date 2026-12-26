@@ -1,9 +1,21 @@
 import {api} from "../../../scripts/api.js";
 import {button,el} from "./ui.js";
 import {row,note,input} from "./editor.js";
-import {match} from "../models/library.js";
+import {match,modelFrame} from "../models/library.js";
 import {openLoraDetails} from "../lora/ullc/civitai_toolkit_info.js";
-import {search as findLoras,recall} from "./assistant_core.js";
+import {candidate,search as findLoras,recall} from "./assistant_core.js";
+
+const basename=m=>m.filename.split(/[\\/]/).pop();
+const title=m=>m.civitai_model_name?.trim()||basename(m);
+const completeness=m=>Number(!!m.local_cover_path)*2+Number(!!m.civitai_model_name?.trim());
+
+// Keep IDs bound to the original live registry, even when the display order changes.
+function browse(models){
+  const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:"base"});
+  return models.map((m,i)=>({m,i})).sort((a,b)=>
+    completeness(b.m)-completeness(a.m)||collator.compare(title(a.m),title(b.m))||
+    collator.compare(a.m.filename,b.m.filename)).map(({m,i})=>candidate(m,i));
+}
 
 export function pickLoras(chooser,models,select,{query="",matches=[],initial=[],action="Use selected",skip="Back"}={}){
   const selected=new Map(),buttons=new Map();
@@ -17,7 +29,7 @@ export function pickLoras(chooser,models,select,{query="",matches=[],initial=[],
     apply.disabled=!!query&&!selected.size;
     chips.replaceChildren();
     for(const [id,hit] of selected){
-      const chip=button(hit.name+" ×",()=>{selected.delete(id);update();});
+      const chip=button(title(models[Number(id.slice(1))])+" ×",()=>{selected.delete(id);update();});
       chip.title=models[Number(id.slice(1))].filename;
       chips.append(chip);
     }
@@ -27,7 +39,7 @@ export function pickLoras(chooser,models,select,{query="",matches=[],initial=[],
   const results=el("div","assistant-grid");
   const summary=note("");
   const more=button("Show more",()=>page());
-  let list=[],offset=0;
+  let list=[],offset=0,all;
   function page(){
     for(const hit of list.slice(offset,offset+24)){
       const m=models[Number(hit.id.slice(1))];
@@ -37,14 +49,15 @@ export function pickLoras(chooser,models,select,{query="",matches=[],initial=[],
         update();
       },"tile stack assistant-match");
       buttons.set(hit.id,b);
-      if(m.local_cover_path){
-        const img=el("img","assistant-reference");
-        img.src=api.apiURL?.(m.local_cover_path)??m.local_cover_path;img.alt="";img.loading="lazy";
-        b.append(img);
-      }
-      b.append(el("strong","",hit.name),note([hit.reason,hit.base,hit.version].filter(Boolean).join(" · ")),note(m.filename));
+      b.title=m.filename;
+      const cover=m.local_cover_path;
+      b.append(modelFrame(cover&&(api.apiURL?.(cover)??cover),m.hash?"No preview":"Not indexed"),
+        el("strong","",title(m)));
+      const details=[hit.reason,m.base_model,m.version_name].filter(Boolean).join(" · ");
+      if(details)b.append(note(details));
+      if(title(m)!==basename(m))b.append(note(basename(m)));
       if(hit.triggers.length)b.append(note(hit.triggers.join(", ")));
-      const card=el("div","stack");
+      const card=el("div","stack assistant-lora-card");
       card.append(b,button("Info",()=>openLoraDetails(m.filename)));
       results.append(card);
     }
@@ -53,7 +66,7 @@ export function pickLoras(chooser,models,select,{query="",matches=[],initial=[],
     update();
   }
   function show(value){
-    list=findLoras(models,value,match);
+    list=value.trim()?findLoras(models,value,match):(all??=browse(models));
     summary.textContent=list.length+" matches";
     if(value===query&&matches.some(m=>m.reason)){
       const combined=new Map([...matches,...list].map(m=>[m.id,m]));

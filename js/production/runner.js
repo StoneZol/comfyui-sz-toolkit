@@ -1,13 +1,15 @@
+import {snapshot} from "./snapshot.js";
 import {getUiPref} from "../prompt/pc/prefs.js";
 import {app} from "../../../scripts/app.js";
 import {api} from "../../../scripts/api.js";
 import {displayView,clearView} from "./monitor.js";
-import {sourceFor,controls,promptGroups} from "./project.js";
-import {getConnectedLoraLoaders,targetLoader} from "../core/connections.js";
+import {sourceFor,controllerFor,wiredTo,controls,promptGroups,productionLink} from "./project.js";
+import {resolveLinks,activeLinks} from "../core/dependencies.js";
+import {connectedStacks,targetLoader} from "../core/connections.js";
 import {reconcile} from "../core/lora_links.js";
 import {nextSeed} from "../tools/vp/controls.js";
 import {accepts} from "../tools/vp/bindings.js";
-import {parseLorasData,serializeLorasData} from "../lora/ullc/presets_data.js";
+import {serializeLorasData} from "../lora/ullc/presets_data.js";
 
 export const kind=n=>n.comfyClass??n.type;
 export const graphNodes=n=>n.graph?.nodes??n.graph?._nodes??[];
@@ -29,9 +31,50 @@ function advance(p,scene,node,field,bounds,updates) {
   if(field.mode!=="randomize") updates[key]=nextSeed({...bounds,value:start},field.mode);
 }
 
+// Read the same effective pairs for the cards, trigger picker, graph preview
+// and queue. Never write the resulting rows into the live loader or scene.
+export function sceneLinks(node,overrides,output=null){
+  const plans=new Map(), stacks=new Map(), requests=new Map();
+  // A wired loader belongs to this production even when its scene switch
+  // is off. Never fall through to the live node's auto-linked rows.
+  for(const n of graphNodes(node)){
+    if(kind(n)!=="SZLoRALoader"||!wiredTo(n,node))continue;
+    if(overrides[n.id]?.type==="SZLoRALoader")requests.set(n,[]);
+    else stacks.set(n,[]);
+  }
+  for(const n of graphNodes(node)){
+    if(kind(n)!=="SZPromptManager"||!overrides[n.id]||(output&&!output[n.id]))continue;
+    const spec=overrides[n.id],target=targetLoader(n);
+    const loader=overrides[target?.id];
+    const raw=output?output[n.id].inputs.blocks_data:widget(n,"blocks_data")?.value;
+    let pairs=groups(raw);
+    if(!output&&spec)pairs=promptGroups(pairs,spec);
+    // Workflow text can be inherited. LoRA bindings must be in the plan.
+    pairs=pairs.filter(g=>spec.groups?.[g.id]?.linkedLoras?.length);
+    const plan=resolveLinks(n,pairs,{enabled:getUiPref("linkedLoras"),
+      accepts:t=>requests.has(t),remap:link=>productionLink(loader,link)});
+    plans.set(n,plan);
+    requests.get(target)?.push(...plan.requests);
+  }
+  for(const [target,links] of requests){
+    const spec=overrides[target.id];
+    stacks.set(target,reconcile(spec.entries,links));
+  }
+  for(const plan of plans.values())plan.linked=activeLinks(plan,stacks.get(plan.target));
+  return {plans,stacks,canLink:target=>requests.has(target)};
+}
+
+export function sceneStacks(node,p,scene,inactive=false){
+  const producer=controllerFor(node);
+  if(!producer)return connectedStacks(node,inactive);
+  const overrides=controls(producer,p,scene===p?{overrides:{}}:scene);
+  const {stacks}=sceneLinks(producer,overrides);
+  return connectedStacks(node,inactive,target=>stacks.get(target));
+}
+
 // Change only the serialized prompt. Never dispatch widget callbacks on the live graph.
 export function prepare(producer,p,scene,output) {
-  const updates={}, targets=new Set();
+  const updates={};
   const overrides=controls(producer,p,scene);
   for(const [id,spec] of Object.entries(overrides)) {
     const n=graphNodes(producer).find(item=>String(item.id)===id);
@@ -42,27 +85,17 @@ export function prepare(producer,p,scene,output) {
     if(spec.type==="SZPromptManager") {
       const current=promptGroups(groups(input),spec,true);
       data.inputs[key]=JSON.stringify(current);
-      const target=targetLoader(n,getConnectedLoraLoaders(n));
-      if(!getUiPref("linkedLoras")) continue;
-      if(target){
-        const loader=overrides[target.id];
-        if(loader&&!loader.explicitStack)targets.add(target);
-      }
-      else if(Object.values(spec.groups).some(g=>g.linkedLoras?.length)) throw Error("Choose a linked LoRA loader on #"+id);
-    } else if(spec.type==="SZLoRALoader") data.inputs[key]=serializeLorasData(spec.entries);
-    else if(spec.type!=="SZValuePresets") data.inputs[key]=spec.value;
+    } else if(spec.type!=="SZLoRALoader"&&spec.type!=="SZValuePresets") data.inputs[key]=spec.value;
   }
-  for(const target of targets) {
-    const data=output[target.id]?.inputs;
-    if(!data) continue;
-    const requests=[];
-    for(const n of graphNodes(producer)) {
-      if(kind(n)!=="SZPromptManager"||!output[n.id]||targetLoader(n,getConnectedLoraLoaders(n))!==target) continue;
-      for(const g of groups(output[n.id].inputs.blocks_data)) {
-        if(g.loadedTitle||g.triggerLinked) for(const link of g.linkedLoras??[]) requests.push({link,owner:n.id+"/"+g.id,enabled:g.enabled!==false});
-      }
-    }
-    data.loras_data=serializeLorasData(reconcile(parseLorasData(data.loras_data).entries,requests));
+  const {plans,stacks}=sceneLinks(producer,overrides,output);
+  for(const [manager,plan] of plans){
+    if(!plan.target&&plan.warning&&overrides[manager.id])throw Error("#"+manager.id+" · "+plan.warning);
+  }
+  for(const [target,entries] of stacks){
+    const data=output[target.id];
+    if(data?.class_type!=="SZLoRALoader")continue;
+    if(Array.isArray(data.inputs.loras_data))throw Error("#"+target.id+" loras_data is driven by another node. Edit its source.");
+    data.inputs.loras_data=serializeLorasData(entries);
   }
   for(const n of graphNodes(producer)) {
     const inputs=output[n.id]?.inputs;
@@ -137,12 +170,14 @@ export async function submit(node,p,{scene,slot}) {
     if(!node.graph||node.graph!==(app.rootGraph??app.graph)||node.graph.getNodeById(node.id)!==node) throw uncertain("Open the original root workflow to continue.");
     const saver=saverFor(node);
     // The frontend can return Vue proxies. Copy the JSON payload in the same form sent to /prompt.
-    const {workflow,output}=JSON.parse(JSON.stringify(await app.graphToPrompt(node.graph)));
+    const {workflow,output}=JSON.parse(JSON.stringify(await app.graphToPrompt(node.graph),
+      (key,value)=>key==="szProduction"?undefined:value));
     if (!node.graph || node.graph!==(app.rootGraph??app.graph) || saverFor(node)!==saver)
       throw uncertain("Workflow changed during submission. Check the producer connection.");
     const data=output[saver.id];
     if(!data?.inputs.images||String(data.inputs.producer?.[0])!==String(node.id)||!output[node.id]) throw Error("Connect images and producer on Batch Saver.");
     const updates=prepare(node,p,scene,output);
+    snapshot(workflow,output,graphNodes(node),keys);
     data._meta={...data._meta,sz_job:{producer:String(node.id),session:p.id,scene:scene.id,slot:slot.id}};
     let response;
     try {

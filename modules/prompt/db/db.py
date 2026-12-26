@@ -5,7 +5,7 @@ from __future__ import annotations
 from ....core.storage import data_dir
 
 import json
-import math
+from ....core.lora_links import linked_loras as _linked_loras
 import os
 import re
 import sqlite3
@@ -719,29 +719,6 @@ def list_layouts() -> Dict:
 def _preset_has_preview(rel: str) -> bool:
     path = _preview_abs(rel)
     return bool(path and os.path.isfile(path))
-
-
-def _linked_loras(items):
-    if not isinstance(items, list):
-        raise ValueError("Expected a list of linked LoRAs")
-    links = []
-    for item in items:
-        if not isinstance(item, dict):
-            raise ValueError("Invalid linked LoRA")
-        name = str(item.get("lora") or "").replace("\\", "/")
-        if not name or ":" in name or any(part in ("", ".", "..") for part in name.split("/")):
-            raise ValueError("Expected a relative LoRA path")
-        digest = str(item.get("hash") or "").lower()
-        if digest and (len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
-            raise ValueError("Invalid LoRA SHA-256")
-        link = {"lora": name, "hash": digest}
-        for key in ("strengthModel", "strengthClip"):
-            weight = float(item.get(key, 1))
-            if not math.isfinite(weight):
-                raise ValueError("Invalid LoRA strength")
-            link[key] = weight
-        links.append(link)
-    return links
 
 
 def _write_links(conn, preset_id, items):

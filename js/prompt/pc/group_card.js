@@ -389,7 +389,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       const name = (group.loadedTitle || "").trim();
       const notes = (group.loadedDescription || "").trim();
       const loaded = Boolean(name);
-      card.classList.toggle("szpc-linked", (loaded || group.triggerLinked) && !!group.linkedLoras?.length);
+      if(!(loaded||group.triggerLinked)||!group.linkedLoras?.length)card.classList.remove("szpc-linked");
       browseNav.hidden = true;
       startBtn.hidden = loaded;
       loadedInfo.hidden = !loaded;
@@ -481,6 +481,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
 
   return {
     el: card,
+    setLinked(active) { card.classList.toggle("szpc-linked", Boolean(active)); },
     setField(key, value, keepMuted = false) {
       if (external) return;
       (key === "positive" ? pos : neg)?.replace(value, keepMuted);

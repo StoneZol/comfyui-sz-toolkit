@@ -61,6 +61,10 @@ function install(node,batch) {
   panel.append(name,count,progress,status,launch,pause);
   panel.addEventListener("pointerdown",e=>e.stopPropagation());
   node.szpRefresh=refresh;
+  if(!batch){
+    node.szpOpen=()=>launch.click();
+    node.szpClearView=()=>clearView(node);
+  }
   const widget=node.addDOMWidget("sz_production_ui","div",panel,{serialize:false,hideOnZoom:false});
   widget.computeSize=w=>[w||260,190];
   widget.computeLayoutSize=()=>({minWidth:245,minHeight:190});
@@ -86,7 +90,11 @@ for(const id of ["SZProducer","SZBatchSaver"]) registerNode(id,{
       const old=proto[key];
       proto[key]=function(...args) {
         const result=old?.apply(this,args);
-        queueMicrotask(()=>this.szpRefresh?.());
+        queueMicrotask(()=>{
+          this.szpRefresh?.();
+          // A reroute can acquire or lose its source without an input event downstream.
+          for(const peer of graphNodes(this))peer.szpRefreshOwnership?.();
+        });
         return result;
       };
     }

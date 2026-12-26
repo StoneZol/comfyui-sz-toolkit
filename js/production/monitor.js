@@ -19,7 +19,7 @@ function lines(data) {
     return (d.entries instanceof Array?d.entries:d).map(l=>[l.civitaiName||l.lora.split(/[\\/]/).pop(),l.enabled===false?"Off":
       "Model "+(l.strengthModel??l.strength??1)+"   ·   CLIP "+(l.strengthClip??l.strength??1)]);
   }
-  return [];
+  return null;
 }
 
 // Read-only DOM layers keep the editing state and API widgets independent.
@@ -37,6 +37,7 @@ export function displayView(owner,output,controls,caption) {
     panel.append(header);
     let rows;
     try{rows=lines(data);}catch{continue;}
+    if(!rows)continue;
     for(const [key,value] of rows) {
       const item=el("div","szp-monitor-item");
       item.append(el("strong","",key),el("div","",value));

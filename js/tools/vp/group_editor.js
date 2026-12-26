@@ -47,7 +47,7 @@ export function matching(fields,state,locked){
 }
 
 export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>false,
-  change,refresh,reset,origin,rename,unlink}){
+  change,refresh,reset,origin,rename,unlink,node,linkMode}){
   const root=element("div","szvp-custom szvp-parameters");
   host.append(root);
   let dragged=null,height=42;
@@ -55,12 +55,13 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
     const row=element("div","szvp-custom-line");
     row.append(...children);return row;
   };
-  const add=button("+ Group",()=>{
+  function createGroup(ids=[]){
     let n=groups.length+1;
     while(groups.some(g=>g.name==="Group "+n))n++;
-    groups.push({name:"Group "+n,ids:[]});
+    groups.push({name:"Group "+n,ids});
     refresh();
-  });
+  }
+  const add=button("+ Group",()=>createGroup());
   root.append(line(add,element("small","szvp-grow","Drag parameters by the grip")));
   for(const {group,blocks} of distribute(fields,groups)){
     const card=element("div","szvp-custom-card");
@@ -125,7 +126,7 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
         }
       },true,true));
       const save=button("Save",()=>saveState(save,build,build?.states[index],()=>members,
-        (next,i)=>attach(next,i,false),true));
+        (next,i)=>attach(next,i,false),true,node));
       for(const [btn,icon] of [[load,LOAD_ICON_SVG],[save,SAVE_ICON_SVG]]){
         btn.innerHTML=icon+"<span>"+btn.textContent+"</span>";
         btn.classList.add("szvp-custom-action");
@@ -156,7 +157,14 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
         card.append(line(button("‹",()=>step(-1)),select,button("›",()=>step(1)),revert));
         height+=36;
       }
-    }else card.append(element("strong","","Unassigned"));
+      if(linkMode && build?.states.some(s=>s.linkedLoras?.length)){
+        card.append(linkMode(group,build,index));height+=36;
+      }
+    }else {
+      const create=button("+ Create group",()=>createGroup(members.map(f=>f.id)));
+      create.title="Move all unassigned parameters into a new group";
+      card.append(line(element("strong","szvp-grow","Unassigned"),create));
+    }
     for(const block of blocks){
       const box=element("div","szvp-custom-block");
       if(group)dropZone(box,block);

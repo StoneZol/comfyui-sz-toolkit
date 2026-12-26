@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 
 from .db import _connect, _lock
+from ....core.lora_links import linked_loras
 
 MAX_FIELDS = 128
 
@@ -53,6 +54,8 @@ def validate(states):
         if name in names:
             raise ValueError("Duplicate state name")
         names.add(name)
+        if "linkedLoras" in state:
+            state["linkedLoras"] = linked_loras(state["linkedLoras"])
         fields = state.get("fields")
         if not isinstance(fields, list) or not 1 <= len(fields) <= 512:
             raise ValueError("Invalid state fields")

@@ -1,7 +1,7 @@
 import {assistant} from "./assistant.js";
 import {readClipboardImageBlob} from "../prompt/pc/pair_preview.js";
 import {GRIP_ICON_SVG,IMAGE_ICON_SVG} from "../prompt/pc/icons.js";
-import {begin,review,previewCovers,imageURL} from "./review.js";
+import {begin,review,repeatControl,previewCovers,imageURL} from "./review.js";
 import {openDialog} from "../dialog.js";
 import {el,button,stylesForDemo} from "./ui.js";
 import {previewScene} from "./runner.js";
@@ -49,7 +49,7 @@ export function workspace(node,q,batch) {
   const positions=new Map();
   const events=new AbortController();
   const dirty=()=>{node.setDirtyCanvas(true,true);node.graph?.change?.();node.szpRefresh?.();};
-  openDialog({module:"Production",badge:"SZ",title:"Production",onClose(){disposeAssistant?.();events.abort();q.render=null;},
+  openDialog({module:"Production",badge:"SZ",title:"Production",onClose(){view.readerObserver?.disconnect();disposeAssistant?.();events.abort();q.render=null;},
     render(body,dialog) {
       dialog.root.classList.add("szp-window");
       body.classList.add("szm-detail","szp");
@@ -105,6 +105,8 @@ export function workspace(node,q,batch) {
       }
       function jump(i){global=false;library=false;index=q.index=i;view.filter="All";}
       function draw() {
+        view.readerObserver?.disconnect();
+        view.readerObserver=null;
         disposeAssistant?.();
         disposeAssistant=null;
         const s=p.scenes[index], a=stats(p);
@@ -273,7 +275,7 @@ export function workspace(node,q,batch) {
         toggle.setAttribute("aria-checked",String(s.enabled!==false));
         toggle.append(el("span",""),el("span","",s.enabled===false?"Disabled":"Enabled"));
         toggle.title="Include this scene in generation";
-        main.append(row(label("Scene "+number(index)),toggle,text(""),act("View results →",()=>{batch=true;view.story=false;})));
+        main.append(row(label("Scene "+number(index)),toggle,text(""),repeatControl(q,s,redraw),act("View results →",()=>{batch=true;view.story=false;})));
         const header=el("div","scene-header"), controls=el("div","stack scene-controls");
         header.append(controls);
         main.append(header);
@@ -324,7 +326,7 @@ export function workspace(node,q,batch) {
         generations.append(label("Generations"),fields);
         details.append(generations,notes);
         controls.append(details);
-        main.append(note("Each frame runs the workflow once. Reducing the count keeps existing images. Use Generate another batch in Batch Saver to repeat completed frames."));
+        main.append(note("Each frame runs the workflow once. Reducing the count keeps existing images. Use Generate another batch to repeat completed frames."));
         const preview=button("Preview on graph ↗",async()=>{
           preview.disabled=true;
           try{await previewScene(node,p,s);dialog.close();}
@@ -332,11 +334,10 @@ export function workspace(node,q,batch) {
         });
         main.append(row(label("Scene settings"),text(""),preview));
         }
-        if(q.busy) main.append(el("div","notice","Pause to edit the plan. The submitted job will finish first."));
+        if(q.busy) main.append(el("div","notice","Edits apply to future submissions. Pause to change the queue."));
         side.append(row(pick("Nodes",()=>library=false,!library,"grow"),pick("Library",()=>library=true,library,"grow")));
         editor(node,s,main,library?el("div",""):side,redraw,dirty,p,global);
-        // Keep scroll containers interactive while the editor is locked.
-        if(q.busy)for(const panel of [main,side])for(const child of panel.children)child.inert=true;
+
         async function persist(presets,entry){
           if(q.filesBusy)return false;
           body.inert=q.filesBusy=true;
@@ -511,7 +512,13 @@ export function workspace(node,q,batch) {
         }
         if(!presets.length)side.append(note("Save a production to see it here."));
       }
-      q.render=redraw;
+      let running=q.busy;
+      q.render=()=>{
+        const keepEditor=running&&q.busy&&!batch&&!ai;
+        running=q.busy;
+        if(keepEditor)transport(stats(p));
+        else redraw();
+      };
       redraw();
     }});
 }

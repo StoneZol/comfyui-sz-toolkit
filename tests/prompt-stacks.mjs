@@ -1,4 +1,13 @@
 import assert from "node:assert/strict";
+import {isShadowFieldName,parseShadowFieldName} from "../js/prompt/pc/shadow_fields.js";
+for(const id of ["pc_123","pair-34","assistant-56","continuity-78","template-Camera%20A"]){
+  for(const key of ["positive","negative"]){
+    const name=id+"_"+key;
+    assert.ok(isShadowFieldName(name));
+    assert.deepEqual(parseShadowFieldName(name),{id,key});
+  }
+}
+for(const name of ["sz_prompt_ui","blocks_data","external_pos","external_neg"])assert.ok(!isShadowFieldName(name));
 import {bindStackInputs, connectedStacks, resolveStacks} from "../js/prompt/pc/stack_inputs.js";
 
 function loader(id, entries) {

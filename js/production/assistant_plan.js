@@ -2,6 +2,7 @@ import {changes,continuitySchema} from "./continuity.js";
 import {queryKey,readDraft} from "./assistant_core.js";
 import {listPresets} from "../prompt/pc/api.js";
 import {openLoadPairPopup} from "../prompt/pc/pair_load.js";
+import {openPairSlot} from "../prompt/pc/add_group.js";
 import {baseShelfName} from "../prompt/pc/titles.js";
 import {el,button} from "./ui.js";
 import {row,label,note,input as control} from "./editor.js";
@@ -247,15 +248,16 @@ export function reviewLayout({layout,d,plan,chooser,select,signal,auto=false,sha
   }
   for(let i=0;i<fields.length;i+=2)drawPair(i);
 
-  const add=button("+ Pair",()=>{
-    const g={id:"assistant-"+uid(),szAdded:true,title:"Pair "+(fields.length/2+1),positiveTagMode:true,enabled:true};
+  const add=button("+ Pair",e=>openPairSlot(e.currentTarget,fields,title=>{
+    if(signal?.aborted)return;
+    const g={id:"assistant-"+uid(),szAdded:true,title,positiveTagMode:true,enabled:true};
     extra.push(g);
     const scratch={groups:[...layout.groups,...extra.slice(0,-1)],fields:[]};
     addExtra(scratch,g);
     fields.push(...scratch.fields);
     drawPair(fields.length-2);update();
     grid.lastElementChild?.scrollIntoView?.({block:"nearest"});
-  });
+  },true));
   update();
   chooser.append(note("Edit or load a pair to lock it for all shots. Unlock a side to let the model rewrite it. Disabled pairs stay out of all shots."),
     row(summary,add,button("Back",()=>select(false)),start));

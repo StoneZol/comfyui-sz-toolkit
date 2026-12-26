@@ -25,7 +25,7 @@ async function request(method="GET",payload,group=false) {
   return result;
 }
 
-export function saveState(anchor,build,current,getFields,load,group=false) {
+export function saveState(anchor,build,current,getFields,load,group=false,node=null) {
   openPopup({anchor,title:group?"Save group state":"Save parameter state",width:370,render(body,{close}) {
     const name=element("input","szsp-popup-input");
     const state=element("input","szsp-popup-input");
@@ -43,7 +43,27 @@ export function saveState(anchor,build,current,getFields,load,group=false) {
     const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
     const target=()=>build && same(name.value.trim(),build.name) ? build : null;
     const existing=()=>target()?.states.find(s=>same(s.name,state.value.trim()));
+    let editedLinks;
+    const links=button("",async()=>{
+      try{
+        const [{linkEditor},{injectPopupStyles}]=await Promise.all([
+          import("../../prompt/pc/linked_loras.js"),import("../../prompt/pc/popup.js")]);
+        if(!links.isConnected)return;
+        injectPopupStyles();
+        openPopup({anchor:links,nested:true,title:"Linked LoRAs",width:590,render(panel,dialog){
+          const editor=linkEditor(node,editedLinks??existing()?.linkedLoras??[]);
+          panel.append(editor.root,button("Use selection",()=>{
+            editedLinks=editor.snapshot();
+            dialog.close();
+            update();
+          },"szsp-popup-btn primary"));
+        }});
+      }catch(e){error.textContent=e.message;}
+    });
     function update() {
+      const selected=editedLinks??existing()?.linkedLoras??[];
+      links.textContent="Linked LoRAs · "+selected.length;
+      links.title=selected.map(l=>l.lora).join("\n")||"Choose LoRAs for this state";
       error.textContent="";
       choices.hidden=!target();
       save.textContent=existing()?"Overwrite state":target()?"Add state":"Save new preset";
@@ -55,6 +75,8 @@ export function saveState(anchor,build,current,getFields,load,group=false) {
       if (!fields.length || fields.some(f=>!accepts(f,f.value))) {error.textContent="Connect parameters and check their values.";return;}
       const old=existing(), base=target();
       const entry=stateFor(state.value.trim(),fields,old);
+      const selected=editedLinks??old?.linkedLoras;
+      if(selected?.length)entry.linkedLoras=selected;
       const states=old?base.states.map(s=>s===old?entry:s):[...(base?.states||[]),entry];
       const next={name:name.value.trim(),states,id:base?.id,revision:base?.revision};
       save.disabled=true;
@@ -66,7 +88,7 @@ export function saveState(anchor,build,current,getFields,load,group=false) {
     },"szsp-popup-btn primary");
     name.oninput=state.oninput=update;
     update();
-    body.append(element("strong","","Preset"),name,element("strong","","State"),state,choices,info,error,save);
+    body.append(element("strong","","Preset"),name,element("strong","","State"),state,choices,...(node?[links]:[]),info,error,save);
     (build?state:name).focus();
     if (build) state.select();
   }});
@@ -76,7 +98,7 @@ export function library(anchor,getFields,load,detach,nested=false,group=false) {
   openPopup({anchor,nested,title:group?"Group presets":"Parameter presets",width:430,render(body,{close}) {
     const search=element("input","szsp-popup-input");
     search.placeholder="Find preset or state…";
-    const list=element("div","szsp-pick-list");
+    const list=element("div","szsp-pick-list szvp-library");
     const status=element("div","szsp-popup-message","Reading library…");
     body.append(search,status,list);
     let presets=[];
@@ -108,7 +130,7 @@ export function library(anchor,getFields,load,detach,nested=false,group=false) {
         preset.states.forEach((state,i)=>{
           const line=element("div","szvp-state-line");
           const count=state.fields.filter(s=>getFields().some(f=>s.id===f.id && s.type===f.type)).length;
-          const choose=button(state.name+" · "+count+"/"+state.fields.length,()=>{close();load(preset,i);},"szsp-pick-item");
+          const choose=button(state.name+" · "+count+"/"+state.fields.length+(state.linkedLoras?.length?" · LoRA ×"+state.linkedLoras.length:""),()=>{close();load(preset,i);},"szsp-pick-item");
           choose.disabled=group&&!count;
           choose.title=state.fields.map(f=>f.name+" = "+f.value).join("\n");
           line.append(choose);

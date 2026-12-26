@@ -20,7 +20,11 @@ export function theme(){
 .szp .assistant-grid label{cursor:pointer;font-size:14px}
 .szp .assistant-grid input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 .szp .assistant-grid .tile:not(button) small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.szp .assistant-layout .assistant-match img.assistant-reference{width:100%;height:160px;background:#111;border-radius:6px}
+.szp .assistant-layout .assistant-lora-card{display:flex;flex-direction:column;min-width:0}
+.szp .assistant-layout .assistant-lora-card .assistant-match{flex:1;margin:0}
+.szp .assistant-layout .assistant-match .szm-frame{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1;flex:none;background:#111;border-radius:6px;overflow:hidden;color:#aaa}
+.szp .assistant-layout .assistant-match .szm-frame img{position:absolute;width:100%;height:100%;object-fit:contain}
+.szp .assistant-layout .assistant-match small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
 .szp .memory-change{display:grid;grid-template-columns:80px 1fr 1fr 1.6fr 1.6fr auto;align-items:end;gap:8px}
 .szp .memory-field{display:grid;gap:4px;min-width:0}
 .szp .memory-field:nth-child(4) small{color:#82d8ae}
@@ -151,6 +155,11 @@ export function theme(){
 .szp .tile .row>.grow{overflow-wrap:anywhere}
 .szp .tile .row>select{min-width:95px}
 .szp-monitor{position:absolute;inset:0;z-index:20;overflow:auto;overscroll-behavior:contain;background:var(--comfy-menu-bg,#1d1d24);color:var(--input-text,#eee);font:13px/1.5 system-ui;overflow-wrap:anywhere;pointer-events:auto}
+.szp-owned{position:relative!important;overflow:hidden!important}
+.szp-owned>:not(.szp-owner,.szp-monitor){visibility:hidden!important;pointer-events:none!important}
+.szp-owned>.szp-owner{position:absolute;inset:0;margin:auto;display:flex;align-items:center;justify-content:center;gap:7px;max-width:100%;width:fit-content;height:fit-content;min-height:32px;padding:6px 12px;border:1px solid #8165c5;border-radius:7px;background:#38304f;color:#e3dafd;font:600 13px/1.3 system-ui;cursor:pointer;pointer-events:auto}
+.szp-owned>.szp-owner:hover{background:#54407d}
+.szp-owned>.szp-owner svg{width:16px;height:16px;flex:none}
 .szp-monitor-top,.szp-monitor-item{padding:8px 12px;border-bottom:1px solid var(--border-color,#444)}
 .szp-monitor-top{position:sticky;top:0;background:#393457;color:#e3dafd;display:flex;align-items:center;justify-content:space-between}
 .szp-monitor-top button{background:transparent;color:inherit;border:0;cursor:pointer;font-size:18px}

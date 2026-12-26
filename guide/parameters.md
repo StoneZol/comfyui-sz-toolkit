@@ -10,7 +10,15 @@
 4. Switch with the arrows or dropdown. The preset button shows `*` for edits. Reset restores the selected state. Detach keeps the live values. Browse the library to load a saved version or delete a state or preset.
 5. Disconnecting the last wire removes the live controller. Stored states skip missing inputs and retain their values even on overwrite. Reconnect the same target to recover its value. Bindings use the target node ID, class and input name, so a rebuilt graph with different IDs needs its own preset. State counts show matched and total controls. Check unavailable dropdown options before running.
 
+## Switch LoRAs with a state
+
+Connect the stack output of [LoRA Loader](loras.md) to **lora_stack**. Another socket appears for additional loaders. Choose the target when more than one loader is connected. In **Save state** or a group's **Save** dialog, open **Linked LoRAs**, select the files, click **Use selection** and save. For example, link the accelerator to Fast and leave Quality empty.
+
+**Preset → LoRA** applies links when you switch states. **LoRA → Preset** follows the active files. **Bidirectional** does both and starts from the saved preset on restore. **Off** disables synchronization. Reverse matching ignores unrelated files and keeps the current state if the selection is ambiguous. A LoRA required by another active preset can remain enabled.
+
 ## Groups and locks
+
+Choose **+ Create group** on **Unassigned** to move all remaining controls into a named group together. This keeps the current values and output wires.
 
 **Groups** are always visible in Parameter Manager and Producer. Fields start grouped by destination. Use **+ Group** to add a group, rename it and drag fields into it. A resolution pair moves together. Removing a group leaves its parameters in Unassigned. New fields also appear there once you customize the layout.
 

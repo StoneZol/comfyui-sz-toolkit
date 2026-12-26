@@ -10,13 +10,21 @@ Restart ComfyUI, refresh the browser and add both nodes under SZ Toolkit / Produ
 
 Branch the same `producer` output to the `producer` input of each SZ Prompt Manager, LoRA Loader, Parameter Manager or SZ model loader you want to control. Existing workflows also need these wires. Open Producer → Shared settings and switch on the connected nodes on the right. Enable both managers for linked prompt and LoRA changes. Turning control off or disconnecting keeps the edits inactive until restored.
 
-Every scene inherits the workflow, then the production, then its own edits. Prompt groups and parameter fields inherit individually.
+While wired, each graph editor shows a lock and the Producer ID. Click the lock to open Producer. Disconnect the wire to edit the original node again. The lock also applies when the scene switch is off.
+
+Prompt groups and parameter fields inherit workflow values, then shared settings, then scene edits. **Wired LoRA loaders start empty** for Producer runs. A switched-off loader sends an empty stack. Use **Import workflow stack** to copy the current rows and weights as manual entries. Workflow prompt links and live parameter preset bindings do not add LoRAs to the production automatically. Load linked pairs in Shared settings or the scene to use their bindings. Unwired loaders and ordinary ComfyUI Queue runs still use the graph.
 
 Enabled shared LoRAs apply by file path to existing and new scenes, including Assistant shots. Editing a shared weight, disabling or removing that LoRA in a scene creates a local exception. Reset LoRA exceptions restores inheritance. Disabling a shared LoRA reveals the underlying scene setting. A local model replaces the shared model. Locked parameter fields still follow the workflow, including non-fixed seed modes.
 
 ## Edit a scene
 
+Load a linked prompt pair in the scene or Shared settings to add its LoRA to the displayed stack. A green pair has an active linked LoRA. Turn off the pair to pause its link. A second active owner keeps the file enabled. Automatically linked rows follow their pair and show their source on hover. Manual rows keep their own weights. Assistant shots ignore unrelated workflow links but accept links from subsequent scene and shared edits. The live graph stays unchanged.
+
 Choose or add a scene. Edit prompt tiles directly. A change to an inherited pair creates a local override for this scene. Reset removes the local change. Use in all scenes promotes one group and clears only its local copies after confirmation. Preview on graph shows read-only values on Prompt Manager, LoRA Loader and Parameter Manager. Close the preview with × or reopen Producer. The same display follows submitted jobs. Live graph values remain unchanged.
+
+In **Shared settings**, choose a LoRA in the loader's replacement list and click **Replace across scenes**. The list includes local stacks. Confirm the replacement to update this loader across the production, including disabled rows. Duplicate files merge. The previous row supplies its weights. Linked prompt requests for the old file also follow the replacement. **Reset linked LoRA redirects** clears those redirects without undoing stack edits.
+
+During a run you can edit prompts, LoRAs and parameters for future submissions. Submitted jobs retain their settings. **View results** opens the same scene in Batch Saver. Mark **Generate another batch** in either tab for a completed scene, then press Run.
 
 ## Plan a run
 

@@ -10,6 +10,10 @@ In Batch Saver, Open Output Folder opens the configured destination under output
 
 Choose Generate another batch on one or more completed scenes. Run processes those scenes and appends a pass. Existing approvals stay in place. Run never deletes working images. Toggle Approve on a card or press A in the gallery.
 
+For later detailing, export PNG with **Keep prompt and workflow** enabled and ComfyUI metadata enabled. Drop the new PNG into ComfyUI to edit the shot with its effective prompts, LoRA stack, parameters and seeds. The embedded workflow reuses an SZ Image Saver feeding Batch Saver directly. Otherwise it replaces Batch Saver with a default SZ Image Saver. Keep the original workflow separately for the full production plan. The shot still needs its models and other custom nodes.
+
+The PNG retains ComfyUI’s `prompt` and `workflow` JSON. For a single KSampler or KSamplerAdvanced with two direct CLIPTextEncode inputs, the export also includes plain `parameters` text for A1111 readers.
+
 **Mark all for rerun** selects every completed, enabled scene. **Unmark all** clears the marks. Press **Run** to submit the jobs.
 
 ## Arrange the storyboard

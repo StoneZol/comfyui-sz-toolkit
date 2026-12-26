@@ -22,10 +22,10 @@ export function getConnectedLoraLoaders(node) {
   return groups;
 }
 
-export function connectedStacks(node, includeInactive = false) {
+export function connectedStacks(node, includeInactive = false, resolveEntries = null) {
   return getConnectedLoraLoaders(node).map(source => {
     const raw = source.widgets?.find(w => w.name === "loras_data")?.value;
-    const { entries } = parseLorasData(raw);
+    const entries = resolveEntries?.(source) ?? parseLorasData(raw).entries;
     const clip = source.inputs?.some(s => s.name === "clip" && s.link != null);
     const active = entries.filter(e => e?.lora && e.enabled !== false &&
       (Number(e.strengthModel ?? e.strength ?? 1) !== 0 ||
@@ -57,7 +57,9 @@ export function subscribe(node, listener) {
 export function notifyConnections(node) {
   for (const listener of subscriptions.get(node) || []) listener();
   if ((node.comfyClass ?? node.type) !== "SZLoRALoader") return;
-  for (const manager of getConnectedPromptManagers(node)) {
-    for (const listener of subscriptions.get(manager) || []) listener();
+  for (const manager of node.graph?.nodes ?? node.graph?._nodes ?? []) {
+    if (!subscriptions.has(manager) || !["SZPromptManager","SZValuePresets"].includes(manager.comfyClass ?? manager.type) ||
+        !getConnectedLoraLoaders(manager).includes(node)) continue;
+    for (const listener of subscriptions.get(manager) || []) listener(node);
   }
 }

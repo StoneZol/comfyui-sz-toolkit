@@ -3,6 +3,7 @@
 import json
 
 from .db.builds import MAX_FIELDS, outputs
+from ...core.lora_links import STACK, StackInputs
 
 
 class AnyType(str):
@@ -38,7 +39,7 @@ class SZValuePresets:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "optional": {"producer": ("SZ_PROJECT",)},
+            "optional": StackInputs({"producer": ("SZ_PROJECT",), "lora_stack": STACK}),
             "required": {
                 "fields_json": ("STRING", {"default": '{"version":2,"fields":[]}', "multiline": True}),
             },
@@ -50,10 +51,10 @@ class SZValuePresets:
     CATEGORY = "SZ Toolkit/Tools"
 
     @classmethod
-    def IS_CHANGED(cls, fields_json, producer=None):
+    def IS_CHANGED(cls, fields_json, producer=None, **kwargs):
         return fields_json
 
-    def get_values(self, fields_json, producer=None):
+    def get_values(self, fields_json, producer=None, **kwargs):
         try:
             payload = json.loads(fields_json)
         except (TypeError, json.JSONDecodeError):

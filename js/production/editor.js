@@ -1,10 +1,12 @@
 import {initialGroups,groupEditor} from "../tools/vp/group_editor.js";
 import {el,button} from "./ui.js";
 import {makeGroupCard} from "../prompt/pc/group_card.js";
+import {openPairSlot,groupTitleError} from "../prompt/pc/add_group.js";
 import {openSavePairPopup} from "../prompt/pc/pair_save.js";
 import {baseShelfName,nextDuplicateTitle} from "../prompt/pc/titles.js";
 import {isInShelfTree} from "../prompt/pc/shelf_paths.js";
-import {effective,sceneLoras,promptGroups,uid,wiredTo} from "./project.js";
+import {controls,effective,sceneLoras,replaceProductionLora,redirectLora,promptGroups,uid,wiredTo} from "./project.js";
+import {targetLoader} from "../core/connections.js";
 import {listPresets} from "../prompt/pc/api.js";
 import {isExternalGroup} from "../prompt/pc/external.js";
 import {parseLorasData} from "../lora/ullc/presets_data.js";
@@ -19,8 +21,8 @@ import {modelCard} from "../models/loaders.js";
 import {openLoadPresetDialog} from "../lora/ullc/presets_load.js";
 import {makeRow} from "../lora/ullc/lora_row.js";
 import {openLoraDetails,prefetchCivitaiMeta,seedEntryDisplay} from "../lora/ullc/civitai_toolkit_info.js";
-import {addOrBumpEntry,replaceEntryAt} from "../lora/ullc/lora_stack.js";
-import {keys,kind,graphNodes,widget,groups} from "./runner.js";
+import {addOrBumpEntry,replaceEntryAt,normLoraPath} from "../lora/ullc/lora_stack.js";
+import {keys,kind,graphNodes,widget,groups,sceneStacks,sceneLinks} from "./runner.js";
 
 export function row(...children) {
   const box=el("div","row");
@@ -58,7 +60,9 @@ export function select(title,options,value,change) {
 const badge=v=>el("span","szm-pill",v);
 const clone=v=>JSON.parse(JSON.stringify(v));
 const title=n=>(n.title||kind(n))+" #"+n.id;
-function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
+function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget,links) {
+  const plan=links.plans.get(n);
+  if(plan?.warning)box.append(el("small","notice",plan.warning));
   const scope=global?p:sceneTarget;
   function local(){
     if(!scope.overrides[n.id]){
@@ -76,7 +80,7 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
   const order=all.map(g=>g.id);
   function insert(source,at) {
     const id="pair-"+uid();
-    local().groups[id]={...clone(source),id,szAdded:true,title:nextDuplicateTitle(all,source.title)};
+    local().groups[id]={...clone(source),id,szAdded:true};
     order.splice(at,0,id);
     local().order=order;
     redraw();
@@ -92,11 +96,14 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
       const id=original?.id??"template-"+encodeURIComponent(slot.title);
       const old=dest[id]??inherited[id]??original;
       dest[id]={...slot,id,enabled:true,szAdded:!original||!!original.szAdded,
+        loadedTitle:slot.loadedTitle||"",linkedLoras:slot.linkedLoras??[],
+        triggerLinked:!slot.loadedTitle&&!!slot.linkedLoras?.length,
         positive:slot.positive||(mode==="merge"?old?.positive:"")||"",
         negative:slot.negative||(mode==="merge"?old?.negative:"")||""};
     }
     redraw();
-  }})),button("+ Pair",()=>insert({title:"Pair",enabled:true,positive:"",negative:""},all.length)));
+  }})),button("+ Pair",e=>openPairSlot(e.currentTarget,all,name=>
+    insert({title:name,enabled:true,positive:"",negative:""},all.length),true)));
   if(spec.order)tools.append(button("Reset order",()=>{delete spec.order;redraw();}));
   for(const [id,g] of Object.entries(spec.groups))if(g.szRemoved)
     tools.append(button("Restore "+g.title,()=>{delete spec.groups[id];redraw();}));
@@ -104,6 +111,8 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
   for(const [index,g] of all.entries()) {
     if(isExternalGroup(g))continue;
     const draft=clone(g);
+    // Editing inherited text alone must not import a hidden workflow binding.
+    if(!spec.groups[g.id]&&!inherited[g.id])delete draft.linkedLoras;
     const tile=el("div","pair-tile");
     const origin=badge("");
     const reset=button("Reset",()=>{delete spec.groups[g.id];redraw();});
@@ -153,15 +162,17 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
         if(draft.positive?.trim()||draft.negative?.trim())confirmReplacePair({anchor,nested:true,onConfirm:()=>use(pair)});
         else use(pair);
       },onAppend:pair=>use(pair,true)});
+    const binding=()=>draft.linkedLoras?.length?JSON.stringify([draft.enabled,draft.loadedTitle,draft.triggerLinked,draft.linkedLoras]):"";
+    const initialBinding=binding();
     const card=makeGroupCard(draft,{
-      index,onChange:commit,
-      onRename:name=>!name||name==="External"||isExternalGroup({id:name})||all.some(x=>x.id!==g.id&&x.title.toLowerCase()===name.toLowerCase())?"Choose a unique pair name":"",
+      index,onChange:()=>{commit();if(initialBinding!==binding())redraw();},
+      onRename:name=>groupTitleError(all,name,g.id),
       onRemove:()=>{
         if(g.szAdded&&!inherited[g.id])delete spec.groups[g.id];
         else local().groups[g.id]={id:g.id,title:draft.title,szRemoved:true};
         redraw();
       },
-      onDuplicate:()=>insert(draft,index+1),onReorder:move,
+      onDuplicate:()=>insert({...draft,title:nextDuplicateTitle(all,draft.title)},index+1),onReorder:move,
       onDrop:(from,to,after)=>move(from,index+Number(after)-Number(order.indexOf(from)<index)),
       onLoadPair:load,
       onSavePair:anchor=>openSavePairPopup({anchor,nested:true,promptNode:n,group:draft,onSaved:()=>{
@@ -178,11 +189,15 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
         const {index,presets}=await browse();
         if(tile.isConnected)index<0?load(anchor):use(presets[index]);
       },
-      onCivitaiLoad:anchor=>openCivitaiLoadPopup({node:n,anchor,onApply:(value,mode)=>{
-        draft.positive=applyTriggerText(draft.positive,value,mode,()=>{card.setLoadedTitle("");draft.positiveMuted=[];});
+      onCivitaiLoad:anchor=>openCivitaiLoadPopup({node:n,anchor,group:draft,
+        getStacks:(node,inactive)=>sceneStacks(node,p,scope,inactive),
+        onConnect:links.canLink(targetLoader(n))?()=>{commit();redraw();}:undefined,
+        onApply:(value,mode)=>{
+        draft.positive=applyTriggerText(draft.positive,value,mode,()=>{card.setLoadedTitle("");draft.positiveMuted=[];draft.linkedLoras=[];});
         commit();redraw();
       }})
     });
+    card.setLinked(plan?.linked.has(g.id));
     sync();
     const footer=row(origin,text(""),reset);
     if(!global||p.scenes.some(s=>s.overrides[n.id]?.groups?.[g.id]))footer.append(button("Use in all scenes",()=>{
@@ -227,11 +242,48 @@ function parameters(box,n,spec,redraw,dirty,base) {
   });
 }
 
-function loras(box,spec,redraw,dirty,base,global) {
+function linkedRow(entry,priority){
+  const display={...entry};
+  seedEntryDisplay(display);
+  return makeRow(display,{readOnly:true,onInfoToolkit:openLoraDetails,showClipStrength:true,currentPriority:priority});
+}
+
+function loras(box,spec,redraw,dirty,base,global,p,n,resolved) {
   let drag=-1;
   const {entries:stack,save,inherited}=sceneLoras(base,spec);
   const commit=()=>{save();redraw();};
   if(global)box.append(note("Enabled LoRAs apply to all controlled scenes, including Assistant shots. Scene exceptions keep their own settings."));
+  if(global){
+    const paths=new Map();
+    for(const scope of [p,...p.scenes]){
+      for(const entry of scope.overrides[n.id]?.entries??[]){
+        const key=normLoraPath(entry.lora);
+        if(!key)continue;
+        if(!paths.has(key))paths.set(key,{entry,count:0});
+        if(scope!==p)paths.get(key).count++;
+      }
+    }
+    if(paths.size){
+      const options=[...paths.values()];
+      let current=options[0];
+      const picker=select("LoRA to replace",options.map((_,i)=>i),0,i=>current=options[i]);
+      options.forEach(({entry,count},i)=>{
+        picker.options[i].text=(entry.civitaiName||entry.lora)+" · "+count+" local stacks";
+        picker.options[i].title=entry.lora;
+      });
+      box.append(row(picker,button("Replace across scenes",e=>{
+        const rect=e.currentTarget.getBoundingClientRect();
+        const from=current.entry.lora;
+        openLoraBrowser(rect.left,rect.bottom,to=>{
+          if(normLoraPath(from)===normLoraPath(to)||!box.isConnected)return;
+          if(!confirm("Replace "+from+" with "+to+" in Shared and all local stacks on #"+n.id+"? Existing duplicate rows will merge."))return;
+          replaceProductionLora(p,n.id,from,to);
+          redraw();
+        });
+      })));
+    }
+  }
+  if(spec.replacements?.length)box.append(button("Reset linked LoRA redirects",()=>{delete spec.replacements;redraw();}));
   const source=note("");
   const reset=button("Reset LoRA exceptions",()=>{delete spec.loraExceptions;redraw();});
   function labels(){
@@ -249,8 +301,15 @@ function loras(box,spec,redraw,dirty,base,global) {
       addOrBumpEntry(stack,{lora,enabled:true,strengthModel:1,strengthClip:1});commit();
     });
   });
-  box.append(row(add,button("Load stack",()=>openLoadPresetDialog({currentEntries:stack,nested:true,
-    onLoad:entries=>{spec.entries=entries;delete spec.loraExceptions;redraw();}})),text(""),note(stack.length+" LoRA")),list);
+  const importStack=button("Import workflow stack",()=>{
+    const entries=parseLorasData(widget(n,"loras_data")?.value).entries;
+    if(spec.entries.length&&!confirm("Replace this stack with a copy of the workflow rows?"))return;
+    spec.entries=entries.map(({szLink,...row})=>row);
+    delete spec.loraExceptions;
+    redraw();
+  });
+  box.append(row(add,importStack,button("Load stack",()=>openLoadPresetDialog({currentEntries:stack,nested:true,
+    onLoad:entries=>{spec.entries=entries;delete spec.loraExceptions;redraw();}})),text(""),note((resolved??stack).length+" LoRA")),list);
   const move=(from,to)=>{
     if(from<0||from>=stack.length)return;
     const item=stack.splice(from,1)[0];
@@ -259,13 +318,32 @@ function loras(box,spec,redraw,dirty,base,global) {
   };
   function render(){
     list.replaceChildren();
-    stack.forEach((l,i)=>{
+    (resolved??stack).forEach((entry,position)=>{
+      const i=stack.findIndex(r=>r.lora===entry.lora);
+      if(i<0||entry.szLink&&!entry.szLink.manual||entry.szLink?.paused){
+        list.append(linkedRow(entry,position+1));
+        return;
+      }
+      const l=stack[i];
       l.enabled??=true;
       l.strengthModel??=l.strength??1;
       l.strengthClip??=l.strength??l.strengthModel;
       seedEntryDisplay(l);
-      list.append(makeRow(l,{onChange:()=>{save(l);if(base)labels();dirty();},onInfoToolkit:openLoraDetails,showClipStrength:true,currentPriority:i+1,
-        onRemove:()=>{stack.splice(i,1);commit();},onReplace:path=>{replaceEntryAt(stack,i,path);commit();},
+      const display=resolved?{...l,...entry,szLink:entry.szLink}:l;
+      const wasEnabled=display.enabled;
+      list.append(makeRow(display,{onChange:()=>{
+        if(display!==l){
+          Object.assign(l,{enabled:display.enabled,strengthModel:display.strengthModel,strengthClip:display.strengthClip});
+          delete l.szLink;
+        }
+        save(l);if(base)labels();dirty();
+        if(entry.szLink&&wasEnabled!==l.enabled)redraw();
+      },onInfoToolkit:openLoraDetails,showClipStrength:true,currentPriority:position+1,
+        onRemove:()=>{stack.splice(i,1);commit();},onReplace:path=>{
+          if(!replaceEntryAt(stack,i,path))return;
+          redirectLora(spec,l.lora,path);
+          commit();
+        },
         onPriorityChange:priority=>move(i,priority-1),onDragStart:()=>drag=i,onDragEnd:()=>drag=-1,
         onDrop:()=>move(drag,i)}));
     });
@@ -274,6 +352,7 @@ function loras(box,spec,redraw,dirty,base,global) {
   prefetchCivitaiMeta().then(()=>{if(list.isConnected&&!list.matches(":focus-within"))render();}).catch(()=>{});
 }
 export function editor(node,s,main,side,redraw,dirty,p,global) {
+  const links=sceneLinks(node,controls(node,p,global?{overrides:{}}:s));
   const candidates=graphNodes(node).filter(n=>Object.hasOwn(keys,kind(n))&&wiredTo(n,node));
   const shared=global?{}:Object.fromEntries(Object.entries(p.overrides).filter(([,v])=>v.enabled!==false));
   side.append(label("Connected nodes"),note(global?"Control across all scenes.":"Switch control on or off for this scene."));
@@ -290,18 +369,20 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
       else if(base)s.overrides[n.id]={type,enabled:false,inherit:true};
       if(!active&&!s.overrides[n.id]&&!base){
         s.overrides[n.id]={type,...(type==="SZPromptManager"?{groups:{}}:type==="SZValuePresets"?{fields:{}}:
-          type==="SZLoRALoader"?{entries:clone(parseLorasData(w.value).entries)}:{value:w.value})};
+          type==="SZLoRALoader"?{entries:[]}:{value:w.value})};
       }
       redraw();
     },"node-pick");
     toggle.setAttribute("role","switch");
     toggle.setAttribute("aria-checked",String(active));
-    toggle.append(el("span",""),text(title(n)));
+    toggle.append(el("span",""),text(title(n)+(type==="SZLoRALoader"&&!active?" · No LoRAs":"")));
     toggle.disabled=!match||!w;
     toggle.title=match?"Toggle control without losing edits":"Saved settings belong to a different node type";
     side.append(toggle);
   }
   side.append(note("Wire Producer.producer to the producer input on each SZ manager or loader."));
+  if(candidates.some(n=>kind(n)==="SZLoRALoader"))
+    side.append(note("Wired LoRA loaders start empty. Enable a loader to link pairs or import its workflow stack."));
   const detached=Object.keys({...shared,...s.overrides}).filter(id=>!candidates.some(n=>String(n.id)===id));
   if(detached.length)side.append(note("Inactive settings for disconnected nodes: #"+detached.join(", #")));
   if(!ids.size) {
@@ -322,7 +403,7 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
       managers.append(box);
     }else main.append(box);
     if(!spec&&n&&type==="SZPromptManager"){
-      prompts(box,n,{groups:{}},redraw,dirty,p,global,s);
+      prompts(box,n,{groups:{}},redraw,dirty,p,global,s,links);
       continue;
     }
     if(!spec) {
@@ -332,7 +413,11 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
       }));
       if(base.groups) for(const g of Object.values(base.groups))box.append(row(text(g.title),note(g.loadedTitle||g.positive?.slice(0,80)||"Empty")));
       else if(base.fields) for(const [key,f] of Object.entries(base.fields))box.append(row(text(n?.szpFields?.().find(v=>v.id===key)?.name??"Parameter"),note(String(f.value))));
-      else box.append(note(base.entries?base.entries.length+" LoRAs":base.value));
+      else if(links.stacks.has(n)){
+        const list=el("div","production-loras");
+        links.stacks.get(n).forEach((entry,i)=>list.append(linkedRow(entry,i+1)));
+        box.append(list);
+      }else box.append(note(base.entries?base.entries.length+" LoRAs":base.value));
       continue;
     }
     if(type==="SZValuePresets"&&n){
@@ -350,8 +435,8 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
     remove.title=revert?"Clear edits to prompt pairs":base?"Use shared settings for this scene":"Stop controlling this node here. The workflow node stays connected.";
     head.append(remove);
     if(!n)continue;
-    if(type==="SZPromptManager") prompts(box,n,spec,redraw,dirty,p,global,s);
-    else if(type==="SZLoRALoader") loras(box,spec,redraw,dirty,base,global);
+    if(type==="SZPromptManager") prompts(box,n,spec,redraw,dirty,p,global,s,links);
+    else if(type==="SZLoRALoader") loras(box,spec,redraw,dirty,base,global,p,n,links.stacks.get(n));
     else if(type==="SZValuePresets") parameters(box,n,spec,redraw,dirty,base);
     else {
       box.append(modelCard(n,type,spec,filename=>{spec.value=filename;redraw();}).panel);

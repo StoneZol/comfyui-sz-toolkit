@@ -1,5 +1,6 @@
 // Shared by every SZ node. Only styles toolkit-owned DOM.
 import { app } from "../../scripts/app.js";
+import { bindOwnership } from "./production/ownership.js";
 
 const SETTINGS_ICON_SVG = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>
@@ -42,6 +43,8 @@ export function registerNode(id, extension) {
       const created = type.prototype.onNodeCreated;
       type.prototype.onNodeCreated = function (...params) {
         const result = created?.apply(this, params);
+        if (this.szpHost && data.input?.optional?.producer?.[0] === "SZ_PROJECT")
+          bindOwnership(this);
         this.properties ??= {};
         if (!Object.hasOwn(this.properties, "sz_receive_metadata")) {
           this.addProperty?.("sz_receive_metadata", false, "boolean");

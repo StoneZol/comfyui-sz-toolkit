@@ -436,10 +436,16 @@ const CSS = `
   align-content: stretch;
 }
 
+/* Comfy may group multiple fields in a single subgrid. Hide the fields as
+   well as their empty sections, and don't reserve their original row span. */
+.lg-node [data-testid="node-widgets"]:has([data-widget-name="sz_prompt_ui"]) > div:has(> [data-widget-name="sz_prompt_ui"]) {
+  grid-row: span 1 !important;
+}
+.lg-node [data-testid="node-widgets"]:has([data-widget-name="sz_prompt_ui"]) :is(
+  [data-widget-name="blocks_data"], [data-widget-name$="_positive"], [data-widget-name$="_negative"]
+),
 .lg-node [data-testid="node-widgets"]:has([data-widget-name="sz_prompt_ui"]) > div:has(
-  > [data-widget-name="blocks_data"],
-  > [data-widget-name^="pc_"][data-widget-name$="_positive"],
-  > [data-widget-name^="pc_"][data-widget-name$="_negative"]
+  > [data-widget-name="blocks_data"], > [data-widget-name$="_positive"], > [data-widget-name$="_negative"]
 ):not(:has(> [data-widget-name="sz_prompt_ui"])) {
   display: none !important;
 }
@@ -1008,7 +1014,7 @@ const CSS = `
 }
 
 .lg-node[data-node-type="SZPromptManager"] :is([data-testid="node-widget"], .lg-node-widget):has(
-  [name="blocks_data"], [name^="pc_"][name$="_positive"], [name^="pc_"][name$="_negative"]
+  [name="blocks_data"], [name$="_positive"], [name$="_negative"]
 ) {
   display: none !important;
   height: 0 !important;

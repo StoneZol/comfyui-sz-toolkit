@@ -230,6 +230,12 @@ const CSS = `
   overflow-y: auto;
 }
 
+.szsp-pick-list.szvp-library {
+  max-height: min(52vh, 430px);
+  min-height: 0;
+}
+.szsp-pick-list.szvp-library > * { flex-shrink: 0; }
+
 .szsp-pick-item {
   display: flex;
   align-items: center;
@@ -630,7 +636,11 @@ function injectPopupStyles() {
 
 export function openPopup(opts) {
     injectPopupStyles();
-    return openDialog({ module: "Tools", blocking: false, trackSize: true, ...opts, nested: opts.nested || !!opts.anchor?.closest?.(".szp-window") });
+    const inProducer = !!opts.anchor?.closest?.(".szp-window");
+    return openDialog({
+        module: "Tools", blocking: inProducer, dismissOutside: inProducer, trackSize: true,
+        ...opts, nested: opts.nested || !!opts.anchor?.closest?.(".sz-dialog-root"),
+    });
 }
 
 export function openInputPopup({
@@ -766,4 +776,3 @@ export function openConfirmPopup({
         },
     });
 }
-

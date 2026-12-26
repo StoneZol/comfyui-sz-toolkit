@@ -2,7 +2,7 @@
 import re
 from uuid import uuid4
 
-from ..saver.ais.prompt_metadata import encoder_prompt
+from ..saver.ais.prompt_metadata import shot_metadata
 from . import files, local_llm, assistant_store, knowledge, mcp_server  # Register disk and local assistant routes.
 
 
@@ -35,7 +35,8 @@ class BatchSaver:
     @classmethod
     def INPUT_TYPES(cls):
         return {"optional": {"producer": ("SZ_PROJECT", {"lazy": True}), "images": ("IMAGE", {"lazy": True})},
-                "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID", "extra_pnginfo": "EXTRA_PNGINFO"}}
+                "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID", "extra_pnginfo": "EXTRA_PNGINFO",
+                           "execution_list": "EXECUTION_LIST"}}
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -46,7 +47,7 @@ class BatchSaver:
             return []
         return [key for key, value in (("producer", producer), ("images", images)) if value is None]
 
-    def capture(self, prompt, unique_id, producer=None, images=None, extra_pnginfo=None):
+    def capture(self, prompt, unique_id, producer=None, images=None, extra_pnginfo=None, execution_list=None):
         job = job_for(prompt, unique_id)
         if not job:
             return ()
@@ -56,7 +57,8 @@ class BatchSaver:
             raise ValueError("Invalid production identifiers")
         from nodes import SaveImage
         prefix = ".sz-production/{session}/{scene}/{slot}/".format(**job) + uuid4().hex
-        result = SaveImage().save_images(images, prefix, encoder_prompt(prompt, unique_id), extra_pnginfo)
+        prompt, extra = shot_metadata(prompt, extra_pnginfo, unique_id, execution_list)
+        result = SaveImage().save_images(images, prefix, prompt, extra)
         return {"ui": result["ui"]}
 
 

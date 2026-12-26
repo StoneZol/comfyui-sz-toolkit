@@ -1,6 +1,8 @@
-const FIELD_RE = /^(pc_.+)_(positive|negative)$/;
+// Producer, templates and Assistant use their own group IDs. The suffix is
+// the contract shared by all fields created by Prompt Manager's addShadows.
+const FIELD_RE = /^(.+)_(positive|negative)$/;
 
-export function hideOnCanvasKeepInPanel(widget) {
+export function hideOnCanvasKeepInPanel(widget, controlled = false) {
   if (!widget) return;
   // Vue node body uses widget.hidden. The side panel uses options.hidden /
   // options.canvasOnly — leave those unset so Inputs still shows the field.
@@ -17,7 +19,8 @@ export function hideOnCanvasKeepInPanel(widget) {
     multiline: true,
     minNodeSize: [0, 0],
   };
-  delete widget.options.hidden;
+  if (controlled) widget.options.hidden = true;
+  else delete widget.options.hidden;
   delete widget.options.canvasOnly;
   const el = widget.element || widget.inputEl || widget.textEl || widget.domElement;
   if (el?.style) {

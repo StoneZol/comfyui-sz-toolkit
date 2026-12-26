@@ -23,7 +23,7 @@ import {
     injectPopupStyles,
     openConfirmPopup,
 } from "./pc/popup.js";
-import { openAddGroupPopup } from "./pc/add_group.js";
+import { groupTitleError, openPairSlot } from "./pc/add_group.js";
 import { openSavePresetsPopup } from "./pc/save_dialog.js";
 import {
     confirmReplaceGroups,
@@ -92,8 +92,6 @@ import {
     writeLoadedPreviewMeta,
 } from "./pc/pair_preview.js";
 import {
-    EXTERNAL_GROUP_ID,
-    EXTERNAL_TITLE,
     findExternalIndex,
     isExternalGroup,
     isExternalSlotName,
@@ -273,27 +271,6 @@ function stampLabels(title) {
     };
 }
 
-function groupTitleError(groups, title, exceptId) {
-    const name = (title || "").trim();
-    if (!name) return "Name is required";
-    if (
-        name === EXTERNAL_TITLE ||
-        name === EXTERNAL_GROUP_ID
-    ) {
-        return "Name reserved for External";
-    }
-    const key = name.toLowerCase();
-    const taken = groups.some(
-        (group) =>
-            group.id !== exceptId &&
-            !isExternalGroup(group) &&
-            (group.title || "").trim().toLowerCase() ===
-                key,
-    );
-    if (taken) return "Name already used";
-    return "";
-}
-
 function hideDataWidget(widget) {
     if (!widget) return;
     widget.hidden = true;
@@ -383,6 +360,14 @@ registerNode(config.node_class, {
             const root = document.createElement("div");
             root.className = "szpc-root";
             node.szpHost = root;
+            let controlled = false;
+            node.szpOnOwnershipChange = (locked) => {
+                controlled = locked;
+                for (const w of node.widgets || []) {
+                    if (isShadowFieldName(w.name))
+                        hideOnCanvasKeepInPanel(w, controlled);
+                }
+            };
             root.addEventListener("pointerdown", (e) =>
                 e.stopPropagation(),
             );
@@ -700,6 +685,9 @@ registerNode(config.node_class, {
             const refreshLinks = registerLinks(node, {
                 groups: () => groups,
                 enabled: () => getUiPref("linkedLoras"),
+                badges(linked) {
+                    for (const [id, card] of cards) card.setLinked(linked.has(id));
+                },
                 warn(message) {
                     linkWarning.hidden = !message;
                     linkWarning.textContent = message.split("\n")[0];
@@ -973,8 +961,8 @@ registerNode(config.node_class, {
                 );
                 bindShadow(pos, group, "positive");
                 bindShadow(neg, group, "negative");
-                hideOnCanvasKeepInPanel(pos);
-                hideOnCanvasKeepInPanel(neg);
+                hideOnCanvasKeepInPanel(pos, controlled);
+                hideOnCanvasKeepInPanel(neg, controlled);
             }
 
             function removeShadows(id) {
@@ -1189,6 +1177,7 @@ registerNode(config.node_class, {
             }
 
             function renderCards() {
+                refreshLinks();
                 preview.schedule();
                 groupsWrap.replaceChildren();
                 cards.clear();
@@ -1414,8 +1403,8 @@ registerNode(config.node_class, {
                 });
             }
 
-            function rebuildShadows() {
-                collectFromShadows();
+            function rebuildShadows(collect = true) {
+                if (collect) collectFromShadows();
                 const widgets = node.widgets || [];
                 for (
                     let i = widgets.length - 1;
@@ -2250,15 +2239,7 @@ registerNode(config.node_class, {
 
             addBtn.addEventListener("click", (e) => {
                 e.stopPropagation();
-                openAddGroupPopup({
-                    anchor: addBtn,
-                    existingTitles: groups.map(
-                        (g) => g.title,
-                    ),
-                    validate: (value) =>
-                        groupTitleError(groups, value),
-                    onSubmit: (value) => addGroup(value),
-                });
+                openPairSlot(addBtn, groups, addGroup);
             });
 
             clearAllBtn.addEventListener("click", (e) => {
@@ -2472,7 +2453,7 @@ registerNode(config.node_class, {
                 hideDataWidget(dataWidget);
                 for (const w of node.widgets || []) {
                     if (isShadowFieldName(w.name))
-                        hideOnCanvasKeepInPanel(w);
+                        hideOnCanvasKeepInPanel(w, controlled);
                 }
                 fillDom();
                 return result;
@@ -2496,7 +2477,8 @@ registerNode(config.node_class, {
                     state.templateBrowseShelf || "";
                 paintLoadedStack();
                 paintLoadedTemplate();
-                rebuildShadows();
+                // The incoming workflow owns the text, even when IDs match old widgets.
+                rebuildShadows(false);
                 renderCards();
                 fillDom();
                 return result;

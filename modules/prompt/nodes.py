@@ -3,6 +3,8 @@
 import json
 import re
 
+from ...core.lora_links import STACK as _STACK, StackInputs as _PromptInputs
+
 DEFAULT_SEPARATOR = ", "
 # Keep in sync with js/pc/external.js
 EXTERNAL_GROUP_ID = "pc_external_7f3a9c2e-4b1d-4e8a-9f06-1a2b3c4d5e6f"
@@ -62,22 +64,6 @@ def compose_side(blocks, slot, external=""):
         else:
             parts.append(block.get(field, "") or "")
     return _join_fields(parts, DEFAULT_SEPARATOR)
-
-
-# Advertise one socket. LiteGraph adds numbered sockets as links are made.
-_STACK = ("SZ_LORA_STACK", {"lazy": True, "rawLink": True})
-
-
-class _PromptInputs(dict):
-    def __contains__(self, key):
-        return super().__contains__(key) or (
-            isinstance(key, str) and key.startswith("lora_stack_") and key[11:].isdigit()
-        )
-
-    def __missing__(self, key):
-        if key in self:
-            return _STACK
-        raise KeyError(key)
 
 
 class SZPromptManager:

@@ -1,3 +1,6 @@
+import {bindStackInputs} from "../prompt/pc/stack_inputs.js";
+import {getConnectedLoraLoaders,targetLoader} from "../core/connections.js";
+import {bindParameterLinks,linkModeControl} from "./vp/state_links.js";
 import {initialGroups,groupEditor} from "./vp/group_editor.js";
 import { app } from "../../../scripts/app.js";
 import { registerNode, toolbarButton } from "../ui.js";
@@ -45,7 +48,7 @@ export function mountParameters(node) {
   preset.append(presetLabel);
   const manager=toolbarButton("library","Manage parameter presets");
   manager.onclick=()=>browse(manager);
-  const save=button("",()=>saveState(save,build,current(),()=>fields,load),"szsp-save-btn");
+  const save=button("",()=>saveState(save,build,current(),()=>fields,load,false,node),"szsp-save-btn");
   save.innerHTML=SAVE_ICON_SVG+"<span>Save state</span>";
   bar.append(preset,save,manager);
   const nav=element("div","szvp-state-line");
@@ -60,9 +63,21 @@ export function mountParameters(node) {
   nav.append(button("‹",()=>cycle(-1)),selector,button("›",()=>cycle(1)),reset,clear);
   const rows=element("div","szvp-fields");
   const note=element("small","szvp-notice");
-  root.append(bar,nav,rows,note);
+  const routing=element("div","szvp-state-line");
+  const modeBar=element("div","");
+  const linkWarning=element("small","szvp-notice");
+  linkWarning.hidden=true;
+  root.append(bar,nav,rows,note,routing,modeBar,linkWarning);
+  const refreshLinks=bindParameterLinks(node,()=>({layout,build,index,fields,select:i=>{index=i;}}),
+    ()=>{persist();paint();node.graph?.change?.();},
+    message=>{
+      if(linkWarning.textContent===message)return;
+      linkWarning.textContent=linkWarning.title=message;
+      linkWarning.hidden=!message;
+      fit();
+    });
   const ui=node.addDOMWidget("sz_value_ui","div",root,{serialize:false,hideOnZoom:false});
-  const height=()=>38+extraHeight+(build?32:0)+fields.length*28+(note.hidden?0:22);
+  const height=()=>38+extraHeight+(build?32:0)+fields.length*28+(note.hidden?0:22)+(linkWarning.hidden?0:22);
   if (ui) {
     ui.serialize=false;
     ui.options={...ui.options,serialize:false,hideInPanel:true,getMinHeight:height};
@@ -88,6 +103,7 @@ export function mountParameters(node) {
     // State snapshots travel with workflows. The execution payload only contains live values.
     node.properties.szParameterLayout=layout;
     node.properties.szParameterPreset=build?{build,index}:null;
+    refreshLinks();
     node.setDirtyCanvas(true,true);
   }
 
@@ -139,8 +155,25 @@ export function mountParameters(node) {
     build?.states.forEach((s,i)=>selector.add(new Option(s.name,String(i),false,i===index)));
     rows.replaceChildren();
     const groups=layout.custom??initialGroups(fields);
+    const setMode=(owner,preset,i)=>linkModeControl(owner,preset,i,()=>{
+      persist();paint();node.graph?.change?.();
+    });
+    const loaders=getConnectedLoraLoaders(node);
+    routing.replaceChildren();
+    routing.hidden=loaders.length<2;
+    if(!routing.hidden){
+      const target=element("select","szsp-popup-input");
+      target.add(new Option("Choose LoRA target…",""));
+      for(const l of loaders)target.add(new Option((l.title||"Loader")+" #"+l.id,String(l.id)));
+      target.value=String(targetLoader(node)?.id??"");
+      target.onchange=()=>{node.setProperty("sz_lora_target",target.value);refreshLinks();node.graph?.change?.();};
+      routing.append(element("small","","Linked LoRAs"),target);
+    }
+    const showMode=build?.states.some(s=>s.linkedLoras?.length);
+    modeBar.replaceChildren();
+    if(showMode)modeBar.append(setMode(layout,build,index));
     const size=groupEditor(rows,{
-      fields,groups,
+      fields,groups,node,linkMode:setMode,
       locked:f=>layout.locked.includes(f.id),
       toggleLock:f=>{
         layout.locked=layout.locked.includes(f.id)?layout.locked.filter(id=>id!==f.id):[...layout.locked,f.id];
@@ -151,7 +184,7 @@ export function mountParameters(node) {
       change:()=>{persist();updateStatus();},
       refresh:(render=true)=>{layout.custom=groups;persist();if(render)paint();node.graph?.change?.();}
     });
-    extraHeight=size-fields.length*28;
+    extraHeight=size-fields.length*28+(routing.hidden?0:34)+(showMode?36:0);
     fit();
   }
   function fit(){
@@ -281,6 +314,8 @@ export function mountParameters(node) {
     if (Array.isArray(info?.widgets_values)) info.widgets_values[0]=data.value;
     return result;
   };
+
+  if(node.addInput)bindStackInputs(node);
 
   // Expose one spare socket until all backend return positions are used.
   while (node.outputs?.length>1) node.removeOutput(node.outputs.length-1);

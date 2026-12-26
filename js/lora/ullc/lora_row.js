@@ -21,7 +21,7 @@ export function bindRowDragCursor(list, isDragging) {
   list.addEventListener("dragover", showMove);
 }
 
-export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, showClipStrength, onDragStart, onDragOver, onDrop, onDragEnd, onPriorityChange, currentPriority }) {
+export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, showClipStrength, onDragStart, onDragOver, onDrop, onDragEnd, onPriorityChange, currentPriority, readOnly=false }) {
   const row = document.createElement("div");
   row.className = rowClassName(entry);
   if (entry.szLink) {
@@ -325,7 +325,11 @@ export function makeRow(entry, { onChange, onRemove, onReplace, onInfoToolkit, s
   if (clipStrength) row.appendChild(clipStrength);
   row.appendChild(infoToolkit);
 
-  row.appendChild(remove);
+  if(readOnly){
+    for(const control of [dragHandle,priority,toggle,name,modelStrength,clipStrength])if(control)control.inert=true;
+    dragHandle.draggable=false;
+    row.title ||= "Inherited LoRA · Customize to edit";
+  }else row.appendChild(remove);
 
   return row;
 }

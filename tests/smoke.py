@@ -245,6 +245,18 @@ def check_encoder_metadata(pack, nodes, image):
     expected = deepcopy(prompt)
     expected["2"]["inputs"]["text"] = "portrait, apple, garden"
     expected["3"]["inputs"]["text"] = "snow"
+    from sz_toolkit.modules.saver.ais.prompt_metadata import shot_metadata
+    shot = {"workflow": {"nodes": [
+        {"id": i, "type": "CLIPTextEncode", "widgets_values": [""],
+         "inputs": [{"name": "text", "link": i+10}]} for i in (2, 3, 8)
+    ], "links": [[12, 4, 0, 2, 1, "STRING"]]}}
+    api_graph, saved = shot_metadata(prompt, shot, "9", execution)
+    assert api_graph == expected
+    assert [n["widgets_values"][0] for n in saved["workflow"]["nodes"]] == ["portrait, apple, garden", "snow", ""]
+    assert all(n["widgets_values"] == [""] for n in shot["workflow"]["nodes"])
+    assert saved["workflow"]["links"] == shot["workflow"]["links"]
+    assert saved["workflow"]["nodes"][0]["inputs"][0]["link"] == 12
+    assert shot_metadata(api_graph, saved, "9") == (api_graph, saved)
     for iterate in (False, True):
         result = saver.save_images(image, filename_pattern="linked", prompt=prompt,
                                    extra_pnginfo=extra, execution_list=execution,

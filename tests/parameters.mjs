@@ -27,7 +27,8 @@ class El extends EventTarget {
 let popup;
 globalThis.document={createElement:()=>new El(),getElementById:()=>true};
 globalThis.Option=class {constructor(title,value){this.title=title;this.value=value;}};
-globalThis.dialog=opts=>{popup=new El();opts.render(popup,{close(){}});};
+let lastPopup;
+globalThis.dialog=opts=>{lastPopup=opts;popup=new El();opts.render(popup,{close(){}});};
 let saved;
 const requests=[];
 globalThis.fetch=async (path,opts)=>{
@@ -350,7 +351,14 @@ console.log("Parameters, locks, shared wires, group DnD, size pairs, queued seed
   assert.equal(matching([seed],{fields:[{id:"s",type:"INT",value:0}]},()=>false)[0].mode,"randomize");
   assert.equal(matching([seed],{fields:[{...seed,value:101}]},()=>false).length,0);
   const card=editor().children[2];
+  const inside=selector=>selector===".szp-window"||selector===".sz-dialog-root";
+  const [loadButton,saveButton]=card.children[1].children;
+  loadButton.closest=saveButton.closest=inside;
+  loadButton.onclick();
+  await flush();
+  assert.ok(lastPopup.nested&&lastPopup.blocking&&lastPopup.dismissOutside);
   card.children[1].children[1].onclick();
+  assert.ok(lastPopup.nested&&lastPopup.blocking);
   popup.children[1].value="Group size";
   popup.children.at(-1).onclick();
   await flush();
@@ -359,4 +367,45 @@ console.log("Parameters, locks, shared wires, group DnD, size pairs, queued seed
   assert.deepEqual(fields(),wires);
   assertWires();
   console.log("Custom groups, size moves, workflow restore, group save and state isolation passed");
+  globalThis.confirm=()=>true;
+  editor().children[2].children[0].children.at(-1).onclick();
+  const create=editor().children.at(-1).children[0].children.at(-1);
+  assert.equal(create.textContent,"+ Create group");
+  create.onclick();
+  assert.deepEqual(node.properties.szParameterLayout.custom.at(-1).ids,dims.map(f=>f.id));
+  assert.deepEqual(fields(),wires);
+  assertWires();
+}
+
+{
+  const {bindParameterLinks}=await import("../js/tools/vp/state_links.js");
+  const {registerLinks}=await import("../js/core/dependencies.js");
+  const {notifyConnections}=await import("../js/core/connections.js");
+  const {reconcile}=await import("../js/core/lora_links.js");
+  const graph={nodes:[]};
+  const widget={name:"loras_data",value:"[]"};
+  const loader={graph,id:2,type:"SZLoRALoader",widgets:[widget]};
+  const manager={graph,id:3,type:"SZValuePresets",properties:{},getInputNode:()=>loader,
+    inputs:[{name:"lora_stack",type:"SZ_LORA_STACK",link:7}]};
+  graph.nodes.push(loader,manager);
+  registerLinks(loader,{models:()=>[{filename:"Turbo"}],apply(req){
+    const next=JSON.stringify(reconcile(JSON.parse(widget.value),req));
+    if(widget.value!==next){widget.value=next;notifyConnections(loader);}
+  }});
+  const field={id:"steps",type:"INT",name:"steps",value:20,min:1,max:50,targets:[{id:1,label:"Sampler"}]};
+  const build={name:"Speed",states:[20,10].map((value,i)=>({name:String(value),fields:[{...field,value}],
+    linkedLoras:i?[{lora:"Turbo"}]:[]}))};
+  const data={build,index:0,fields:[field],layout:{locked:[],loraMode:"both"},select(i){this.index=i;}};
+  const refresh=bindParameterLinks(manager,()=>data,()=>{},()=>{});
+  await flush();
+  widget.value=JSON.stringify([{lora:"Turbo"}]);
+  notifyConnections(loader);await flush();
+  assert.equal(field.value,10);
+  assert.equal(data.index,1);
+  widget.value="[]";notifyConnections(loader);await flush();
+  assert.equal(field.value,20);
+  data.index=1;refresh();await flush();
+  assert.equal(JSON.parse(widget.value)[0].lora,"Turbo");
+  data.index=0;refresh();await flush();
+  assert.deepEqual(JSON.parse(widget.value),[]);
 }

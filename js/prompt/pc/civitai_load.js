@@ -65,8 +65,8 @@ export function triggerLink(model, entries, models) {
   }};
 }
 
-export function openCivitaiLoadPopup({ node, anchor, onApply, group, onConnect }) {
-  const sources = connectedStacks(node);
+export function openCivitaiLoadPopup({ node, anchor, onApply, group, onConnect, getStacks = connectedStacks }) {
+  const sources = getStacks(node);
   let active = sources.length > 0;
   let models = [], groups = resolveStacks(sources, models);
   let folder = "", error = "", loading = true, refresh, unsubscribe;
@@ -112,7 +112,7 @@ export function openCivitaiLoadPopup({ node, anchor, onApply, group, onConnect }
         if (!loaders.length) return;
         const target = targetLoader(node, loaders) || loaders.find(l => String(l.id) === selectedTarget);
         if (!target) return { loaders };
-        const entries = connectedStacks(node, true).find(s => s.id === target.id)?.entries || [];
+        const entries = getStacks(node, true).find(s => s.id === target.id)?.entries || [];
         const match = triggerLink(model, entries, models);
         const existing = group.linkedLoras?.find(match.same);
         return { loaders, target, ...match, existing };
@@ -298,11 +298,11 @@ export function openCivitaiLoadPopup({ node, anchor, onApply, group, onConnect }
         loading = false;
         error = data.error || "";
         models = data.models || [];
-        groups = resolveStacks(connectedStacks(node), models);
+        groups = resolveStacks(getStacks(node), models);
         render(true);
       };
       if (node) unsubscribe = subscribe(node, () => {
-        const next = connectedStacks(node);
+        const next = getStacks(node);
         activeTab.disabled = !next.length;
         if (!next.length) active = false;
         groups = resolveStacks(next, models);

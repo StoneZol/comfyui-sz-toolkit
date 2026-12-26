@@ -17,6 +17,7 @@ from server import PromptServer
 from ...core.storage import data_dir
 from ..saver.ais.encode import FORMATS, encode_uint8_hwc
 from ..saver.ais.naming import apply_filename_pattern
+from ..saver.ais.prompt_metadata import shot_metadata, shot_parameters
 
 _lock = threading.Lock()
 _work = ".sz-production"
@@ -142,6 +143,16 @@ def _export(src, body):
                     extra[key] = json.loads(value)
                 except ValueError:
                     pass
+        # Older staged takes contain resolved API text but blank workflow widgets.
+        if opts["metadata"] and isinstance(prompt, dict):
+            for key, node in prompt.items():
+                if node.get("class_type") == "SZBatchSaver" and node.get("_meta", {}).get("sz_job"):
+                    prompt, extra = shot_metadata(prompt, extra, key)
+                    if fmt == "png":
+                        parameters = shot_parameters(prompt, key, img.width, img.height)
+                        if parameters:
+                            extra["parameters"] = parameters
+                    break
         prefix = apply_filename_pattern(pattern, prompt=prompt, width=img.width, height=img.height,
             counter=counter, batch_index=counter-1, batch_size=int(body["total"]), image_format=fmt)
         if not re.search(r"{counter[:}]", pattern, re.I):
@@ -298,10 +309,15 @@ def _thumbnail(query):
     return dest
 
 
+# Decoding a full-size PNG for every visible card at once can exhaust RAM.
+_thumbnail_slots = asyncio.Semaphore(2)
+
+
 @PromptServer.instance.routes.get("/sz_toolkit/production/thumb")
 async def thumbnail(request):
     try:
-        path = await asyncio.to_thread(_thumbnail, dict(request.query))
+        async with _thumbnail_slots:
+            path = await asyncio.to_thread(_thumbnail, dict(request.query))
         return web.FileResponse(path)
     except Exception:
         raise web.HTTPNotFound()

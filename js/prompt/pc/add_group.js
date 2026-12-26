@@ -1,6 +1,37 @@
 import { listCategories } from "./api.js";
 import { openPopup } from "./popup.js";
 import { shelfChildren } from "./shelf_paths.js";
+import { EXTERNAL_TITLE, EXTERNAL_GROUP_ID, isExternalGroup } from "./external.js";
+
+export function groupTitleError(groups, title, exceptId) {
+    const name = (title || "").trim();
+    if (!name) return "Name is required";
+    if (
+        name === EXTERNAL_TITLE ||
+        name === EXTERNAL_GROUP_ID
+    ) {
+        return "Name reserved for External";
+    }
+    const key = name.toLowerCase();
+    const taken = groups.some(
+        (group) =>
+            group.id !== exceptId &&
+            !isExternalGroup(group) &&
+            (group.title || "").trim().toLowerCase() ===
+                key,
+    );
+    if (taken) return "Name already used";
+    return "";
+}
+
+export function openPairSlot(anchor, groups, onSubmit, nested = false) {
+  return openAddGroupPopup({
+    anchor, nested, title: "Add pair",
+    existingTitles: groups.map(g => g.title),
+    validate: value => groupTitleError(groups, value),
+    onSubmit,
+  });
+}
 
 /**
  * Name a new group/pair slot: free text + shelves that already have saved pairs.

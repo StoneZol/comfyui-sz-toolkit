@@ -167,6 +167,7 @@ registerNode(config.node_class, {
       const container = document.createElement("div");
       container.className = "szfll-container";
       node.szpHost = container;
+      node.szpNativeFields = dataWidget ? [dataWidget] : [];
       container.style.boxSizing = "border-box";
 
       const headerRow = document.createElement("div");
@@ -830,6 +831,7 @@ registerNode(config.node_class, {
       // display fields only if something changed — then one re-render.
       // Subsequent Comfy loads paint instantly from loras_data (no flicker).
       refreshLinks = registerLinks(node, {
+        entries: () => entries,
         models: getCachedCivitaiModels,
         exists: path => !isLoraMissing(path),
         apply(requests) {
