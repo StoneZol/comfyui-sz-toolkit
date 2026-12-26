@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import threading
 import time
+from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 import folder_paths
@@ -200,17 +201,31 @@ def scan_category(kind, names, folder, filename, known, verify):
 
 
 async def download(session, url, headers=None):
-    async with session.get(url, headers=headers, allow_redirects=False) as response:
-        if response.status == 404:
-            return None
-        if response.status != 200:
-            raise RuntimeError(f"HTTP {response.status}")
-        raw = bytearray()
-        async for part in response.content.iter_chunked(65536):
-            if len(raw) + len(part) > covers.LIMIT:
-                raise ValueError("Response too large")
-            raw.extend(part)
-        return bytes(raw)
+    media = headers is None and covers.media_url(url)
+    for hop in range(4):
+        async with session.get(url, headers=headers, allow_redirects=False) as response:
+            if media:
+                log.info("[SZ Models] Preview %r host=%s HTTP %d type=%s bytes=%s",
+                         status.get("current", ""), urlsplit(url).hostname, response.status,
+                         response.content_type, response.content_length)
+                if response.status in (301, 302, 303, 307, 308):
+                    location = response.headers.get("Location")
+                    if not location or hop == 3:
+                        raise ValueError("Invalid preview redirect")
+                    url = urljoin(url, location)
+                    if not covers.media_url(url):
+                        raise ValueError("Blocked preview redirect")
+                    continue
+            if response.status == 404:
+                return None
+            if response.status != 200:
+                raise RuntimeError(f"HTTP {response.status}")
+            raw = bytearray()
+            async for part in response.content.iter_chunked(65536):
+                if len(raw) + len(part) > covers.LIMIT:
+                    raise ValueError("Response too large")
+                raw.extend(part)
+            return bytes(raw)
 
 
 async def refresh_description(session, version, headers):
@@ -255,7 +270,10 @@ async def remote_file(session, sha, refresh):
                            WHERE sha=?""", (sha,)).fetchone()
     if not row or (row["cover"] and (not refresh or row["origin"] != "remote")):
         return
-    for url in covers.candidates(json.loads(row["images"])):
+    images = json.loads(row["images"])
+    candidates = list(covers.candidates(images))
+    log.info("[SZ Models] Preview %r candidates=%d/%d", status.get("current", ""), len(candidates), len(images))
+    for url in candidates:
         if cancel.is_set():
             return
         try:
@@ -264,6 +282,9 @@ async def remote_file(session, sha, refresh):
                 status["covers"] += 1
                 return
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, RuntimeError) as err:
+            reason = str(err) if str(err) in ("Blocked preview redirect", "Invalid preview redirect",
+                "Response too large", "Not a readable static image", "Choose a static image under 24 megapixels") else type(err).__name__
+            log.warning("[SZ Models] Preview %r failed (%s)", status.get("current", ""), reason)
             if str(err) == "HTTP 429":
                 raise
             continue

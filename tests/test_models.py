@@ -126,6 +126,39 @@ with tempfile.TemporaryDirectory() as temp:
     sync.scan("loras",folder="one")
     assert sync.status["reused"]==1 and len(catalog.listing("loras")["models"])==2
     assert sync.installed("loras","one","")=={hashes[0]:names[0]}
+    async def preview_redirects():
+        origin="https://image.civitai.com/example.jpeg"
+        target="https://blobs-b2.civitai.com/example.png?sig=private"
+        class Response:
+            def __init__(self,code,location=""):
+                self.status=code
+                self.content_type="image/png"
+                self.content_length=4
+                self.headers={"Location":location}
+                self.content=self
+            async def __aenter__(self): return self
+            async def __aexit__(self,*args): pass
+            async def iter_chunked(self,n): yield b"test"
+        from unittest.mock import Mock
+        session=Mock()
+        session.get.side_effect=[Response(301,target),Response(200)]
+        test=unittest.TestCase()
+        with test.assertLogs("SZ.Models",level="INFO") as logs:
+            assert await sync.download(session,origin)==b"test"
+        assert "private" not in str(logs.output) and "HTTP 301" in str(logs.output)
+        session.get.assert_called_with(target,headers=None,allow_redirects=False)
+        for bad in ("http://image.civitai.com/x","https://blobs-b2.civitai.com.invalid/x",
+                    "https://user@image.civitai.com/x","https://image.civitai.com:8000/x","//localhost/x"):
+            session.get.side_effect=[Response(302,bad)]
+            with test.assertRaises(ValueError):
+                await sync.download(session,origin)
+        session.get.side_effect=[Response(301,target)]
+        with test.assertRaises(RuntimeError):
+            await sync.download(session,"https://civitai.com/api/v1/models/2",{"Authorization":"Bearer fake"})
+        session.get.side_effect=[Response(307,origin)]*4
+        with test.assertRaises(ValueError):
+            await sync.download(session,origin)
+    asyncio.run(preview_redirects())
     urls=[]
     async def fake(session,url,headers=None):
         urls.append(url)

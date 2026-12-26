@@ -16,19 +16,24 @@ LIMIT = 16 * 1024 * 1024
 EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".preview.png", ".preview.jpg", ".preview.webp")
 
 
+def media_url(url):
+    try:
+        u = urlsplit(url)
+        return (u.scheme == "https" and u.hostname in ("image.civitai.com", "image.civitai.red", "blobs-b2.civitai.com")
+                and u.username is None and u.password is None and u.port in (None, 443))
+    except ValueError:
+        return False
+
+
 def candidates(images):
     def rank(img):
         return 0 if img.get("nsfwLevel") == 1 or img.get("nsfw") == "None" else 1
 
     for img in sorted(images, key=rank):
         url = img.get("url") or ""
-        try:
-            u = urlsplit(url)
-            if (u.scheme != "https" or u.hostname not in ("image.civitai.com", "image.civitai.red")
-                    or u.username or u.password or u.port not in (443, None)):
-                continue
-        except ValueError:
+        if not media_url(url):
             continue
+        u = urlsplit(url)
         if str(img.get("type") or "image").lower() != "image":
             continue
         if Path(u.path).suffix.lower() in (".gif", ".mp4", ".webm", ".mov", ".m4v"):
