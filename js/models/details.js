@@ -46,7 +46,7 @@ function descriptions(body,sections) {
   select(0);
 }
 
-export function tagPicker(body,tags) {
+export function tagPicker(body,tags,createTrigger) {
   if(!tags.length) {
     body.append(el("div","szm-muted","No training tag frequencies in this file."));
     return;
@@ -61,7 +61,10 @@ export function tagPicker(body,tags) {
   const selected=copy(()=>[...picked].join(", "),"Copy selected");
   const clear=button("Clear",()=>{picked.clear(); paint();});
   actions.append(count,selected,copy(()=>tags.map(([word])=>word).join(", "),"Copy all"),clear);
+  const create=createTrigger && button("+ My trigger",()=>createTrigger([...picked].join(", ")));
+  if(create) actions.append(create);
   function update() {
+    if(create) create.disabled=!picked.size;
     count.textContent=picked.size+" / "+tags.length;
     clear.disabled=selected.disabled=!picked.size;
   }
@@ -118,24 +121,39 @@ export async function readTrainingTags(kind,sha,filename,rescan) {
   }
 }
 
-function showTags(kind,sha,filename,rescan) {
+export function showTriggerTags(model) {
+  styles();
+  const rescan = async () => {
+    Object.assign(model, await rescanFile("loras",model.filename));
+    changed();
+    return model;
+  };
+  showTags("loras",model.hash,model.filename,rescan,
+    text => editUserGroups(model, undefined, text));
+}
+
+function showTags(kind,sha,filename,rescan,createTrigger) {
   openDialog({module:"Models",title:"Training tags",width:720,nested:true,
-    render(body) {
+    render(body,dialog) {
       body.classList.add("szm-detail");
       const status=el("div","szm-muted","Reading training metadata…");
       body.append(status);
-      readTrainingTags(kind,sha,filename,()=>{
+      const load = async () => readTrainingTags(kind,sha || (await rescan()).hash,filename,()=>{
         status.textContent="File changed. Rescanning locally…";
         return rescan();
-      }).then(({tags})=>{
+      });
+      load().then(({tags})=>{
         body.replaceChildren();
-        tagPicker(body,tags);
+        tagPicker(body,tags,createTrigger && (text=>{
+          dialog.close();
+          createTrigger(text);
+        }));
       }).catch(e=>{status.textContent=e.message;});
     }
   });
 }
 
-export function editUserGroups(model, onSaved) {
+export function editUserGroups(model, onSaved, initial = "") {
   styles();
   const previous = model.user_groups || [];
   openDialog({module:"Models", title:"My triggers", width:510, nested:true,
@@ -144,7 +162,7 @@ export function editUserGroups(model, onSaved) {
       bindManagerWheel(body);
       const input = el("textarea","");
       input.rows = Math.min(12, Math.max(5, previous.length + 2));
-      input.value = previous.join("\n") + (previous.length ? "\n" : "");
+      input.value = previous.join("\n") + (previous.length ? "\n" : "") + initial;
       input.placeholder = "green hair, golden eyes\nmaid dress, white apron";
       input.setAttribute("aria-label","My trigger groups");
       import("../prompt/pc/autocomplete.js").then(({bindPromptAutocomplete}) => {

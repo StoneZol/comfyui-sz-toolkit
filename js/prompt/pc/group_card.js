@@ -312,6 +312,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       hidePromptTip();
       hidePairPreviewTip();
       group.loadedTitle = "";
+      delete group.triggerLinked;
       group.loadedCategory = "";
       group.loadedDescription = "";
       clearLoadedPreviewMeta(group);
@@ -388,7 +389,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       const name = (group.loadedTitle || "").trim();
       const notes = (group.loadedDescription || "").trim();
       const loaded = Boolean(name);
-      card.classList.toggle("szpc-linked", loaded && !!group.linkedLoras?.length);
+      card.classList.toggle("szpc-linked", (loaded || group.triggerLinked) && !!group.linkedLoras?.length);
       browseNav.hidden = true;
       startBtn.hidden = loaded;
       loadedInfo.hidden = !loaded;
@@ -428,7 +429,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       const hasText = group.positiveMuted?.length || group.negativeMuted?.length ||
         Boolean((group.positive || "").trim()) ||
         Boolean((group.negative || "").trim()) ||
-        Boolean((group.loadedTitle || "").trim());
+        Boolean(group.triggerLinked || (group.loadedTitle || "").trim());
       if (!hasText) return;
       confirmClearPair({
         anchor: clearPairBtn,
@@ -436,6 +437,7 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
           group.positive = "";
           group.negative = "";
           group.loadedTitle = "";
+          delete group.triggerLinked;
           group.loadedCategory = "";
           group.loadedDescription = "";
           clearLoadedPreviewMeta(group);
@@ -483,9 +485,11 @@ export function makeGroupCard(group, { index = 0, onChange, onRemove, onPrompt, 
       if (external) return;
       (key === "positive" ? pos : neg)?.replace(value, keepMuted);
     },
+    refreshLinkBadge() { paintLoaded(); },
     setLoadedTitle(value, category = "", meta = null) {
       if (external) return;
       group.loadedTitle = (value || "").trim();
+      delete group.triggerLinked;
       if (arguments.length > 1) group.loadedCategory = (category || "").trim();
       if (meta && typeof meta === "object") {
         writeLoadedPreviewMeta(group, {

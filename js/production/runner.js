@@ -59,7 +59,7 @@ export function prepare(producer,p,scene,output) {
     for(const n of graphNodes(producer)) {
       if(kind(n)!=="SZPromptManager"||!output[n.id]||targetLoader(n,getConnectedLoraLoaders(n))!==target) continue;
       for(const g of groups(output[n.id].inputs.blocks_data)) {
-        if(g.loadedTitle) for(const link of g.linkedLoras??[]) requests.push({link,owner:n.id+"/"+g.id,enabled:g.enabled!==false});
+        if(g.loadedTitle||g.triggerLinked) for(const link of g.linkedLoras??[]) requests.push({link,owner:n.id+"/"+g.id,enabled:g.enabled!==false});
       }
     }
     data.loras_data=serializeLorasData(reconcile(parseLorasData(data.loras_data).entries,requests));

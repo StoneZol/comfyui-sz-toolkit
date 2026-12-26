@@ -21,7 +21,7 @@ function reconcileGraph(graph) {
     else managers.push([node,provider]);
   }
   for (const [manager, provider] of managers) {
-    const groups = provider.groups().filter(g => g.loadedTitle &&
+    const groups = provider.groups().filter(g => (g.loadedTitle || g.triggerLinked) &&
       Array.isArray(g.linkedLoras) && g.linkedLoras.length);
     const warnings = new Set();
     const running = manager.mode !== 2 && manager.mode !== 4;
@@ -35,7 +35,7 @@ function reconcileGraph(graph) {
         const index = models && indexModels(models);
         for (const group of groups) {
           const enabled = running && group.enabled !== false;
-          const owner = (manager.title || "Prompt Manager") + " #" + manager.id + " · " + group.loadedTitle;
+          const owner = (manager.title || "Prompt Manager") + " #" + manager.id + " · " + (group.loadedTitle || group.title || "Triggers");
           for (const item of group.linkedLoras) {
             if (!item || typeof item.lora !== "string") continue;
             const model = index && resolveLink(item, index);

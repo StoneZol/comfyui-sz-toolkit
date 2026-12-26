@@ -22,7 +22,7 @@ export function getConnectedLoraLoaders(node) {
   return groups;
 }
 
-export function connectedStacks(node) {
+export function connectedStacks(node, includeInactive = false) {
   return getConnectedLoraLoaders(node).map(source => {
     const raw = source.widgets?.find(w => w.name === "loras_data")?.value;
     const { entries } = parseLorasData(raw);
@@ -30,7 +30,7 @@ export function connectedStacks(node) {
     const active = entries.filter(e => e?.lora && e.enabled !== false &&
       (Number(e.strengthModel ?? e.strength ?? 1) !== 0 ||
        (clip && Number(e.strengthClip ?? e.strength ?? 1) !== 0)));
-    return { id: source.id, title: source.title || "SZ LoRA Loader", entries: active };
+    return { id: source.id, title: source.title || "SZ LoRA Loader", entries: includeInactive ? entries.filter(e => e?.lora) : active };
   });
 }
 

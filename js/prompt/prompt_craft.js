@@ -835,7 +835,7 @@ registerNode(config.node_class, {
 
             let linkState = "";
             function persist() {
-                for (const group of groups) if (!group.loadedTitle) delete group.linkedLoras;
+                for (const group of groups) if (!group.loadedTitle && !group.triggerLinked) delete group.linkedLoras;
                 const state = JSON.stringify(groups.filter(g => g.linkedLoras?.length)
                     .map(g => [g.id, g.enabled, g.loadedTitle, g.linkedLoras]));
                 if (state !== linkState) {
@@ -1304,6 +1304,7 @@ registerNode(config.node_class, {
                                             preset.negative,
                                         ]);
                                     // Cell is a mix — clear Loaded chip so Save isn't tied to one pair.
+                                    delete group.triggerLinked;
                                     group.loadedTitle = "";
                                     group.loadedCategory =
                                         "";
@@ -1338,11 +1339,13 @@ registerNode(config.node_class, {
                             });
                         },
                         onCivitaiLoad: (anchor) => {
-                            openCivitaiLoadPopup({ node, anchor,
+                            openCivitaiLoadPopup({ node, anchor, group,
+                                onConnect: () => { card.refreshLinkBadge(); persist(); refreshLinks(); },
                                 onApply: (text, mode) => {
                                     group.positive = applyTriggerText(group.positive, text, mode, () => {
                                         group.loadedDescription = "";
                                         card.setLoadedTitle("", "");
+                                        group.linkedLoras = [];
                                     });
                                     card.setField("positive", group.positive, mode === "append");
                                     writeShadow(
@@ -1474,6 +1477,7 @@ registerNode(config.node_class, {
                     positiveCollapsed: source.positiveCollapsed,
                     negativeCollapsed: source.negativeCollapsed,
                     linkedLoras: source.linkedLoras?.slice(),
+                    triggerLinked: source.triggerLinked,
                     positiveMuted: source.positiveMuted?.slice(),
                     negativeMuted: source.negativeMuted?.slice(),
                     loadedTitle: (
@@ -1787,6 +1791,7 @@ registerNode(config.node_class, {
                     group.negative = "";
                     delete group.positiveMuted;
                     delete group.negativeMuted;
+                    delete group.triggerLinked;
                     group.loadedTitle = "";
                     group.loadedCategory = "";
                     group.loadedDescription = "";

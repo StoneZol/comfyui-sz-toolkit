@@ -13,6 +13,20 @@ Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager.
 - Use **+ My triggers** in Triggers or any LoRA details card. Enter one combination per line, keeping commas inside the combination. **Save triggers** stores the groups locally for that file hash. To remove a group, delete its line and save. These groups remain searchable alongside author triggers after sync.
 - If the button is hidden, enable **Show Triggers button for LoRA stacks and SZ Models** in Prompt Manager settings.
 
+### Connect from a trigger card
+
+In the Prompt Manager node, open **Triggers → All LoRAs** and click a model name. With an active SZ LoRA Loader wired and linked LoRAs enabled, click **+ Connect LoRA** to link the file to this pair. If several loaders are wired, the manager uses its **Linked LoRAs target**. Pick a target if prompted. The choice applies to the whole manager.
+
+**Enable LoRA** reuses a disabled row’s weights. **Connected** leaves an active row untouched. In **Save pair**, check **Linked LoRAs** and remove any unwanted link with **×** before saving.
+
+For one-click use, enable **Settings → SZ Toolkit → Prompt Manager → Automatically connect LoRA when applying triggers**. This option starts off. It also works with the single-group **+** shortcut.
+
+### Create a trigger from training tags
+
+When a model has no author triggers, open **Training tags** on its card. The numbers show how often each tag appeared in training metadata. They are a starting point for experimenting. Some files have no tag frequencies.
+
+Select tags, click **+ My trigger**, edit the combined line and choose **Save triggers**. The new group appears under **My triggers** for that model. You can also type a group directly with **+ My triggers** or **Edit mine**.
+
 ## Linked LoRAs
 
 1. Connect the loader's **LORA_STACK** to the Prompt Manager. With multiple active loaders, choose **Linked LoRAs target** in the manager's gear menu.
@@ -22,7 +36,7 @@ Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager.
 
 **Settings → SZ Toolkit → Prompt Manager → Apply linked LoRAs from prompt pairs** controls automatic stack management. Links are optional. Missing files produce a warning. A catalog hash can recover moved files after Smart Sync. Without a hash, keep the same relative path.
 
-Use **Load** to bind a pair. **Append** from another saved pair mixes text and clears the previous pair binding. In **Triggers**, **Append** keeps the loaded pair chip. **Replace** clears it and releases the pair’s linked LoRAs. The frontend writes the resulting stack into the workflow. Headless API calls use the supplied stack as saved.
+Use **Load** to bind a pair. **Append** from another saved pair mixes text and clears the previous pair binding. In **Triggers**, **Append** keeps the loaded pair chip. **Replace** clears it and releases the previous links. A LoRA connected for the new trigger stays attached to the new text. The frontend writes the resulting stack into the workflow. Headless API calls use the supplied stack as saved.
 
 ---
 

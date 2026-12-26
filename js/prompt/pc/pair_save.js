@@ -253,6 +253,7 @@ export function openSavePairPopup({ anchor, promptNode, group, onSaved, nested =
             hasPreview = Boolean(previewResult.hasPreview);
           }
           Object.assign(group, saved);
+          delete group.triggerLinked;
           group.linkedLoras = linkedLoras;
           group.loadedTitle = name;
           group.loadedCategory = shelf;

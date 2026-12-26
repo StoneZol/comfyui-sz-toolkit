@@ -113,7 +113,7 @@ function prompts(box,n,spec,redraw,dirty,p,global,sceneTarget) {
       reset.hidden=!own;
     }
     function commit(){
-      if(!draft.loadedTitle)draft.linkedLoras=[];
+      if(!draft.loadedTitle&&!draft.triggerLinked)draft.linkedLoras=[];
       local().groups[g.id]=draft;
       sync();
       dirty();
