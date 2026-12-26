@@ -1,44 +1,79 @@
+import {api} from "../../../scripts/api.js";
 import {button,el} from "./ui.js";
-import {modelFrame} from "../models/library.js";
-import {displayFieldsFromEntry,displayFieldsFromMeta,getCachedLoraMeta,openLoraDetails} from "../lora/ullc/civitai_toolkit_info.js";
+import {row,note,input} from "./editor.js";
+import {match} from "../models/library.js";
+import {openLoraDetails} from "../lora/ullc/civitai_toolkit_info.js";
+import {search as findLoras,recall} from "./assistant_core.js";
 
-export function keepCard(entry,d,onChange) {
-  const path=entry.lora;
-  const id=JSON.stringify([d.loader,path]);
-  const meta=getCachedLoraMeta(path);
-  const saved=displayFieldsFromEntry(entry), live=displayFieldsFromMeta(meta);
-  const name=live.civitaiName||saved.civitaiName||path.split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt)$/i,"").replaceAll("_"," ");
-  const base=live.baseModel||saved.baseModel;
-  const card=el("div","assistant-lora");
-  const open=()=>openLoraDetails(path);
-  const details=button("",open,"lora-details");
-  details.title=path;
-  details.setAttribute("aria-label","View details for "+name);
-  const frame=modelFrame(live.coverPath||saved.coverPath);
-  const caption=el("span","lora-caption");
-  caption.append(el("strong","",name));
-  const subtitle=[base,meta?.version_name].filter(Boolean).join(" · ");
-  if(subtitle)caption.append(el("small","",subtitle));
-  details.append(frame,caption);
-  const info=button("Info",open);
-  info.title="Open SZ Models details";
-  const toggle=button("",()=>{
-    if(d.keep.has(id))d.keep.delete(id);else d.keep.add(id);
-    paint();
-    onChange?.();
-  },"lora-pin");
-  function paint(){
-    const locked=d.keep.has(id);
-    card.dataset.locked=String(locked);
-    toggle.setAttribute("aria-pressed",String(locked));
-    toggle.setAttribute("aria-label","Always use "+name);
-    toggle.title=locked?"Use in every scene. Click to let the assistant decide.":"Let the assistant decide. Click to use in every scene.";
-    const icon=el("span","szp-icon");
-    icon.setAttribute("aria-hidden","true");
-    icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0'+(locked?'v3':'')+'M12 14v4"/></svg>';
-    toggle.replaceChildren(icon,locked?"Always use":"Auto");
+export function pickLoras(chooser,models,select,{query="",matches=[],initial=[],action="Use selected",skip="Back"}={}){
+  const selected=new Map(),buttons=new Map();
+  for(const record of initial){
+    const hit=recall(models,record);
+    if(hit)selected.set(hit.id,hit);
   }
-  paint();
-  card.append(details,toggle,info);
-  return card;
+  const chips=el("div","row lora-choices");
+  const apply=button(action,()=>select([...selected.values()]),"primary");
+  function update(){
+    apply.disabled=!!query&&!selected.size;
+    chips.replaceChildren();
+    for(const [id,hit] of selected){
+      const chip=button(hit.name+" ×",()=>{selected.delete(id);update();});
+      chip.title=models[Number(id.slice(1))].filename;
+      chips.append(chip);
+    }
+    chips.hidden=!selected.size;
+    for(const [id,b] of buttons)b.setAttribute("aria-pressed",String(selected.has(id)));
+  }
+  const results=el("div","assistant-grid");
+  const summary=note("");
+  const more=button("Show more",()=>page());
+  let list=[],offset=0;
+  function page(){
+    for(const hit of list.slice(offset,offset+24)){
+      const m=models[Number(hit.id.slice(1))];
+      const b=button("",()=>{
+        if(selected.has(hit.id))selected.delete(hit.id);
+        else selected.set(hit.id,hit);
+        update();
+      },"tile stack assistant-match");
+      buttons.set(hit.id,b);
+      if(m.local_cover_path){
+        const img=el("img","assistant-reference");
+        img.src=api.apiURL?.(m.local_cover_path)??m.local_cover_path;img.alt="";img.loading="lazy";
+        b.append(img);
+      }
+      b.append(el("strong","",hit.name),note([hit.reason,hit.base,hit.version].filter(Boolean).join(" · ")),note(m.filename));
+      if(hit.triggers.length)b.append(note(hit.triggers.join(", ")));
+      const card=el("div","stack");
+      card.append(b,button("Info",()=>openLoraDetails(m.filename)));
+      results.append(card);
+    }
+    offset+=24;
+    more.hidden=offset>=list.length;
+    update();
+  }
+  function show(value){
+    list=findLoras(models,value,match);
+    summary.textContent=list.length+" matches";
+    if(value===query&&matches.some(m=>m.reason)){
+      const combined=new Map([...matches,...list].map(m=>[m.id,m]));
+      for(const m of matches)combined.set(m.id,m);
+      list=[...combined.values()];
+      summary.textContent=list.length+" matches · Hybrid search";
+    }else if(!list.length&&value===query&&matches.length){
+      list=matches;
+      summary.textContent="No full match · Similar names";
+    }
+    offset=0;
+    buttons.clear();results.replaceChildren();
+    if(!list.length)results.append(note("No match. Shorten the search or clear it to browse all LoRAs."));
+    page();
+  }
+  const filter=input("Search names, files, tags, triggers or notes",query,show);
+  chooser.append(note(query?"Select one or more LoRAs for this shot. Confirmed matches are remembered for this production.":"Select multiple files across searches. Click a selection again to remove it."),
+    row(filter,button("Browse all",()=>{filter.value="";show("");filter.focus?.();}),button(skip,()=>select(null)),apply),
+    chips,summary,results,more);
+  show(query);
+  filter.focus?.({preventScroll:true});
+  filter.select?.();
 }

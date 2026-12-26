@@ -31,7 +31,7 @@ Follow-up to the [Producer and Batch Saver prototype](DESIGN.md#planned-sz-produ
 - [x] Add named pairs, Text / Tags modes, preset loading, disabled pairs and independent Locked / Agent controls. Save fields, locks and extras in the draft snapshot.
 - [ ] Test custom names, disabled pairs, fixed positive and negative values and loaded presets through Apply, Regenerate, Save and Restore. Check unrelated character, outfit and scene text cannot leak into a new draft.
 - [x] Enable local LoRA search by default when a loader is wired. Remember explicit opt-out. Move Native tool calls to advanced connection settings with Auto, Native and JSON modes and a short explanation.
-- [x] Show LoRA thumbnails, catalog names, base models, versions and Info. Support Auto and Always use. Preserve pin state across metadata updates and draft saves.
+- [x] Use a central multi-select LoRA picker with catalog previews and Info. Support Ask me, Auto, Manual only, fixed selections across shots and per-shot edits. Save choices in the draft and only borrow weights from matching live loader rows.
 - [x] Match explicit dimensions to wired Parameter Manager fields, preview the target and values, and recheck locks before applying.
 - [ ] Show the final prompt fields, fixed and automatic LoRAs, and effective resolution together per shot. Explain missing, conflicting or locked size targets. Compare displayed values with the submitted workflow.
 - [x] Support targeted Director edits with preview, single-shot regeneration and draft Undo / Redo.

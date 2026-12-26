@@ -15,13 +15,13 @@ async function snapshot(body){
 export function serializeDraft(d){
   const {story,count,native,search,reference,prompt,loader,memory,continuity,oneShot,signature,fixed,beats,size}=d;
   return {story,count,native,search,reference,prompt,loader,memory,continuity,oneShot,signature,fixed,beats,size,
-    picks:[...d.picks],keep:[...d.keep],fields:d.layout?.fields,
+    picks:[...d.picks],pins:d.pins,loraMode:d.loraMode,fields:d.layout?.fields,
     scenes:d.scenes.map(s=>({...s,loras:s.loras.map(({filename,hash,civitai_model_name,base_model})=>
       ({filename,hash,civitai_model_name,base_model}))}))};
 }
 export function restoreDraft(p,state){
   const {fields,picks,keep,...data}=state;
-  return {...data,id:p.id,log:[],keep:new Set(keep),picks:new Map(picks),layout:fields?{fields}:null};
+  return {...data,id:p.id,log:[],picks:new Map(picks),layout:fields?{fields}:null};
 }
 export async function saveDraft(p,entry){
   const d=drafts.get(p.scenes)??await workingDraft(p);

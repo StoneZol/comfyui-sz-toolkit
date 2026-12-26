@@ -1,3 +1,5 @@
+import {indexOfLora,normLoraPath} from "../lora/ullc/lora_stack.js";
+
 export function uid(){
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
 }
@@ -254,12 +256,47 @@ export class Queue {
     }
   }
 }
+// Assistant stacks include disabled snapshots of every workflow LoRA.
+// Overlay enabled shared rows by path without changing the saved scene.
+export function sceneLoras(shared,local){
+  const paths=new Set(local.loraExceptions??[]);
+  const inherited=new Map();
+  const original=new Map(local.entries.map(row=>[normLoraPath(row.lora),row]));
+  const entries=local.entries.slice();
+  for(const row of shared?.enabled===false?[]:shared?.entries??[]){
+    const key=normLoraPath(row.lora);
+    if(!key||row.enabled===false||paths.has(key))continue;
+    const i=indexOfLora(entries,row.lora);
+    const copy={...row,enabled:true};
+    delete copy.szLink;
+    inherited.set(key,copy);
+    if(i<0)entries.push(copy);
+    else entries[i]=copy;
+  }
+  // An edit to one row must never freeze unrelated shared weights in this scene.
+  function save(changed){
+    for(const [key,row] of inherited){
+      if(row===changed||!entries.includes(row))paths.add(key);
+    }
+    local.entries=entries.map(row=>{
+      const key=normLoraPath(row.lora);
+      return inherited.get(key)===row&&!paths.has(key)?original.get(key):row;
+    }).filter(Boolean);
+    local.loraExceptions=[...paths];
+  }
+  return {entries,save,inherited};
+}
+
 // A production owns shared values. A scene only stores the differences.
 export function effective(p,s) {
   const merged=Object.fromEntries(Object.entries(p.overrides).filter(([,v])=>v.enabled!==false));
   for(const [id,local] of Object.entries(s.overrides)) {
     if(local.enabled===false){delete merged[id]; continue;}
     const shared=merged[id];
+    if(local.type==="SZLoRALoader"&&shared?.type===local.type){
+      merged[id]={...local,entries:sceneLoras(shared,local).entries};
+      continue;
+    }
     const part=local.type==="SZPromptManager"?"groups":local.type==="SZValuePresets"?"fields":null;
     merged[id]=part&&shared?.type===local.type
       ?{...shared,...local,[part]:{...shared[part],...local[part]}}:local;

@@ -4,7 +4,7 @@ import {makeGroupCard} from "../prompt/pc/group_card.js";
 import {openSavePairPopup} from "../prompt/pc/pair_save.js";
 import {baseShelfName,nextDuplicateTitle} from "../prompt/pc/titles.js";
 import {isInShelfTree} from "../prompt/pc/shelf_paths.js";
-import {effective,promptGroups,uid,wiredTo} from "./project.js";
+import {effective,sceneLoras,promptGroups,uid,wiredTo} from "./project.js";
 import {listPresets} from "../prompt/pc/api.js";
 import {isExternalGroup} from "../prompt/pc/external.js";
 import {parseLorasData} from "../lora/ullc/presets_data.js";
@@ -227,23 +227,35 @@ function parameters(box,n,spec,redraw,dirty,base) {
   });
 }
 
-function loras(box,spec,redraw,dirty) {
+function loras(box,spec,redraw,dirty,base,global) {
   let drag=-1;
-  const stack=spec.entries;
+  const {entries:stack,save,inherited}=sceneLoras(base,spec);
+  const commit=()=>{save();redraw();};
+  if(global)box.append(note("Enabled LoRAs apply to all controlled scenes, including Assistant shots. Scene exceptions keep their own settings."));
+  const source=note("");
+  const reset=button("Reset LoRA exceptions",()=>{delete spec.loraExceptions;redraw();});
+  function labels(){
+    const names=[...inherited].filter(([key])=>!spec.loraExceptions?.includes(key))
+      .map(([,l])=>l.civitaiName||l.lora.split(/[\\/]/).pop());
+    source.hidden=!names.length;
+    source.textContent="Shared · "+names.join(", ");
+    reset.hidden=!spec.loraExceptions?.length;
+  }
+  if(base){box.append(source,reset);labels();}
   const list=el("div","production-loras");
   const add=button("+ LoRA",e=>{
     const rect=e.currentTarget.getBoundingClientRect();
     openLoraBrowser(rect.left,rect.bottom,lora=>{
-      addOrBumpEntry(stack,{lora,enabled:true,strengthModel:1,strengthClip:1});redraw();
+      addOrBumpEntry(stack,{lora,enabled:true,strengthModel:1,strengthClip:1});commit();
     });
   });
   box.append(row(add,button("Load stack",()=>openLoadPresetDialog({currentEntries:stack,nested:true,
-    onLoad:entries=>{spec.entries=entries;redraw();}})),text(""),note(stack.length+" LoRA")),list);
+    onLoad:entries=>{spec.entries=entries;delete spec.loraExceptions;redraw();}})),text(""),note(stack.length+" LoRA")),list);
   const move=(from,to)=>{
     if(from<0||from>=stack.length)return;
     const item=stack.splice(from,1)[0];
     stack.splice(Math.max(0,Math.min(stack.length,to)),0,item);
-    redraw();
+    save(item);redraw();
   };
   function render(){
     list.replaceChildren();
@@ -252,8 +264,8 @@ function loras(box,spec,redraw,dirty) {
       l.strengthModel??=l.strength??1;
       l.strengthClip??=l.strength??l.strengthModel;
       seedEntryDisplay(l);
-      list.append(makeRow(l,{onChange:dirty,onInfoToolkit:openLoraDetails,showClipStrength:true,currentPriority:i+1,
-        onRemove:()=>{stack.splice(i,1);redraw();},onReplace:path=>{replaceEntryAt(stack,i,path);redraw();},
+      list.append(makeRow(l,{onChange:()=>{save(l);if(base)labels();dirty();},onInfoToolkit:openLoraDetails,showClipStrength:true,currentPriority:i+1,
+        onRemove:()=>{stack.splice(i,1);commit();},onReplace:path=>{replaceEntryAt(stack,i,path);commit();},
         onPriorityChange:priority=>move(i,priority-1),onDragStart:()=>drag=i,onDragEnd:()=>drag=-1,
         onDrop:()=>move(drag,i)}));
     });
@@ -339,7 +351,7 @@ export function editor(node,s,main,side,redraw,dirty,p,global) {
     head.append(remove);
     if(!n)continue;
     if(type==="SZPromptManager") prompts(box,n,spec,redraw,dirty,p,global,s);
-    else if(type==="SZLoRALoader") loras(box,spec,redraw,dirty);
+    else if(type==="SZLoRALoader") loras(box,spec,redraw,dirty,base,global);
     else if(type==="SZValuePresets") parameters(box,n,spec,redraw,dirty,base);
     else {
       box.append(modelCard(n,type,spec,filename=>{spec.value=filename;redraw();}).panel);

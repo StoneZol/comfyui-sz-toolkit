@@ -107,7 +107,8 @@ export function search(models,query,sidebarMatch=null){
 
 export function recall(models,record){
   if(!record)return null;
-  const i=models.findIndex(m=>record.hash?m.hash===record.hash:m.filename===record.filename);
+  let i=models.findIndex(m=>m.filename===record.filename&&(!record.hash||m.hash===record.hash));
+  if(i<0&&record.hash)i=models.findIndex(m=>m.hash===record.hash);
   return i<0?null:candidate(models[i],i);
 }
 
@@ -132,7 +133,7 @@ function draft(args,known,layout){
   const title=generated(args.title,100);
 
   const ids=[...new Set(args.loras??[])];
-  if(ids.length>4||ids.some(id=>!known.has(id)))throw Error("Use at most four IDs from search results or []");
+  if(ids.some(id=>!known.has(id)))throw Error("Use only IDs from search results or []");
   const item={title,notes:generated(args.notes,1200),loras:ids.map(id=>known.get(id))};
   if(layout){
     item.values={};
@@ -169,8 +170,8 @@ export function readDraft(content){
   throw new SyntaxError("Expected a complete JSON scene");
 }
 
-export async function direct({story,count,reference,models,native,scenes,ask,signal,progress,layout,profile={},validate,choose,memory=[],redo=null,checkpoint,beats=[],language,continuity=[],oneShot=false}){
-  const known=new Map(),skipped=new Set();
+export async function direct({story,count,reference,models,native,scenes,ask,signal,progress,layout,profile={},validate,choose,memory=[],pinned=[],redo=null,checkpoint,beats=[],language,continuity=[],oneShot=false}){
+  const known=new Map(),skipped=new Set(),confirmed=new Set();
   const remembered=[];
   for(const record of memory){
     const hit=recall(models,record);
@@ -194,7 +195,8 @@ export async function direct({story,count,reference,models,native,scenes,ask,sig
     layout?"Actual prompt template: "+JSON.stringify(context)+". Return only replace fields. Respect each field's purpose. Do not duplicate locked content or combine all parts in one field. Empty string for unused parts.":"Write positive and negative tags.",
     "Describe a single precise moment: framing, pose, gesture, spatial relationships, lighting and visible consequences of the action. Preserve established details unless the plan changes them.",
     continuity.length?"Shot memory overrides previous shots. Its show and avoid tags are added separately. Respect them without repeating them or inventing replacements. Bind details to the correct subjects. Never describe excluded items in positive fields.":"",
-    models.length?"Search new named characters once using the full name including surname and patronymic, ideally the exact spelling from the story. After a search, add a scene even if no results. Reuse earlier matches. Match only relevant LoRAs. Include their exact triggers in positive. Never invent IDs.":"Use no LoRAs.",
+    models.length?"Search new named characters once using the full name including surname and patronymic, ideally the exact spelling from the story. After a search, add a scene even if no results. Reuse earlier matches. Match only relevant LoRAs. Include their exact triggers in positive. Never invent IDs.":"Do not search. Return an empty loras array. Fixed LoRAs are attached separately.",
+    pinned.length?"Already attached to every shot. Include relevant triggers in positives. Do not output IDs for these files: "+JSON.stringify(pinned.map(m=>[m.civitai_model_name||m.filename,m.trained_words?.slice(0,4)])):"",
     native?"Call search_loras when available or add_scene. Use tools only, no commentary.":
       'Output ONE JSON object without markdown: '+JSON.stringify({title:"...",notes:"...",...example,loras:[]})+
       (models.length?' or {"query":"character name"} to search.':"")
@@ -253,20 +255,23 @@ export async function direct({story,count,reference,models,native,scenes,ask,sig
         if(fn.name==="search_loras"&&models.length&&clean(args.query,100)){
           if(recover)throw Error("Write a scene now. No further searches.");
           const query=clean(args.query,100);
-          const hit=recall(models,memory.find(v=>queryKey(v.query)===queryKey(query)));
-          const skip=skipped.has(queryKey(query));
-          let results=hit?[hit]:skip?[]:search(models,query);
-          if(!hit&&!skip&&choose){
+          const key=queryKey(query);
+          const hits=memory.filter(v=>queryKey(v.query)===key).map(v=>recall(models,v)).filter(Boolean);
+          const skip=skipped.has(key);
+          let results=hits.length?hits:skip?[]:search(models,query);
+          if(!hits.length&&!skip&&choose){
             const picked=await choose(query,results,models,signal);
             signal.throwIfAborted();
-            results=picked?[picked]:[];
-            if(!picked)skipped.add(queryKey(query));
-            if(picked){
-              const m=models[Number(picked.id.slice(1))];
-              const stale=memory.findIndex(v=>queryKey(v.query)===queryKey(query));
-              if(stale>=0)memory.splice(stale,1);
-              if(!picked.automatic)memory.push({query,filename:m.filename,hash:m.hash});
-              remembered.push({query,...picked});
+            results=Array.isArray(picked)?picked:picked?[picked]:[];
+            if(!results.length)skipped.add(key);
+            if(results.some(hit=>!hit.automatic)){
+              for(let i=memory.length-1;i>=0;i--)if(queryKey(memory[i].query)===key)memory.splice(i,1);
+              for(const hit of results){
+                const m=models[Number(hit.id.slice(1))];
+                memory.push({query,filename:m.filename,hash:m.hash});
+                remembered.push({query,...hit});
+                confirmed.add(m);
+              }
             }
           }
           for(const result of results)known.set(result.id,models[Number(result.id.slice(1))]);
@@ -284,6 +289,7 @@ export async function direct({story,count,reference,models,native,scenes,ask,sig
           }
         }else if(fn.name==="add_scene"){
           const item=draft(args,known,layout);
+          item.loras=[...new Map([...pinned,...confirmed,...item.loras].map(m=>[m.filename,m])).values()];
           if(state.length){
             item.continuity=state;
             const conflict=contradicts(state,item.values?layout.fields.filter(f=>f.selected&&f.side==="positive")
@@ -296,6 +302,7 @@ export async function direct({story,count,reference,models,native,scenes,ask,sig
           if(prevShot&&JSON.stringify(composed(layout,prevShot))===JSON.stringify(composed(layout,item)))
             throw Error("Duplicate shot. Change the framing or action.");
           scenes.push(item);
+          confirmed.clear();
           attempts=failures=0;
           progress("add_scene · "+scenes.length+" · "+item.title);
           if(checkpoint&&!redo)await checkpoint();
@@ -338,7 +345,9 @@ export function buildScenes(p,drafts,promptId,loaderId,stack=[],layout=null,keep
     }
     if(loaderId||d.loras.length){
       if(!loaderId)throw Error("Select a connected LoRA Loader or remove the LoRAs.");
-      const entries=JSON.parse(JSON.stringify(stack));
+      // Only borrow weights for chosen files. Never copy inactive workflow rows.
+      const entries=JSON.parse(JSON.stringify(stack.filter(row=>keep.includes(row.lora)||
+        d.loras.some(m=>indexOfLora([row],m.filename)>=0))));
       for(const row of entries){
         row.enabled=keep.includes(row.lora);
         delete row.szLink;

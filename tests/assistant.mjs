@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {direct,damagedShot,buildScenes,search,readDraft,promptLayout,composed} from "../js/production/assistant_core.js";
-import {project,promptGroups,controls,setFrames} from "../js/production/project.js";
+import {project,promptGroups,controls,setFrames,sceneLoras,fromPlan,templatePlan} from "../js/production/project.js";
 
 const models=[{filename:"cast/keeper.safetensors",trained_words:["red coat"],base_model:"test"},
   {filename:"style.safetensors",trained_words:["light"]}];
@@ -50,12 +50,64 @@ const added=buildScenes(p,scenes,11,12,stack);
 assert.equal(p.scenes.length,1);
 assert.equal(added[0].slots.length,3);
 assert.equal(stack.length,1);
-assert.equal(added[0].overrides[12].entries.length,2);
+assert.deepEqual(added[0].overrides[12].entries.map(v=>v.lora),[models[0].filename]);
 assert.equal(promptGroups([],added[0].overrides[11],true)[0].positive,"fog, ship");
 const owner={type:"SZProducer",graph:{}};
 owner.graph.nodes=[{id:11,type:"SZPromptManager",graph:owner.graph,inputs:[{name:"producer",type:"SZ_PROJECT",link:1}],getInputNode:()=>owner}];
 assert.deepEqual(Object.keys(controls(owner,p,added[0])),["11"]);
 assert.throws(()=>buildScenes(p,scenes,11,null),/Loader/);
+{
+  const plan=project(),type="SZLoRALoader";
+  const wired={...owner.graph.nodes[0],id:12,type};
+  owner.graph.nodes.push(wired);
+  const turbo={lora:"Speed\\Turbo.safetensors",enabled:false,strengthModel:0.4,strengthClip:0.5};
+  plan.scenes=buildScenes(plan,Array.from({length:15},(_,i)=>({...shot,loras:[{filename:"cast/"+i}]})),11,12,[turbo]);
+  // Simulate saved Assistant shots from before the stack cleanup.
+  for(const s of plan.scenes)s.overrides[12].entries.unshift({...turbo});
+  const before=JSON.stringify(plan.scenes);
+  const shared=plan.overrides[12]={type,entries:[{...turbo,lora:"speed/turbo.safetensors",enabled:true,strengthModel:0.75}]};
+  const get=(prod,i)=>controls(owner,prod,prod.scenes[i])[12];
+  for(let i=0;i<15;i++){
+    const result=get(plan,i);
+    assert.equal(result.explicitStack,true);
+    assert.equal(result.entries.length,2);
+    assert.deepEqual(result.entries[0],shared.entries[0]);
+    assert.equal(result.entries[1].lora,"cast/"+i);
+    assert.equal(result.entries[1].enabled,true);
+  }
+  assert.equal(JSON.stringify(plan.scenes),before);
+  shared.entries.push({lora:"new",enabled:true,strengthModel:0.3});
+  const local=plan.scenes[0].overrides[12];
+  const edit=sceneLoras(shared,local);
+  edit.entries[0].enabled=false;
+  edit.save(edit.entries[0]);
+  shared.entries[1].strengthModel=0.85;
+  const restored=fromPlan(templatePlan(plan));
+  assert.equal(get(restored,0).entries[0].enabled,false);
+  assert.equal(get(restored,1).entries[0].enabled,true);
+  assert.equal(get(restored,0).entries[2].strengthModel,0.85);
+  shared.entries[0].enabled=false;
+  assert.equal(get(plan,1).entries[0].enabled,false);
+  shared.entries.pop();
+  assert.equal(get(plan,1).entries.length,2);
+  local.enabled=false;
+  assert.equal(get(plan,0),undefined);
+  owner.graph.nodes.pop();
+}
+{
+  const fixed=[];
+  await direct({...options,count:1,scenes:fixed,models:[],pinned:models,
+    ask:async req=>{
+      assert.match(req.messages[0].content,/red coat/);
+      assert.ok(!req.tools.some(t=>t.function.name==="search_loras"));
+      return call("add_scene",{...shot,loras:[]});
+    }});
+  assert.deepEqual(fixed[0].loras,models);
+  const files=buildScenes(p,fixed,11,12,[...stack,{lora:models[0].filename,strengthModel:0.6}])[0].overrides[12].entries;
+  assert.equal(files.length,2);
+  assert.equal(files[0].strengthModel,0.6);
+  assert.ok(files.every(m=>m.enabled));
+}
 const json=[];
 await direct({...options,native:false,models:[],count:1,scenes:json,reference:"data:image/webp;base64,abc",
   ask:async req=>{
@@ -91,7 +143,7 @@ await assert.rejects(direct({...options,scenes:[],ask:async()=>call("delete_all"
   assert.equal(edits.person.negative,"keep");
   assert.deepEqual(edits.person.linkedLoras,[]);
   assert.equal(s.overrides[12].explicitStack,true);
-  assert.deepEqual(s.overrides[12].entries.map(v=>v.enabled),[false,true]);
+  assert.deepEqual(s.overrides[12].entries.map(v=>v.lora),["another"]);
   assert.equal(stack[0].enabled,true);
   const only=promptLayout(base,null,{[JSON.stringify(["person","positive"])]:false});
   assert.equal(only.fields[2].selected,false);

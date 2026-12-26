@@ -5,15 +5,14 @@ import {el,button} from "./ui.js";
 import {row,label,note,text,input,check} from "./editor.js";
 import {graphNodes,kind,widget,groups} from "./runner.js";
 import {wiredTo,switchProduction,templatePlan,fromPlan} from "./project.js";
-import {keepCard} from "./assistant_lora.js";
-import {prefetchCivitaiMeta,onCivitaiMetaReady} from "../lora/ullc/civitai_toolkit_info.js";
-import {list,match} from "../models/library.js";
+import {pickLoras} from "./assistant_lora.js";
+import {list} from "../models/library.js";
 import {parseLorasData} from "../lora/ullc/presets_data.js";
 import {compressPreviewBlob} from "../prompt/pc/pair_preview.js";
 import {stateAt,removeShot,contradicts} from "./continuity.js";
 import {planPrompt,reviewLayout,withFixed,memoryEditor} from "./assistant_plan.js";
 import {recovery,recover,checkpoint,drafts,openDraft,pending,applyShots} from "./assistant_state.js";
-import {direct,damagedShot,buildScenes,promptLayout,composed,search as findLoras} from "./assistant_core.js";
+import {direct,damagedShot,buildScenes,promptLayout,composed,recall} from "./assistant_core.js";
 
 // API credentials never enter the saved draft.
 const connection={models:[],model:""};
@@ -88,7 +87,8 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
     saveTimer=setTimeout(autosave,400);
   }
   d.picks??=new Map();
-  d.keep??=new Set();
+  d.loraMode??=d.search===false?"manual":"ask";
+  d.pins??={};
   d.memory??=[];
   main.scrollTop=rail.scrollTop=side.scrollTop=0;
   const status=el("div","notice",d.status||"Connect to LM Studio to list models.");
@@ -182,6 +182,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
       const metric=note(s.tokens?"Qwen · "+s.tokens.join(" / ")+" tokens (+ / −)"+
         (profile?.limit&&Math.max(...s.tokens)>profile.limit?" · Above target":""):"");
       card.append(metric);
+      if(d.loader)card.append(row(label("LoRAs"),button("Edit shot LoRAs",()=>editLoras(s))));
       for(const m of s.loras){
         const remove=button("×",()=>{s.loras.splice(s.loras.indexOf(m),1);changed();paint();});
         remove.title="Remove LoRA";
@@ -269,34 +270,52 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
   }
   picker("prompt","SZPromptManager","Prompt Manager");
   picker("loader","SZLoRALoader","LoRA Loader");
-  const keepBox=el("div","stack");
-  const search=check("Search local LoRAs",d.search,v=>{d.search=v;saveSoon();localStorage.setItem("SZToolkit.Assistant.search",v?"on":"off");});
-  rail.append(search,keepBox);
+  const setup=el("div","tile stack");
+  const pins=()=>d.pins[d.loader]??[];
+  function refreshTargets(){
+    setup.replaceChildren();
+    setup.hidden=!d.loader;
+    if(!d.loader)return;
+    const modes=row(label("LoRAs"));
+    for(const [key,name] of [["ask","Ask me"],["auto","Auto"],["manual","Manual only"]]){
+      const b=button(name,()=>{d.loraMode=key;refreshTargets();saveSoon();},d.loraMode===key?"primary":"");
+      b.setAttribute("aria-pressed",String(d.loraMode===key));
+      modes.append(b);
+    }
+    modes.append(text(""),button("+ LoRAs for all shots",()=>editLoras()));
+    setup.append(modes,note(({ask:"Review search results and select multiple LoRAs.",auto:"Let the assistant search and choose without asking.",manual:"Use only your selections."})[d.loraMode]+" Shared settings still apply. Changes here affect future drafts."));
+    const shared=p.overrides[d.loader];
+    const active=shared?.enabled===false?[]:shared?.entries?.filter(m=>m.enabled!==false&&m.lora);
+    if(active?.length)setup.append(note("Shared settings · "+active.map(m=>m.civitaiName||m.lora.split(/[\\/]/).pop()).join(", ")));
+    for(const m of pins())setup.append(row(text(m.civitai_model_name||m.filename),button("×",()=>{
+      d.pins[d.loader]=pins().filter(v=>v!==m);refreshTargets();saveSoon();
+    })));
+  }
+  function editLoras(shot){
+    task(async signal=>{
+      const models=(await list("loras",null,true)).models;
+      const selected=await decision(signal,shot?"LoRAs for this shot":"LoRAs for every shot",select=>
+        pickLoras(chooser,models,select,{initial:shot?shot.loras:pins()}));
+      if(!selected)return;
+      const files=selected.map(hit=>{
+        const {filename,hash,civitai_model_name,base_model}=models[Number(hit.id.slice(1))];
+        return {filename,hash,civitai_model_name,base_model};
+      });
+      if(shot){shot.loras=files;shot.changed=true;paint();}
+      else{d.pins[d.loader]=files;refreshTargets();}
+      await autosave();
+    });
+  }
   function current(){
     const pm=targets("SZPromptManager").find(n=>String(n.id)===d.prompt);
     const loader=targets("SZLoRALoader").find(n=>String(n.id)===d.loader);
     if(!pm)return {stack:[],layout:null,loader};
     const raw=widget(pm,"blocks_data")?.value;
     const layout=promptLayout(groups(raw),p.overrides[pm.id],d.picks.get(d.prompt));
-    const base=loader&&p.overrides[loader.id];
-    const stack=loader?(base?.enabled!==false&&base?.entries||parseLorasData(widget(loader,"loras_data")?.value).entries):[];
+    const stack=loader?parseLorasData(widget(loader,"loras_data")?.value).entries:[];
     withFixed(layout,d);
     return {pm,loader,stack,layout:layout.fields.length?layout:null};
   }
-  function refreshTargets(warm=true){
-
-    keepBox.replaceChildren();
-    search.querySelector("input").disabled=!d.loader;
-    try{
-      const {stack}=current();
-      const entries=stack.filter(entry=>entry?.lora);
-      if(!entries.length)return;
-      keepBox.append(label("Scene LoRAs"),note("Always use keeps a LoRA in every scene. Auto lets the assistant choose."));
-      if(warm)prefetchCivitaiMeta();
-      for(const entry of entries)keepBox.append(keepCard(entry,d,saveSoon));
-    }catch(e){report(e.message);}
-  }
-  const unsubscribe=onCivitaiMetaReady(()=>refreshTargets(false));
   refreshTargets();
   const signature=layout=>JSON.stringify([d.prompt,layout?.fields]);
   async function measure(layout,items,signal){
@@ -369,52 +388,8 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
   }
 
   function choose(query,matches,models,signal){
-    return decision(signal,"Choose a LoRA for “"+query+"”",select=>{
-      const results=el("div","assistant-grid");
-      const summary=note("");
-      const more=button("Show more",()=>page());
-      let list=[],offset=0;
-      function page(){
-        for(const hit of list.slice(offset,offset+24)){
-          const m=models[Number(hit.id.slice(1))];
-          const b=button("",()=>select(hit),"tile stack assistant-match");
-          if(m.local_cover_path){
-            const img=el("img","assistant-reference");
-            img.src=api.apiURL(m.local_cover_path);img.alt="";img.loading="lazy";
-            b.append(img);
-          }
-          b.append(el("strong","",hit.name),note([hit.reason,hit.base,hit.version].filter(Boolean).join(" · ")),note(m.filename));
-          if(hit.triggers.length)b.append(note(hit.triggers.join(", ")));
-          results.append(b);
-        }
-        offset+=24;
-        more.hidden=offset>=list.length;
-      }
-      function show(value){
-        list=findLoras(models,value,match);
-        summary.textContent=list.length+" matches";
-        if(value===query&&matches.some(m=>m.reason)){
-          const combined=new Map([...matches,...list].map(m=>[m.id,m]));
-          for(const m of matches)combined.set(m.id,m);
-          list=[...combined.values()];
-          summary.textContent=list.length+" matches · Hybrid search";
-        }else if(!list.length&&value===query&&matches.length){
-          list=matches;
-          summary.textContent="No full match · Similar names";
-        }
-        offset=0;
-        results.replaceChildren();
-        if(!list.length)results.append(note("No match. Shorten the search or clear it to browse all LoRAs."));
-        page();
-      }
-      const filter=input("Search names, files, tags, triggers or notes",query,show);
-      chooser.append(note("Choose a card to remember this match for the production. Skip to continue without it."),
-        row(filter,button("Browse all",()=>{filter.value="";show("");filter.focus();}),button("Skip this search",()=>select(null))),
-        summary,results,more);
-      show(query);
-      filter.focus?.({preventScroll:true});
-      filter.select?.();
-    });
+    return decision(signal,"Choose LoRAs for “"+query+"”",select=>
+      pickLoras(chooser,models,select,{query,matches,skip:"Skip this search"}));
   }
   const amount=input("Scenes",d.count,()=>{},"number");
   amount.min=1;amount.max=32;
@@ -433,7 +408,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
   form.append(row(el("h2","grow","Storyboard assistant"),label("Scenes"),amount),
     area(d.story,"Describe the story, characters, style and camera direction…",v=>{d.story=v;saveSoon();},6),
     row(button("Choose reference",()=>file.click()),button("Clear reference",()=>{d.reference=null;showReference();saveSoon();}),file,image),
-    row(generate,resume,check("One shot at a time",!!d.oneShot,v=>{d.oneShot=v;saveSoon();})),note("Draft only. Review prompts and LoRAs below before adding scenes."));
+    setup,row(generate,resume,check("One shot at a time",!!d.oneShot,v=>{d.oneShot=v;saveSoon();})),note("Draft only. Review prompts and LoRAs below before adding scenes."));
   const command=input("Ask Director to edit existing shots…","",()=>{});
   const undo=button("Undo",()=>{moveHistory(d,true);paint();saveSoon();});
   const redoButton=button("Redo",()=>{moveHistory(d,false);paint();saveSoon();});
@@ -549,10 +524,16 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
       if(continuing&&d.signature!==signature(layout))throw Error("Template changed. Restore the selected fields or start a new draft.");
       report("Preparing storyboard…");
       let models=[];
-      if(d.search&&d.loader){
-        try{models=(await list("loras")).models;}
-        catch{report("LoRA catalog unavailable · Continuing without search");}
+      if(d.loader&&(d.loraMode!=="manual"||pins().length)){
+        try{models=(await list("loras",null,true)).models;}
+        catch(e){if(pins().length)throw e;report("LoRA catalog unavailable · Continuing without search");}
       }
+      const pinned=pins().map(record=>{
+        const hit=recall(models,record);
+        if(!hit)throw Error("Pinned LoRA unavailable · "+record.filename+". Update your selection.");
+        return models[Number(hit.id.slice(1))];
+      });
+      if(d.loraMode==="manual")models=[];
       signal.throwIfAborted();
       if(review){
         d.fixed={prompt:d.prompt,values:review.values,extra:review.extra,disabled:review.disabled};
@@ -579,6 +560,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
         const selectLora=async(query,hits,models,signal)=>{
           const semantic=await lookup("lora",query);
           const ranked=semantic.length?blend(query,models,hits,semantic):hits;
+          if(d.loraMode==="auto")return ranked.slice(0,8).map(hit=>({...hit,automatic:true}));
           if(autonomous){
             const pick=autoPick(query,ranked);
             report(pick?"Automatic exact match · "+pick.name:"Skipped ambiguous LoRA · "+query);
@@ -586,7 +568,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
           }
           return choose(query,ranked,models,signal);
         };
-        await direct({...d,...brief,count:redo?d.scenes.length:d.count,scenes,redo,choose:selectLora,layout,profile:{...profile,system:[roles.resources,roles.writer,profile.system].filter(Boolean).join("\n")},models,signal,validate:(item,signal)=>measure(layout,[item],signal),ask,checkpoint:autosave,progress:msg=>{
+        await direct({...d,...brief,pinned,count:redo?d.scenes.length:d.count,scenes,redo,choose:selectLora,layout,profile:{...profile,system:[roles.resources,roles.writer,profile.system].filter(Boolean).join("\n")},models,signal,validate:(item,signal)=>measure(layout,[item],signal),ask,checkpoint:autosave,progress:msg=>{
           report(msg);
           if(msg.startsWith("search_loras"))showMemory();
           if(msg.startsWith("add_scene")&&!redo)paint(true);
@@ -621,10 +603,9 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
       }
       await measure(layout,rows,signal);
       signal.throwIfAborted();
-      const keep=stack.filter(m=>d.keep.has(JSON.stringify([d.loader,m.lora]))).map(m=>m.lora);
-      const scenes=buildScenes(p,rows,pm.id,loader?.id,stack,layout,keep);
+      const scenes=buildScenes(p,rows,pm.id,loader?.id,stack,layout);
       if(rows.some(r=>r.loras.length)){
-        const available=(await list("loras")).models;
+        const available=(await list("loras",null,true)).models;
         for(const row of rows)for(const m of row.loras){
           if(!available.some(v=>v.filename===m.filename&&(!m.hash||v.hash===m.hash)))
             throw Error("LoRA changed or missing · "+m.filename+". Refresh the catalog and review this shot.");
@@ -668,7 +649,7 @@ function mountAssistant({node,q,rail,main,side,foot,finish}){
   }
   paint();
   return ()=>{
-    closed=true;unsubscribe();controller?.abort();
+    closed=true;controller?.abort();
     if(saveTimer)void autosave();
   };
 }

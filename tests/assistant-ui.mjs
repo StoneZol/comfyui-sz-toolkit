@@ -190,46 +190,51 @@ const other=project();
 const end=assistant({node,q:{p:other},rail,main,side,foot,finish:()=>{}});
 await flush();await flush();
 assert.equal(drafts.get(other.scenes).story,"");
-const searchToggle=rail.all().find(x=>x.children?.includes("Search local LoRAs")).querySelector("input");
-assert.equal(searchToggle.checked,true);
-assert.ok(rail.all().some(x=>x.textContent==="Turbo Style"));
-assert.ok(rail.all().some(x=>x.src==="/sz_toolkit/models/cover/turbo"));
-const pin=rail.all().find(x=>x.className==="lora-pin");
-assert.equal(pin["aria-pressed"],"false");
-pin.click();
-assert.ok(drafts.get(other.scenes).keep.has(JSON.stringify(["15","style/turbo.safetensors"])));
-const {fetchCivitaiLocalModels}=await import("../js/lora/ullc/civitai_toolkit_info.js");
-api.fetchApi=async()=>Response.json({models:[
-  {filename:"style/turbo.safetensors",civitai_model_name:"Studio Turbo",base_model:"Anima",version_name:"v2",local_cover_path:"/sz_toolkit/models/cover/new"},
-  {filename:"other/turbo.safetensors",civitai_model_name:"Wrong Turbo"}
-]});
-await fetchCivitaiLocalModels(true);
-api.fetchApi=original;
-assert.ok(rail.all().some(x=>x.textContent==="Studio Turbo"));
-assert.ok(rail.all().some(x=>x.textContent==="Anima · v2"));
-assert.ok(rail.all().some(x=>x.src==="/sz_toolkit/models/cover/new"));
-assert.ok(!rail.all().some(x=>x.textContent==="Wrong Turbo"));
-const updatedPin=rail.all().find(x=>x.className==="lora-pin");
-assert.equal(updatedPin["aria-pressed"],"true");
-updatedPin.click();
-assert.equal(drafts.get(other.scenes).keep.size,0);
-searchToggle.checked=true;searchToggle.onchange();
+assert.ok(!rail.all().some(x=>x.textContent==="Turbo Style"||x.className==="lora-pin"));
+assert.equal(find("Ask me")["aria-pressed"],"true");
+await click("Auto");
+assert.equal(drafts.get(other.scenes).loraMode,"auto");
+await click("Ask me");
+const amountOther=main.all().find(x=>x.type==="number");
+amountOther.value="1";amountOther.onchange();
 const input=main.all().find(x=>x.tag==="textarea");
 input.value="A keeper 1024x1536";input.oninput();
 api.fetchApi=async(url,opts)=>{
   if(url.includes("/models/list"))return Response.json({models:Array.from({length:35},(_,i)=>({filename:"keeper"+i+".safetensors",notes:i===18?"Harbor lights":""}))});
-  if(JSON.parse(opts.body).messages)return Response.json({content:'{"query":"keeper"}'});
+  const payload=JSON.parse(opts.body);
+  if(payload.messages){
+    if(JSON.stringify(payload.messages).includes("Local search data:"))
+      return Response.json({content:JSON.stringify({title:"Pier",notes:"Morning",p2:"coat",p3:"mist",loras:[]})});
+    return Response.json({content:'{"query":"keeper"}'});
+  }
   return original(url,opts);
 };
 await click("Create storyboard");
 await click("#33 → Latent #7 · 512×512 → 1024×1536");
 await click("Start drafting");
 assert.ok(main.all().includes(find("Skip this search")));
+const chooseFile=name=>main.all().find(x=>x.className==="tile stack assistant-match"&&x.children.some(c=>c.textContent===name)).click();
+chooseFile("keeper0.safetensors");
 assert.ok(find("35 matches"));
 const filter=main.all().find(x=>x.placeholder?.startsWith("Search names"));
 filter.value="bor lig";filter.oninput();
 assert.ok(find("1 matches"));
 assert.ok(find("keeper18.safetensors"));
+chooseFile("keeper18.safetensors");
+await click("Use selected");
+const state=drafts.get(other.scenes);
+assert.deepEqual(state.scenes[0].loras.map(v=>v.filename),["keeper0.safetensors","keeper18.safetensors"]);
+assert.equal(state.memory.length,2);
+await click("Edit shot LoRAs");
+chooseFile("keeper1.safetensors");
+await click("Use selected");
+assert.equal(state.scenes[0].loras.length,3);
+await click("+ LoRAs for all shots");
+chooseFile("keeper2.safetensors");
+chooseFile("keeper3.safetensors");
+await click("Use selected");
+assert.equal(working.pins["15"].length,2);
+await click("Edit shot LoRAs");
 await click("Stop");
 assert.equal(find("Skip this search"),undefined);
 end();
