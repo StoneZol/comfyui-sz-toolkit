@@ -1,0 +1,39 @@
+# Batch Saver
+
+[Guide](README.md) · [Toolkit home](../README.md)
+
+**Prototype.** Connect Batch Saver to [Producer](producer.md) and run the production. Each pass keeps its own images, so you can compare results across runs.
+
+## Review and rerun
+
+In Batch Saver, Open Output Folder opens the configured destination under output. Info explains the review controls and naming options. Each generation pass has a group of thumbnails. Click an image for a gallery with arrow navigation, zoom and Escape. Approve as many images as you want across passes. Use the frame checkbox for a one-off selection. Set Cover to keep a separate scene thumbnail.
+
+Choose Generate another batch on one or more completed scenes. Run processes those scenes and appends a pass. Existing approvals stay in place. Run never deletes working images. Toggle Approve on a card or press A in the gallery.
+
+**Mark all for rerun** selects every completed, enabled scene. **Unmark all** clears the marks. Press **Run** to submit the jobs.
+
+## Arrange the storyboard
+
+Batch Saver → Storyboard shows approved takes in scene and frame order. Drag cards in Grid to change the export sequence, including across scenes. Reader and the gallery follow the same order. Source opens the original scene. Reset order restores the automatic sequence. Save approved and Finalize use this order. Use an empty folder with `{counter:04d}` for a clean numbered set.
+
+## Export
+
+Batch Saver defaults to `Approved/{production}` under output. The folder preview follows the production name. Browse changes the base directory. Remove the token for a fixed path or use + {production} to append it. Production presets and clones keep the export settings.
+
+Browse navigates inside output. New folder creates a subfolder immediately. Select folder applies the destination. Select output itself for root-level exports. Info lists filename tokens and examples. Load path preset shares the Image Saver library. New uses the current destination and filename pattern.
+
+**Save approved** exports your approved sequence. **Save selected** exports a one-off selection. Both use [SZ Image Saver](images.md) naming and encoding options. The default filename pattern is `{counter:04d}`. Existing names get a suffix. The same export settings reuse already verified copies. Change the destination or pattern for another copy.
+
+## Clean up working files
+
+> **Only approval protects an image during cleanup.** A selection or hidden filter does not protect it. With zero approvals, **Finalize and clear** discards every working image without exporting anything.
+
+- **Delete unapproved** affects the whole pass, including filtered and selected images.
+- **Delete all unapproved** affects all scenes and passes in this production.
+- **Finalize and clear** requires an idle queue and confirmation. It saves and verifies approved files, releases their working originals, removes unapproved images across all scenes and resets the production. A failed operation retains the remaining work for retry.
+
+Save your production preset first if you want to reuse the plan. Working originals and cached thumbnails live under `output/.sz-production`. [Scene covers](producer.md#scene-covers) have separate storage.
+
+---
+
+← [Producer](producer.md) · [Local storyboard assistant](assistant.md) →

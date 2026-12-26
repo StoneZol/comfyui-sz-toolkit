@@ -30,6 +30,7 @@ $Comfy = 'F:\AI\ComfiUI\instanses\0.46.3\ComfyUI'
 $Python = Join-Path $Comfy '.venv\Scripts\python.exe'
 & $Python -B tests/smoke.py $Comfy
 & $Python -B modules/loader/tests/test_loader.py
+node --test tests/mask/*.js
 node tests/lora-browser.mjs
 node tests/lora-save.mjs
 node tests/models.mjs
