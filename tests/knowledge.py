@@ -111,6 +111,45 @@ async def run(k):
         assert calls==["translate","search_document: silver hair"]
         assert (await k.handle({"action":"get_resource","id":"lora:1"}))["resource"]["text"]=="Маяк"
         assert max(map(len,k.chunks("море "*400,480)))<=480
+        # Retry with the full configured budget. A persistent timeout
+        # leaves only the affected item pending, including during rebuilds.
+        caps=[]
+        async def slow(cfg,route,data):
+            if route=="/chat/completions":
+                assert data["reasoning_effort"]=="none"
+                caps.append(data["max_tokens"])
+                if len(caps)==1:
+                    raise asyncio.TimeoutError()
+                return {"choices":[{"message":{"content":"river"}}]}
+            return await fake(cfg,route,data)
+        with patch.object(k,"post",slow):
+            assert await k.translate_part(dict(cfg,budgets={}),"Река")=="river"
+            assert caps==[24000,24000]
+
+        options=[]
+        async def legacy(cfg,route,data):
+            options.append(data.get("reasoning_effort"))
+            if "reasoning_effort" in data:
+                raise k.ReasoningOptionRejected()
+            return await fake(cfg,route,data)
+        with patch.object(k,"post",legacy):
+            local=dict(cfg)
+            assert await k.translate_part(local,"Волосы")=="silver hair"
+            assert await k.translate_part(local,"Цвет")=="silver hair"
+            assert options==["none",None,None]
+
+        async def stalled(cfg,route,data):
+            if route=="/chat/completions" or data["input"]==["search_document: Malice"]:
+                raise asyncio.TimeoutError()
+            return await fake(cfg,route,data)
+        rows[1]["text"]="Туман"
+        rows[2]["text"]="Malice"
+        with patch.object(k,"post",stalled):
+            status=await k.sync(cfg,True)
+            assert "2 skipped" in status and "Translation timeout" in status
+        calls.clear()
+        await k.sync(cfg)
+        assert calls==["translate","search_document: silver hair","search_document: Malice"]
         rows.append(dict(id="pair:new",name="Test",kind="pair",text="Clouds"))
         entered=asyncio.Event()
         async def hold(*args):
