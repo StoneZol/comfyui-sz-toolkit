@@ -6,6 +6,10 @@
 
 Add a node from **SZ Toolkit → Loaders**. Use the folder button on the left to browse and search. Hover over the image badge for a preview. Click the model name or **?** for details and descriptions. Run **Smart Sync** in SZ Models to populate names, previews and descriptions. The details action can index a single file locally and open its shared card. Missing metadata does not prevent generation. The original ComfyUI loaders are unchanged.
 
+## Detectors
+
+Select **Detectors** in SZ Models to browse the registered `ultralytics` roots. The default is `models/ultralytics`. Keep bounding-box weights under `bbox/` and segmentation weights under `segm/`. Nested folders are supported. Run **Smart Sync** to look up Civitai cards and previews by file hash. Unmatched files remain available locally. Browsing works without Impact Subpack. Running a detector requires a compatible provider.
+
 ## Sync and maintain the catalog
 
 After restarting ComfyUI, open **SZ Models** (grid icon). It lists files in the standard ComfyUI model folders, including additional roots registered with ComfyUI. Sync never downloads or changes model weights. Deleting a file requires separate confirmation.

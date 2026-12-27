@@ -76,6 +76,7 @@ with tempfile.TemporaryDirectory() as temp:
             raise AssertionError("Remote credential update accepted")
     with patch.dict("os.environ",{"CIVITAI_API_TOKEN":"fake-env-value"}):
         asyncio.run(credential_api())
+    registry = {key:getattr(folder_paths,key) for key in ("get_folder_paths","get_filename_list","get_full_path")}
     folder_paths.get_folder_paths=lambda kind:[str(root)]
     folder_paths.get_filename_list=lambda kind:names
     folder_paths.get_full_path=lambda kind,name:str(root/name)
@@ -487,4 +488,30 @@ with tempfile.TemporaryDirectory() as temp:
     keys.append("model.diffusion_model.llm_adapter.blocks.0.cross_attn.q_proj.weight")
     result=inspect_file("checkpoints","base.safetensors",keys)
     assert result["native"]==40 and result["sources"]==[28] and not result["targets"]
-print("Catalog, SHA identity, scope, static WebP and offline import checks passed")
+    assert "ultralytics" in catalog.KINDS
+    detectors = root / "ultralytics"
+    for sub in ("bbox/faces", "segm"):
+        (detectors/sub).mkdir(parents=True)
+        (detectors/sub/"test.pt").write_bytes(sub.encode())
+    (detectors/"bbox"/"ignore.txt").write_text("sidecar")
+    digest = hashlib.sha256(b"bbox/faces").hexdigest()
+    async def detector_lookup(session,url,headers=None):
+        if url.endswith("/by-hash/"+digest):
+            return json.dumps(dict(id=1901,modelId=1902,model={"name":"Face detector"},
+                images=[{"url":"https://image.civitai.com/static"}])).encode()
+        if url.endswith("/static"):
+            return picture("PNG")
+        return None
+    with patch.multiple(folder_paths,**registry), patch.dict(folder_paths.folder_names_and_paths,
+            {"ultralytics":([str(detectors)],folder_paths.supported_pt_extensions)}), patch.object(sync,"download",detector_lookup):
+        folder_paths.filename_list_cache.clear()
+        sync.cancel.clear()
+        assert sync.lock.acquire(False)
+        sync.worker("smart","ultralytics","","")
+        assert sync.status["phase"]=="Complete",sync.status
+        cards={Path(m["filename"]).as_posix():m for m in catalog.listing("ultralytics")["models"]}
+        assert set(cards)=={"bbox/faces/test.pt","segm/test.pt"},cards.keys()
+        assert cards["bbox/faces/test.pt"]["civitai_model_name"]=="Face detector"
+        assert cards["bbox/faces/test.pt"]["local_cover_path"]
+        assert not cards["segm/test.pt"]["version_id"]
+print("Catalog, SHA identity, scope, detectors, static WebP and offline import checks passed")

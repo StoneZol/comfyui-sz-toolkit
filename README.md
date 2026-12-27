@@ -27,6 +27,14 @@ Imagine a traveler waiting on a platform, riding through the mountains and final
 - [Adapt LoRAs for Anima](guide/anima.md) with in-memory block remapping.
 - [Draft a storyboard](guide/assistant.md) with a local model or [connect an external agent through MCP](guide/mcp.md). Both integrations are experimental and optional.
 
+## Acknowledgments
+
+Back when each node was a separate project, ChatGPT, Gemini and Grok helped us build the first prototypes. We promised them a monument. Here it is.
+
+![A monument to ChatGPT, Gemini and Grok beneath a sunset, with the creator of SZ Toolkit orbiting the city in sunglasses](assets/sz-toolkit-monument.png)
+
+*All logos and trademarks belong to their respective owners (OpenAI, Google, xAI). This artwork is a fan-made tribute and does not imply endorsement or affiliation.*
+
 ## License
 
 SZ Toolkit is released under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) and the [Anima mapping license](modules/anima/mapping/LICENSE) for bundled work.

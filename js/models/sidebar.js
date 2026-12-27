@@ -5,7 +5,7 @@ import {moveButton,showDuplicates} from "./organization.js";
 import {styles} from "./styles.js";
 
 const kinds = {loras:"LoRAs",checkpoints:"Checkpoints",diffusion_models:"Diffusion models",
-  vae:"VAEs",embeddings:"Embeddings",text_encoders:"Text encoders",hypernetworks:"Hypernetworks"};
+  vae:"VAEs",ultralytics:"Detectors",embeddings:"Embeddings",text_encoders:"Text encoders",hypernetworks:"Hypernetworks"};
 
 function select(title, values) {
   const box=el("select","");

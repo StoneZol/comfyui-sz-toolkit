@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ...core.storage import data_dir
 
-KINDS = ("loras", "checkpoints", "diffusion_models", "embeddings", "vae", "text_encoders", "hypernetworks")
+KINDS = ("loras", "checkpoints", "diffusion_models", "embeddings", "vae", "text_encoders", "hypernetworks", "ultralytics")
 SHA = re.compile(r"[0-9a-f]{64}")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS models(id INTEGER PRIMARY KEY, title TEXT, tags TEXT, description TEXT);

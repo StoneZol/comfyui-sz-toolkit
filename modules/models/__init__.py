@@ -15,6 +15,11 @@ from .loaders import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 routes = PromptServer.instance.routes
 PREFIX = "/sz_toolkit/models"
 
+# Impact Subpack and extra_model_paths may already own this registry entry.
+folder_paths.folder_names_and_paths.setdefault(
+    "ultralytics", ([str(Path(folder_paths.models_dir) / "ultralytics")], folder_paths.supported_pt_extensions.copy())
+)
+
 
 def check(condition, message):
     if not condition:

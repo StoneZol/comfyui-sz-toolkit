@@ -2,6 +2,15 @@
 
 Follow-up to the [Producer and Batch Saver prototype](DESIGN.md#planned-sz-producer-and-sz-batch-saver). Checked items describe implemented behavior. Open checks include missing features and verification still needed.
 
+## Release 0.5.0
+
+- [x] Add **Detectors** to SZ Models. Scan Ultralytics folders including nested `bbox` and `segm`, reuse SHA-256 Civitai cards, previews and library actions.
+- [ ] Verify both detector folders and a known Civitai match in the live sidebar.
+- [ ] Drag from SZ Models onto compatible targets. Append LoRAs to the stack, offer triggers on Prompt Manager, replace checkpoint, diffusion, CLIP and VAE selections. Support native loaders and compatible third-party filename widgets.
+- [ ] Support detector drops on UltralyticsDetectorProvider with the correct bbox/segm prefix. Add the upscaler category and support UpscaleModelLoader.
+- [ ] Highlight compatible targets during drag. Drop on empty canvas to create the appropriate preconfigured node. Respect Producer ownership, preserve unrelated values and support undo.
+- [ ] Verify on a clean installation, including missing optional node packs. Check repository for private data, update README and linked guides, prepare demo workflows and release metadata, publish 0.5.0.
+
 ## Recommended next steps
 
 1. **P0 · Storyboard replacement and recovery** — finish the preview and test repeated Apply before expanding automation. Use local fixtures with no model requests.
