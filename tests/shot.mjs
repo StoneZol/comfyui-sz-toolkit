@@ -58,7 +58,8 @@ assert.deepEqual(sampler.widgets_values,[823,"fixed"]);
 const [g]=JSON.parse(manager.widgets_values[0]);
 assert.equal(g.positive,"sunrise");
 assert.equal(g.positiveMuted,undefined);
-assert.equal(g.linkedLoras,undefined);
+assert.deepEqual(g.linkedLoras.map(l=>l.lora),["New"]);
+assert.equal(JSON.parse(stack.widgets_values[0]).entries[0].szLink.manual,true);
 assert.equal(JSON.parse(parameters.widgets_values[0]).fields[0].value,10);
 assert.deepEqual(JSON.parse(stack.widgets_values[0]).entries.map(e=>e.lora),["New"]);
 assert.equal(JSON.parse(prompt.widgets[0].value)[0].positive,"old");
@@ -68,7 +69,8 @@ console.log("Shared replacement, triggers, muted tags and independent shot workf
 {
   const {sceneLinks}=await import("../js/production/runner.js");
   const {controls}=await import("../js/production/project.js");
-  const {registerLinks}=await import("../js/core/dependencies.js");
+  const {registerLinks,resolveLinks,activeLinks}=await import("../js/core/dependencies.js");
+  const {reconcile}=await import("../js/core/lora_links.js");
   const catalog=[{filename:"Alice",hash:"abc"},{filename:"Claire"},{filename:"Other"}];
   registerLinks(loader,{models:()=>catalog,apply(){}});
   const plan=project(), shot=plan.scenes[0];
@@ -91,6 +93,21 @@ console.log("Shared replacement, triggers, muted tags and independent shot workf
     assert.deepEqual([...ui.plans.get(prompt).linked],green);
     assert.deepEqual(rows.filter(e=>e.enabled!==false).map(e=>e.lora),expected);
     assert.deepEqual(sceneStacks(prompt,plan,shot)[0].entries.map(e=>e.lora),expected);
+    const wf={nodes:[loader,prompt].map(n=>({id:n.id,type:n.type,widgets_values:[]}))};
+    snapshot(wf,queued,graph.nodes,keys);
+    const restored=JSON.parse(wf.nodes[0].widgets_values[0]).entries;
+    const pairs=JSON.parse(wf.nodes[1].widgets_values[0]);
+    assert.equal(pairs.find(g=>g.id==="c").linkedLoras,undefined);
+    const live=resolveLinks(prompt,pairs);
+    const synced=reconcile(restored,live.requests);
+    assert.deepEqual([...activeLinks(live,synced)],green);
+    assert.deepEqual(synced,rows);
+    if(green.length){
+      assert.ok(restored.some(e=>e.szLink?.owners.length===green.length));
+      pairs.forEach(g=>g.enabled=false);
+      const paused=reconcile(synced,resolveLinks(prompt,pairs).requests);
+      assert.deepEqual(paused.filter(e=>e.enabled!==false).map(e=>e.lora),["Turbo"]);
+    }
     assert.deepEqual(stack.entries,baseline);
     assert.deepEqual(JSON.parse(loader.widgets[0].value),[old]);
   }

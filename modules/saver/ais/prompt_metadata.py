@@ -1,6 +1,4 @@
 """Resolve encoder text in file metadata without editing the running graph."""
-import json
-
 from ...prompt.nodes import _parse_blocks, compose_side
 
 _TEXT_FIELDS = ("text", "text_g", "text_l", "clip_l", "clip_g", "t5xxl")
@@ -149,47 +147,3 @@ def shot_metadata(prompt, extra, saver_id, execution_list=None):
         if isinstance(values, list):
             nodes[i] = {**node, "widgets_values": [text, *values[1:]]}
     return prompt, {**extra, "workflow": {**workflow, "nodes": nodes}}
-
-
-def shot_parameters(prompt, saver_id, width, height):
-    """Plain PNG infotext for a single sampler with unambiguous encoder text."""
-    branch = _ancestors(prompt, saver_id)
-    samplers = [prompt[k]["inputs"] for k in branch
-                if prompt[k].get("class_type") in ("KSampler", "KSamplerAdvanced")
-                and isinstance(prompt[k].get("inputs"), dict)]
-    if len(samplers) != 1:
-        return None
-    sampler = samplers[0]
-
-    def text(side):
-        source = sampler.get(side)
-        if _link(source):
-            encoder = prompt.get(str(source[0]), {})
-            if encoder.get("class_type") == "CLIPTextEncode":
-                return encoder.get("inputs", {}).get("text")
-
-    positive, negative = text("positive"), text("negative")
-    if not isinstance(positive, str) or not isinstance(negative, str):
-        return None
-
-    def scalar(value):
-        if _link(value):
-            node = prompt.get(str(value[0]), {})
-            if node.get("class_type") != "SZValuePresets" or value[1] < 0:
-                return None
-            try:
-                fields = json.loads(node["inputs"]["fields_json"])["fields"]
-                value = fields[value[1]]["value"]
-            except (TypeError, ValueError, KeyError, IndexError):
-                return None
-        return value if isinstance(value, (str, int, float)) else None
-
-    parts = []
-    for label, key in (("Steps", "steps"), ("Sampler", "sampler_name"),
-                       ("Schedule type", "scheduler"), ("CFG scale", "cfg"),
-                       ("Seed", "seed" if "seed" in sampler else "noise_seed")):
-        value = scalar(sampler.get(key))
-        if value is not None:
-            parts.append(f"{label}: {value}")
-    parts.append(f"Size: {width}x{height}")
-    return f"{positive}\nNegative prompt: {negative}\n" + ", ".join(parts)

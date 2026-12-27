@@ -1,9 +1,26 @@
 import {parseLorasData,serializeLorasData} from "../lora/ullc/presets_data.js";
+import {targetLoader} from "../core/connections.js";
+import {pathKey} from "../core/lora_links.js";
 
 // The workflow passed here is the private graphToPrompt copy. Keep the API
 // graph intact for execution, but make the embedded workflow a standalone shot.
 export function snapshot(workflow,output,nodes,keys){
   const live=new Map(nodes.map(n=>[String(n.id),n]));
+  // Only prompt bindings survive as editable owners. Parameter snapshots
+  // are fixed, so rows owned solely by a parameter preset become manual.
+  const bindings=new Map();
+  for(const n of nodes){
+    const data=output[n.id];
+    if(data?.class_type!=="SZPromptManager")continue;
+    const loader=targetLoader(n);
+    if(!loader||typeof data.inputs.blocks_data!=="string")continue;
+    const payload=JSON.parse(data.inputs.blocks_data||"[]");
+    const paths=bindings.get(loader)??new Set();
+    for(const pair of payload.groups??payload){
+      for(const link of pair.linkedLoras??[])paths.add(pathKey(link.lora));
+    }
+    bindings.set(loader,paths);
+  }
   const removed=new Set(), savers=new Map();
   workflow.nodes=workflow.nodes.filter(n=>{
     if(n.type==="SZProducer"){removed.add(String(n.id));return false;}
@@ -31,13 +48,11 @@ export function snapshot(workflow,output,nodes,keys){
       if(value==null||Array.isArray(value))continue;
       const i=source.widgets?.findIndex(w=>w.name===name)??-1;
       if(i<0)continue;
-      if(name==="blocks_data"){
-        const data=JSON.parse(value);
-        // Keep the executed stack independent of automatic preset relinking.
-        for(const g of data.groups??data){delete g.linkedLoras;delete g.triggerLinked;}
-        value=JSON.stringify(data);
-      }else if(name==="loras_data"){
-        value=serializeLorasData(parseLorasData(value).entries.map(({szLink,...entry})=>entry));
+      if(name==="loras_data"){
+        const paths=bindings.get(source);
+        const {entries}=parseLorasData(value);
+        for(const entry of entries)if(!paths?.has(pathKey(entry.lora)))delete entry.szLink;
+        value=serializeLorasData(entries);
       }else if(name==="fields_json"){
         const data=JSON.parse(value);
         for(const f of data.fields)if(f.mode)f.mode="fixed";

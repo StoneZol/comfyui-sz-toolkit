@@ -100,7 +100,19 @@ export function prepare(producer,p,scene,output) {
   for(const n of graphNodes(producer)) {
     const inputs=output[n.id]?.inputs;
     if(!inputs) continue;
-    if(kind(n)==="SZValuePresets") {
+    if(kind(n)==="SZPromptManager"){
+      const plan=plans.get(n);
+      if(!plan&&!stacks.has(targetLoader(n)))continue;
+      // Record the resolved file per owner, after scene redirects, hash
+      // lookup and filtering. Never revive an inherited or unavailable link.
+      const payload=JSON.parse(inputs.blocks_data||"[]");
+      for(const pair of payload.groups??payload){
+        const links=plan?.requests.filter(r=>r.groupId===pair.id).map(r=>r.link);
+        if(links?.length)pair.linkedLoras=links;
+        else {delete pair.linkedLoras;delete pair.triggerLinked;}
+      }
+      inputs.blocks_data=JSON.stringify(payload);
+    }else if(kind(n)==="SZValuePresets") {
       if(!overrides[n.id])continue;
       const data=JSON.parse(inputs.fields_json);
       const fields=n.szpFields?.()??[];

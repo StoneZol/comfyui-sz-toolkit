@@ -61,7 +61,9 @@ with tempfile.TemporaryDirectory() as root:
             with Image.open(Path(root)/images[0]["subfolder"]/images[0]["filename"]) as img:
                 assert img.width == (24 if i == 2 else 16)
                 assert "workflow" in img.info and "prompt" in img.info
-                assert "is_changed" not in json.loads(img.info["prompt"])["3"]
+                staged = json.loads(img.info["prompt"])
+                assert "1" not in staged and staged["3"]["class_type"] == "SZImageSaver"
+                assert "is_changed" not in staged["3"] and "producer" not in staged["3"]["inputs"]
     from sz_toolkit.modules.production.files import operate
     base = dict(session="a"*32, scene="b"*32, slot="c"*32, filename=images[0]["filename"])
     opts = dict(folder="Final", pattern="shot_{counter:03d}", format="png", quality=90,
@@ -70,7 +72,7 @@ with tempfile.TemporaryDirectory() as root:
     src = Path(root)/images[0]["subfolder"]/base["filename"]
     # Older Comfy takes can contain NaN in executor cache keys. JS readers
     # must be able to parse the entire API graph without lossy repairs.
-    from sz_toolkit.modules.production.files import _export
+    from sz_toolkit.modules.production.files import _export, standalone_prompt
     from sz_toolkit.modules.saver.ais.metadata import build_pnginfo, inject_png_text_chunks
     old_graph = deepcopy(graph)
     old_graph["3"]["is_changed"] = [float("nan")]
@@ -85,7 +87,18 @@ with tempfile.TemporaryDirectory() as root:
         "14": {"class_type": "SZValuePresets", "inputs": {
             "fields_json": '{"fields":[{"value":1},{"value":10}]}'}}})
     old_png = Path(root)/"old.png"
-    Image.new("RGB", (24, 16)).save(old_png, pnginfo=build_pnginfo(old_graph, {"workflow": {"nodes": []}}))
+    pair = {"id": "person", "loadedTitle": "Portrait"}
+    row = {"lora": "person.safetensors", "strengthModel": 0.7}
+    binding = {"path": row["lora"], "owners": ["SZ Prompt Manager #36 · Portrait"]}
+    old_graph["36"] = {"class_type": "SZPromptManager", "inputs": {
+        "producer": ["1", 0], "lora_stack": ["37", 2],
+        "blocks_data": json.dumps([{**pair, "linkedLoras": [row, {"lora": "unused"}]}])}}
+    old_graph["37"] = {"class_type": "SZLoRALoader", "inputs": {
+        "loras_data": json.dumps({"entries": [{**row, "szLink": binding}]})}}
+    legacy_workflow = {"nodes": [
+        {"id": 36, "type": "SZPromptManager", "widgets_values": [json.dumps([pair])]},
+        {"id": 37, "type": "SZLoRALoader", "widgets_values": [json.dumps({"entries": [row]})]}]}
+    Image.new("RGB", (24, 16)).save(old_png, pnginfo=build_pnginfo(old_graph, {"workflow": legacy_workflow}))
     for keep in (True, False):
         test = _export(old_png, dict(job, settings=dict(opts, folder="Check", metadata=keep)))
         with Image.open(Path(root)/test["path"]) as img:
@@ -93,10 +106,28 @@ with tempfile.TemporaryDirectory() as root:
                 api = json.loads(img.info["prompt"])
                 json.dumps(api, allow_nan=False)
                 assert "is_changed" not in api["3"]
-                expected = "маяк\nNegative prompt: fog\nSteps: 10, Sampler: euler, CFG scale: 1, Seed: 123, Size: 24x16"
-                assert img.info["parameters"] == expected
+                assert set(img.info) == {"prompt", "workflow"}
+                assert api["3"]["class_type"] == "SZImageSaver"
+                assert api["3"]["inputs"]["images"] == ["10", 0]
+                restored = json.loads(img.info["workflow"])["nodes"]
+                assert json.loads(restored[0]["widgets_values"][0])[0]["linkedLoras"] == [row]
+                assert json.loads(restored[1]["widgets_values"][0])["entries"][0]["szLink"] == binding
+                assert "producer" not in api["36"]["inputs"]
+                assert "1" not in api and "producer" not in api["14"]["inputs"]
+                for side, expected in (("positive", "маяк"), ("negative", "fog")):
+                    ref, slot = api["11"]["inputs"][side]
+                    assert slot == 0 and api[ref]["inputs"]["text"] == expected
             else:
                 assert not {"workflow", "parameters", "prompt"}.intersection(img.info)
+    existing = deepcopy(old_graph)
+    existing["35"] = {"class_type": "SZImageSaver", "inputs": {"images": ["10", 0]}}
+    existing["3"]["inputs"]["images"] = ["35", 0]
+    existing["14"]["inputs"]["producer"] = ["1", 0]
+    standalone = standalone_prompt(existing)
+    assert "3" not in standalone and "1" not in standalone and standalone["35"] == existing["35"]
+    assert "producer" not in standalone["14"]["inputs"] and "producer" in existing["14"]["inputs"]
+    assert standalone_prompt(standalone) == standalone
+    expected = "маяк\nNegative prompt: fog"
     buf = io.BytesIO()
     Image.new("RGB", (2, 2)).save(buf, format="PNG")
     injected = inject_png_text_chunks(buf.getvalue(), {}, {"parameters": expected})
@@ -124,6 +155,8 @@ with tempfile.TemporaryDirectory() as root:
     with Image.open(target) as img:
         assert "workflow" in img.info and "prompt" in img.info
     assert operate(dict(job, receipt=receipt)) == receipt
+    legacy = {key: receipt[key] for key in ("path", "digest")}
+    assert operate(dict(job, receipt=legacy))["path"] != receipt["path"]
     assert operate(job)["path"] != receipt["path"]
     target.unlink()
     assert operate(dict(job, receipt=receipt)) == receipt

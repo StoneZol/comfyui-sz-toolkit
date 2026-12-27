@@ -17,11 +17,13 @@ from server import PromptServer
 from ...core.storage import data_dir
 from ..saver.ais.encode import FORMATS, encode_uint8_hwc
 from ..saver.ais.naming import apply_filename_pattern
-from ..saver.ais.prompt_metadata import shot_metadata, shot_parameters
+from ..saver.ais.node import SZImageSaver
+from ..saver.ais.prompt_metadata import shot_metadata
 
 _lock = threading.Lock()
 _work = ".sz-production"
 _covers = ".sz-production-covers"
+_metadata_revision = 3
 
 
 def _root():
@@ -120,6 +122,99 @@ def _digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def standalone_prompt(prompt):
+    """Mirror the standalone workflow in the actual PNG prompt, never in the queued job."""
+    if not isinstance(prompt, dict):
+        return prompt
+    producers = {key for key, node in prompt.items() if node.get("class_type") == "SZProducer"}
+    result = {}
+    for key, node in prompt.items():
+        if key in producers:
+            continue
+        inputs = node.get("inputs", {})
+        if node.get("class_type") == "SZBatchSaver":
+            image = inputs.get("images")
+            if not isinstance(image, (list, tuple)) or len(image) != 2:
+                continue
+            if image[1] == 0 and prompt.get(str(image[0]), {}).get("class_type") == "SZImageSaver":
+                continue
+            defaults = {name: spec[1]["default"] for name, spec in SZImageSaver.INPUT_TYPES()["required"].items()
+                        if len(spec) > 1 and "default" in spec[1]}
+            result[key] = {"class_type": "SZImageSaver", "_meta": {"title": "SZ Image Saver"},
+                           "inputs": {**defaults, "images": image}}
+            continue
+        ref = inputs.get("producer")
+        if isinstance(ref, (list, tuple)) and len(ref) == 2 and str(ref[0]) in producers:
+            node = {**node, "inputs": {k: v for k, v in inputs.items() if k != "producer"}}
+        result[key] = node
+    return result
+
+
+def _restore_pair_links(prompt, workflow):
+    """Repair older staged snapshots only where both halves agree on ownership."""
+    if not isinstance(workflow, dict):
+        return
+    nodes = {str(n.get("id")): n for n in workflow.get("nodes", []) if isinstance(n, dict)}
+
+    def matching(key, kind, field, stripped):
+        node = nodes.get(key, {})
+        api = prompt.get(key, {})
+        if node.get("type") != kind or api.get("class_type") != kind:
+            return None
+        try:
+            source = json.loads(api["inputs"][field])
+            bare = json.loads(node["widgets_values"][0])
+            rows = source if isinstance(source, list) else source["entries"]
+            values = bare if isinstance(bare, list) else bare["entries"]
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                return None
+            if [{k: v for k, v in row.items() if k not in stripped} for row in rows] == values:
+                return rows, values, bare
+        except (IndexError, KeyError, TypeError, ValueError):
+            pass
+        return None
+
+    loaders = {}
+    changed = {}
+    for key, node in nodes.items():
+        if node.get("type") != "SZPromptManager":
+            continue
+        pairs = matching(key, "SZPromptManager", "blocks_data", {"linkedLoras", "triggerLinked"})
+        if not pairs:
+            continue
+        refs = {str(v[0]) for name, v in prompt[key]["inputs"].items()
+                if re.fullmatch(r"lora_stack(?:_\d+)?", name) and isinstance(v, list) and len(v) == 2 and v[1] == 2}
+        for ref in refs:
+            if ref not in loaders:
+                loaders[ref] = matching(ref, "SZLoRALoader", "loras_data", {"szLink"})
+            if not loaders[ref]:
+                continue
+            original, rows, payload = loaders[ref]
+            for pair, saved in zip(*pairs[:2]):
+                links = pair.get("linkedLoras")
+                if not isinstance(links, list) or not links:
+                    continue
+                label = pair.get("loadedTitle") or pair.get("title") or "Triggers"
+                for row, target in zip(original, rows):
+                    meta = row.get("szLink")
+                    if not isinstance(meta, dict) or not any(
+                            str(owner).endswith(f" #{key} · {label}") for owner in meta.get("owners") or []):
+                        continue
+                    path = str(row.get("lora") or "").replace("\\", "/")
+                    if not path or path != meta.get("path"):
+                        continue
+                    for link in links:
+                        if isinstance(link, dict) and str(link.get("lora")).replace("\\", "/") == path:
+                            saved.setdefault("linkedLoras", []).append(link)
+                            if pair.get("triggerLinked"):
+                                saved["triggerLinked"] = True
+                            target["szLink"] = meta
+                            changed[key], changed[ref] = pairs[2], payload
+                            break
+    for key, payload in changed.items():
+        nodes[key]["widgets_values"][0] = json.dumps(payload, separators=(",", ":"))
+
+
 def _export(src, body):
     opts = body["settings"]
     fmt = opts["format"]
@@ -147,11 +242,9 @@ def _export(src, body):
         if opts["metadata"] and isinstance(prompt, dict):
             for key, node in prompt.items():
                 if node.get("class_type") == "SZBatchSaver" and node.get("_meta", {}).get("sz_job"):
+                    _restore_pair_links(prompt, extra.get("workflow"))
                     prompt, extra = shot_metadata(prompt, extra, key)
-                    if fmt == "png":
-                        parameters = shot_parameters(prompt, key, img.width, img.height)
-                        if parameters:
-                            extra["parameters"] = parameters
+                    prompt = standalone_prompt(prompt)
                     break
         prefix = apply_filename_pattern(pattern, prompt=prompt, width=img.width, height=img.height,
             counter=counter, batch_index=counter-1, batch_size=int(body["total"]), image_format=fmt)
@@ -171,7 +264,8 @@ def _export(src, body):
             continue
         if _digest(target) != hashlib.sha256(data).hexdigest():
             raise ValueError("Export verification failed")
-        return {"path": relative, "digest": hashlib.sha256(data).hexdigest()}
+        return {"path": relative, "digest": hashlib.sha256(data).hexdigest(),
+                "metadata_revision": _metadata_revision if opts["metadata"] else 0}
     raise ValueError("Choose another filename pattern")
 
 
@@ -255,10 +349,11 @@ def operate(body):
         action = body["action"]
         if action == "export":
             receipt = body.get("receipt")
-            if receipt:
+            revision = _metadata_revision if body["settings"]["metadata"] else 0
+            if receipt and receipt.get("metadata_revision", 0) == revision:
                 existing = _destination(receipt["path"])
                 if existing.is_file() and _digest(existing) == receipt["digest"]:
-                    return {"path": receipt["path"], "digest": receipt["digest"]}
+                    return {"path": receipt["path"], "digest": receipt["digest"], "metadata_revision": revision}
             return _export(src, body)
         if action == "cover":
             target = _save_cover(src)

@@ -12,7 +12,7 @@ Choose Generate another batch on one or more completed scenes. Run processes tho
 
 For later detailing, export PNG with **Keep prompt and workflow** enabled and ComfyUI metadata enabled. Drop the new PNG into ComfyUI to edit the shot with its effective prompts, LoRA stack, parameters and seeds. The embedded workflow reuses an SZ Image Saver feeding Batch Saver directly. Otherwise it replaces Batch Saver with a default SZ Image Saver. Keep the original workflow separately for the full production plan. The shot still needs its models and other custom nodes.
 
-The PNG retains ComfyUI’s `prompt` and `workflow` JSON. For a single KSampler or KSamplerAdvanced with two direct CLIPTextEncode inputs, the export also includes plain `parameters` text for A1111 readers.
+The PNG contains the same native `prompt` and `workflow` JSON as a standalone graph. Both omit production controls. External readers can follow the sampler’s positive and negative inputs to the CLIP text fields. Prompt pairs keep their resolved LoRA links, so toggling a pair after loading the workflow updates its stack.
 
 **Mark all for rerun** selects every completed, enabled scene. **Unmark all** clears the marks. Press **Run** to submit the jobs.
 

@@ -58,7 +58,7 @@ class BatchSaver:
         from nodes import SaveImage
         prefix = ".sz-production/{session}/{scene}/{slot}/".format(**job) + uuid4().hex
         prompt, extra = shot_metadata(prompt, extra_pnginfo, unique_id, execution_list)
-        result = SaveImage().save_images(images, prefix, prompt, extra)
+        result = SaveImage().save_images(images, prefix, files.standalone_prompt(prompt), extra)
         return {"ui": result["ui"]}
 
 
