@@ -655,8 +655,43 @@ registerNode(config.node_class, {
         });
       }
 
-      // Re-neutralize the loras_data widget after workflow load/paste, since
-      // onConfigure can rebuild widget state from serialized values.
+      node.szMetadataPlan = async rows => {
+        const tree = rows.length ? await fetchLoraTree() : null;
+        const paths = new Set();
+        const managed = new Set();
+        const next = [];
+        for (const {lora, managed: linked, ...values} of rows) {
+          const parts = lora.replaceAll("\\", "/").split("/");
+          const name = parts.pop();
+          let folder = tree;
+          for (const part of parts) folder = folder?.[part];
+          const exact = folder?.__full_paths__?.[name];
+          if (typeof exact !== "string" || exact.replaceAll("\\", "/") !== lora.replaceAll("\\", "/")) return null;
+          const path = exact.replaceAll("\\", "/");
+          paths.add(path);
+          if (linked) managed.add(path);
+          next.push({lora:exact,...values});
+        }
+        return {
+          paths,
+          commit() {
+            entries = next;
+            loadedPreset = null;
+            for (const entry of entries) seedEntryDisplay(entry);
+            paintLoaded();
+            persist();
+            render();
+            resizeNode();
+            refreshLinks();
+          },
+          link(path) {
+            if (!managed.has(path)) return;
+            const row = next.find(e => e.lora.replaceAll("\\", "/") === path);
+            if (row) row.szLink = {path, owners:[]};
+          },
+        };
+      };
+      // Re-neutralize the data widget after workflow load/paste.
       const onConfigure = node.onConfigure;
       node.onConfigure = function () {
         const r3 = onConfigure ? onConfigure.apply(this, arguments) : undefined;

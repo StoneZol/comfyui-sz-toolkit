@@ -1,4 +1,5 @@
 import {bindStackInputs} from "../prompt/pc/stack_inputs.js";
+import {fieldChanges} from "../loader/transfer.js";
 import {getConnectedLoraLoaders,targetLoader} from "../core/connections.js";
 import {bindParameterLinks,linkModeControl} from "./vp/state_links.js";
 import {initialGroups,groupEditor} from "./vp/group_editor.js";
@@ -86,6 +87,20 @@ export function mountParameters(node) {
   }
 
   const unlocked=()=>fields.filter(f=>!layout.locked.includes(f.id));
+  const incoming=source=>fieldChanges(fields,source).filter(([f])=>!layout.locked.includes(f.id));
+  node.szMetadataMatches=source=>incoming(source).length>0;
+  node.szMetadataPlan=source=>{
+    const changes=incoming(source);
+    if(!changes.length)return null;
+    return {valid:()=>changes.every(([f,v])=>unlocked().includes(f)&&accepts(f,v)),commit(){
+      for(const [f,v] of changes){
+        f.value=v;
+        if(f.mode)f.mode="fixed";
+      }
+      persist();
+      paint();
+    }};
+  };
   function browse(anchor) {
     library(anchor,unlocked,load,(id,next)=>{
       if (build?.id!==id) return;

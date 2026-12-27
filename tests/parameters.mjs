@@ -99,6 +99,16 @@ const assertWires=()=>{
   for (const [i,link] of links) assert.equal(fields()[link.origin_slot].value,values[i]);
 };
 for (const i of names.keys()) await connect(i);
+{
+  const incoming=[{id:'[77,"Sampler","cfg"]',type:"FLOAT",value:0.65}];
+  const plan=node.szMetadataPlan(incoming);
+  assert.ok(plan.valid());
+  plan.commit();
+  assert.equal(fields().find(f=>f.name==="cfg").value,0.65);
+  node.szMetadataPlan([{...incoming[0],value:0}]).commit();
+  assert.equal(node.szMetadataPlan([{...incoming[0],value:2}]),null);
+  assert.equal(node.szMetadataPlan([{id:'[77,"Sampler","steps"]',type:"INT",value:5}]),null);
+}
 const loadButton=node.root.children[0].children[0];
 assert.match(loadButton.innerHTML,/<svg/);
 assert.equal(loadButton.children.at(-1).textContent,"Load preset");

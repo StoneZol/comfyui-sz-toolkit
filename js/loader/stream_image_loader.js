@@ -2,6 +2,7 @@ import { registerNode, previewWidget, showInfoDialog } from "../ui.js";
 import { app } from "../../../scripts/app.js";
 import { api } from "../../../scripts/api.js";
 import { getWorkflowDataFromFile } from "../../../scripts/metadata/parser.js";
+import { metadataBar } from "./metadata_bar.js";
 
 const NODE = "SZImageLoader";
 const ASSET_DRAG_TYPE = "application/x-comfy-asset-info";
@@ -246,6 +247,8 @@ function ensureStyles() {
 function showInfo() {
   showInfoDialog("SZ Image Loader", `
       <h2>SZ Image Loader</h2>
+      <h3>Metadata</h3>
+      <p>Wire metadata to an SZ receiver and enable Receive metadata in its settings or right-click menu. Green means enabled. Red keeps the wire connected but blocks automatic transfer. Auto sends settings on a new upload. Apply metadata sends them once. Click the result count to review skipped nodes or choose between sources.</p>
       <h3>Storage</h3>
       <p><code>keep_in_memory</code> ON (default): image bytes stay in a 512 MB server cache. A MaskEditor save creates temporary files in <code>input/</code>; this node also keeps the edited result in memory and removes those files when you replace the image. Select the image again after a server restart or cache eviction.</p>
       <p>OFF: each upload is saved under <code>input/</code>, registered in Assets, and remains available after restart. Existing files are never overwritten.</p>
@@ -396,6 +399,7 @@ registerNode(NODE, {
           if (!path) return;
           // Native MaskEditor saved the edited image under input/.
           ++uploadNumber;
+          this._szMetadata?.reset();
           ref.value = `file:${path}`;
           selectedFile = null;
           clearNativePreview(this);
@@ -414,8 +418,9 @@ registerNode(NODE, {
       picker.style.display = "none";
       document.body.appendChild(picker);
 
-      const upload = async (file) => {
+      const upload = async (file,send=true) => {
         const currentUpload = ++uploadNumber;
+        this._szMetadata.reset();
         const oldEditorPath = maskEditorPath(editorImage?.value);
         const releaseOldMask = !!widget(this, "keep_in_memory")?.value && !!oldEditorPath;
         try {
@@ -430,6 +435,8 @@ registerNode(NODE, {
           ++editorRevision;
           ref.value = payload.ref;
           selectedFile = file;
+          this._szMetadata.reset();
+          if(send)void this._szMetadata.run(true);
           if (editorImage) editorImage.value = "";
           if (this.properties) this.properties.image = "";
           clearNativePreview(this);
@@ -455,6 +462,7 @@ registerNode(NODE, {
       };
 
       this.addWidget("button", "Choose image", null, () => picker.click(), { serialize: false });
+      this._szMetadata=metadataBar(this,ref);
       this.addWidget("button", "Open Input Folder", null, () => { void openInputFolder(this); }, { serialize: false });
       this.addWidget("button", "Info", null, showInfo, { serialize: false });
       this._streamUpload = upload;
@@ -490,7 +498,7 @@ registerNode(NODE, {
         const previous = mode.callback;
         mode.callback = (...values) => {
           previous?.apply(mode, values);
-          if (selectedFile) upload(selectedFile);
+          if (selectedFile) upload(selectedFile,false);
           else {
             const path = maskEditorPath(editorImage?.value);
             if (path) {
@@ -509,6 +517,8 @@ registerNode(NODE, {
 
       const oldRemoved = this.onRemoved;
       this.onRemoved = (...values) => {
+        ++uploadNumber;
+        this._szMetadata.reset();
         oldRemoved?.apply(this, values);
         picker.remove();
       };
@@ -519,6 +529,12 @@ registerNode(NODE, {
     const originalConfigure = nodeType.prototype.onConfigure;
     nodeType.prototype.onConfigure = function (...args) {
       const result = originalConfigure?.apply(this, args);
+      const auto = widget(this, "auto_metadata");
+      if (auto && typeof this.properties?.sz_auto_metadata === "boolean") {
+        auto.value = this.properties.sz_auto_metadata;
+        delete this.properties.sz_auto_metadata;
+      }
+      this._szMetadata?.reset();
       const path = maskEditorPath(widget(this, "image")?.value);
       if (path) {
         widget(this, "image_ref").value = `file:${path}`;

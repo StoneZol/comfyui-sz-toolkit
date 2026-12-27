@@ -14,6 +14,7 @@ export function bindOwnership(node){
     release=null;
     current=owner;
     node.szpOnOwnershipChange?.(!!owner);
+    node.szRefreshMetadata?.();
     if(owner){
       const lock=document.createElement("button");
       lock.type="button";

@@ -316,6 +316,7 @@ def check(directory):
     }
     nodes = pack.NODE_CLASS_MAPPINGS
     assert set(nodes) == {
+        "SZRelay", "SZSwitch", "SZMerge",
         "SZProducer", "SZBatchSaver", "SZImageSaver", "SZImageLoader", "SZPromptManager", "SZLoRALoader",
         "SZAnimaSmartAdapter", "SZSizePresets", "SZValuePresets",
         "SZCheckpointLoader", "SZCLIPLoader", "SZVAELoader", "SZDiffusionModelLoader",
@@ -323,19 +324,23 @@ def check(directory):
     for node in nodes.values():
         assert node.INPUT_TYPES() and node.CATEGORY.split("/")[0] == "SZ Toolkit"
     import nodes as native
+    for name in ("SZSizePresets", "SZValuePresets", "SZPromptManager", "SZLoRALoader"):
+        kind, flags = nodes[name].INPUT_TYPES()["optional"]["metadata"]
+        assert kind == "DICT" and flags["rawLink"] and flags["lazy"]
     for name, base in [("SZCheckpointLoader", native.CheckpointLoaderSimple),
                        ("SZCLIPLoader", native.CLIPLoader), ("SZVAELoader", native.VAELoader),
                        ("SZDiffusionModelLoader", native.UNETLoader)]:
         loader = nodes[name]
         spec = loader.INPUT_TYPES()
         assert spec["optional"].pop("producer") == ("SZ_PROJECT",)
+        assert spec["optional"].pop("metadata")[0] == "DICT"
         if not spec["optional"] and "optional" not in base.INPUT_TYPES():
             del spec["optional"]
         assert spec == base.INPUT_TYPES()
         assert loader.RETURN_TYPES == base.RETURN_TYPES
         from unittest.mock import patch
         with patch.object(base, base.FUNCTION) as load:
-            getattr(loader(), loader.FUNCTION)(producer="project", name="example")
+            getattr(loader(), loader.FUNCTION)(producer="project", metadata=["99", 2], name="example")
             load.assert_called_once_with(name="example")
     check_stack(pack, nodes, Path(directory))
     db = pack.modules.prompt.routes.db

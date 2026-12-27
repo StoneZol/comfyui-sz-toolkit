@@ -658,17 +658,18 @@ export function openDialog(opts) {
 export function openNodeSettings(node, title, options = []) {
     const receive = {
         label: "Receive metadata",
-        help: "Saved with this node for future image settings import. Import is not available yet.",
+        help: "Allow a wired SZ Image Loader to apply compatible settings. Producer control takes priority.",
         value: node.properties?.sz_receive_metadata === true,
         set(value) {
             if (node.setProperty) node.setProperty("sz_receive_metadata", value);
             else node.properties.sz_receive_metadata = value;
+            node.szRefreshMetadata?.();
         },
     };
     return openDialog({
         module: "Node", badge: "This node", title, width: 410,
         render(body) {
-            for (const option of [...options, receive]) {
+            for (const option of node.szRefreshMetadata ? [...options, receive] : options) {
                 const row = document.createElement("label");
                 row.className = "sz-option";
                 const toggle = document.createElement(option.choices ? "select" : "input");

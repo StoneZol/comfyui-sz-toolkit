@@ -4,6 +4,7 @@ import json
 import re
 
 from ...core.lora_links import STACK as _STACK, StackInputs as _PromptInputs
+from ...core.metadata_input import METADATA
 
 DEFAULT_SEPARATOR = ", "
 # Keep in sync with js/pc/external.js
@@ -75,6 +76,7 @@ class SZPromptManager:
                 "external_neg": ("STRING", {"forceInput": True, "default": ""}),
                 "lora_stack": _STACK,
                 "producer": ("SZ_PROJECT",),
+                "metadata": METADATA,
             }),
             "hidden": {
                 "blocks_data": ("STRING", {"default": "[]"}),

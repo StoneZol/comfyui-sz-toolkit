@@ -35,10 +35,10 @@ function choices(rows,field,kind) {
     {filename,model_type:kind,virtual:kind==="vae" && !key(filename).includes("."),unlisted:true});
 }
 
-function assign(node,values) {
+function assign(node,values,grouped=false) {
   const changes=Object.entries(values).filter(([name,value])=>widget(node,name)?.value!==value);
   if(!changes.length) return;
-  node.graph?.beforeChange?.(node);
+  if(!grouped)node.graph?.beforeChange?.(node);
   try {
     for(const [name,value] of changes) {
       const field=widget(node,name);
@@ -46,7 +46,7 @@ function assign(node,values) {
       field.callback?.call(field,value,undefined,node);
     }
     node.setDirtyCanvas?.(true,true);
-  } finally { node.graph?.afterChange?.(node); }
+  } finally { if(!grouped)node.graph?.afterChange?.(node); }
 }
 
 // Capture only generation inputs. No paths outside Comfy's relative names or UI data.
@@ -63,7 +63,7 @@ function preset(node,id,current) {
       const settings=Object.fromEntries(params.filter(p=>widget(node,p)).map(p=>[p,widget(node,p).value]));
       return {version:1,id,kind,filename,hash:hash||null,settings};
     },
-    async apply(state) {
+    async resolve(state) {
       if(!node.properties?.sz_receive_metadata || linked() || state?.version!==1 ||
          state.id!==id || state.kind!==kind || typeof state.filename!=="string" || !state.settings) return false;
       const rows=choices(await catalog(kind),widget(node,name),kind);
@@ -78,8 +78,19 @@ function preset(node,id,current) {
         if(!options(input).includes(state.settings[p])) return false;
         values[p]=state.settings[p];
       }
+      return values;
+    },
+    async apply(state) {
+      const values=await this.resolve(state);
+      if(!values||linked())return false;
       assign(node,values);
       return true;
+    },
+    async plan(inputs){
+      const settings={};
+      for(const p of params)if(widget(node,p))settings[p]=inputs[p]??widget(node,p).value;
+      const values=await this.resolve({version:1,id,kind,filename:inputs[name],settings});
+      return values&&{valid:()=>!linked(),commit:()=>assign(node,values,true)};
     }
   };
 }
@@ -204,6 +215,7 @@ function mount(node,id) {
   dom.computeSize=width=>[width||320,42];
   dom.computeLayoutSize=()=>({minHeight:42,maxHeight:42,minWidth:0});
   node.szPreset=preset(node,id,current);
+  node.szMetadataPlan=inputs=>node.szPreset.plan(inputs);
 
   const callback=field.callback;
   field.callback=function(...args) {

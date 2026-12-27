@@ -27,14 +27,16 @@ class SZImageLoader:
             "filename_pattern": ("STRING", {"default": "{date}/{stem}_{counter}", "tooltip": "Used when saving. Tokens: {date}, {time}, {datetime}, {name}, {stem}, {ext}, {counter}. / creates subfolders."}),
             "image_ref": ("STRING", {"default": "", "tooltip": "Set by the Choose Image button."}),
             "image": ("STRING", {"default": "", "tooltip": "Used by ComfyUI's MaskEditor."}),
+        }, "optional": {
+            "auto_metadata": ("BOOLEAN", {"default": False, "tooltip": "Apply settings to enabled receivers when choosing, dropping or pasting an image."}),
         }}
 
     @classmethod
-    def IS_CHANGED(cls, keep_in_memory, filename_pattern, image_ref, image=""):
+    def IS_CHANGED(cls, keep_in_memory, filename_pattern, image_ref, image="", auto_metadata=False):
         return _effective_ref(keep_in_memory, image_ref, image)
 
     @classmethod
-    def VALIDATE_INPUTS(cls, keep_in_memory, filename_pattern, image_ref, image=""):
+    def VALIDATE_INPUTS(cls, keep_in_memory, filename_pattern, image_ref, image="", auto_metadata=False):
         image_ref = _effective_ref(keep_in_memory, image_ref, image)
         if not image_ref:
             return "Choose an image first"
@@ -47,7 +49,7 @@ class SZImageLoader:
                 return "Invalid saved image path"
         return "Invalid image reference"
 
-    def load_image(self, keep_in_memory, filename_pattern, image_ref, image=""):
+    def load_image(self, keep_in_memory, filename_pattern, image_ref, image="", auto_metadata=False):
         image_ref = _effective_ref(keep_in_memory, image_ref, image)
         if image_ref.startswith("memory:"):
             data = get(image_ref[7:])

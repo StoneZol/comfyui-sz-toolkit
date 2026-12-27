@@ -4,9 +4,20 @@
 
 ## Load an image
 
-Use **SZ Image Loader** to keep a temporary image in memory or save it under ComfyUI input for later use. Choose disk storage for a source you need after a restart. The node exposes image, mask and raw metadata outputs. Reading metadata leaves the graph settings unchanged.
+Use **SZ Image Loader** to keep a temporary image in memory or save it under ComfyUI input for later use. Choose disk storage for a source you need after a restart. The node exposes image, mask and raw metadata outputs.
 
 Under **Settings → SZ Toolkit → Image Loader**, enable paste or drop to create an SZ Image Loader on empty canvas space. If another extension handles the same action, choose one handler.
+
+## Transfer settings from an image
+
+1. Connect the loader’s **metadata** output to the **metadata** input on each destination. Both red and green sockets accept wires.
+2. Enable **Receive metadata** in the settings of Prompt Manager or LoRA Loader. For other receivers, right-click the node and select **Receive metadata**. A green input accepts compatible settings. A red input keeps its values. Producer-controlled nodes stay locked.
+3. Use **Apply metadata** for a single transfer or enable **auto_metadata** on the loader. A green output sends settings when you choose, paste or drop a new image onto the loader. A red output means manual transfer only. Both switches default to off and travel with the workflow.
+4. Click the result count to inspect skipped nodes. If several sources match, click **Choose source**, pick the source for each receiver, then **Apply selected**.
+
+Prompt Manager accepts pairs with tags, muted tags and weights. To restore linked pairs, enable both Prompt Manager and its connected LoRA Loader. The stack requires matching local filenames. Parameter Manager matches target node classes and input names, respects locks and fixes imported seeds. Size Presets and the checkpoint, diffusion, CLIP and VAE loaders accept compatible settings. Save paths and production plans stay local.
+
+For regular ComfyUI images, the importer recognizes direct CLIPTextEncode prompts feeding KSampler, common sampler values, sizes, model inputs and LoRA chains. It reads embedded values without running the source workflow. Reopening the graph, editing a mask and changing storage mode do not trigger Auto.
 
 ## Mask Editor DLC
 

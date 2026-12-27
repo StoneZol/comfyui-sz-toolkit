@@ -46,7 +46,14 @@ with tempfile.TemporaryDirectory() as root:
         if i:
             graph["3"]["_meta"] = {"sz_job": dict(producer="1", session="a"*32, scene="b"*32, slot="c"*32)}
         if i == 2:
+            from sz_toolkit.modules.loader.store import put
+            # A metadata wire carries a raw link. Validation can see the ref,
+            # but evaluating the parameter must never decode this placeholder.
+            graph["6"] = {"class_type": "SZImageLoader", "inputs": {
+                "keep_in_memory": True, "filename_pattern": "test", "image": "",
+                "image_ref": "memory:" + put(b"not pixel data")}}
             graph["5"] = {"class_type": "SZValuePresets", "inputs": {
+                "metadata": ["6", 2],
                 "producer": ["1", 0], "fields_json": '{"version":2,"fields":[{"type":"INT","value":24}]}' }}
             graph["2"]["inputs"]["width"] = ["5", 0]
         result = asyncio.run(execution.validate_prompt(str(i), graph, ["3"]))

@@ -127,6 +127,12 @@ for(const [id,kind,name] of [
   assert.equal(copy.children[0].textContent,"Other");
   assert.equal(await node.szPreset.apply(saved),false);
   node.properties.sz_receive_metadata=true;
+  const plan=await node.szMetadataPlan({[name]:rows[0].filename,...saved.settings});
+  assert.ok(plan.valid());
+  assert.equal(file.value,rows[1].filename);
+  plan.commit();
+  assert.equal(file.value,rows[0].filename);
+  file.value=rows[1].filename;
   assert.equal(await node.szPreset.apply({...saved,id:"different"}),false);
   assert.equal(await node.szPreset.apply({...saved,hash:"missing"}),false);
   if(id==="SZCLIPLoader") {

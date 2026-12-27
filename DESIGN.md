@@ -22,7 +22,7 @@ New modules register unique SZ class IDs and use the SZ Toolkit category. Keep m
 ## Settings and persistence
 
 - Global behaviour belongs in **Settings → SZ Toolkit** using IDs under `SZToolkit.<module>.`. Node dialogs expose local choices only. The LoRA save dialog reads the global disabled-row policy when it opens. Library filters and navigation state remain in SQLite.
-- Node-local choices travel with each workflow. Every SZ node has a boolean property `sz_receive_metadata`, initially false. It reserves a per-instance choice for future import. It has no execution effect in this release.
+- Node-local choices travel with each workflow. Receivers use `sz_receive_metadata` and Image Loader uses `sz_auto_metadata`. Both default to false.
 - Prompt Manager stores presets, pairs, template records, previews and autocomplete buckets under `sz-toolkit/prompt/`. The schema and relative asset layout match Prompt Craft. Image Saver stores naming patterns under `sz-toolkit/saver/`. RAM uploads and iterate sessions remain transient.
 - Prompt Manager retains both text outputs for generation. Image Saver preserves standard ComfyUI prompt and workflow fields unless removal is requested. Image Loader returns a DICT with the original field values, including JSON strings where stored as text. No custom envelope is required.
 
@@ -43,9 +43,9 @@ Only the saved API prompt receives copied encoder nodes with resolved text. The 
 
 SZ LoRA Loader owns the node ID and stack parser. Both legacy arrays and objects with an entries array preserve row numbering. The Anima adapter reads this contract and verifies the direct MODEL link and common base. All model-specific translation stays in the adapter. CLIP remains on the loader branch. Size and value libraries share sz-toolkit/tools/presets.sqlite. Saved LoRA stacks live in sz-toolkit/lora/lora_presets.sqlite.
 
-## Planned image transfer
+## Image transfer
 
-Generate in workflow A, then select that image in workflow B for detailing. Selecting an image alone must never change other nodes. A future **Apply image settings** action on SZ Image Loader will read the selected image on demand.
+Generate in workflow A, then select that image in workflow B for detailing. **Apply metadata** sends settings once. **auto_metadata** enables transfer after an explicit upload. Each destination requires a metadata wire and **Receive metadata** enabled. Producer ownership blocks transfer. See [image settings](guide/images.md#transfer-settings-from-an-image).
 
 1. Parse standard metadata as data only. Never load or execute the source graph. Prefer values used at generation time.
 2. Consider only registered SZ Toolkit instances with local opt-in enabled. Other custom nodes and native ComfyUI nodes are outside the import boundary.

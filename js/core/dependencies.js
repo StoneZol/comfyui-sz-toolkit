@@ -11,8 +11,7 @@ function schedule(graph) {
   if (!graph || pending.has(graph)) return;
   pending.add(graph);
   queueMicrotask(() => {
-    pending.delete(graph);
-    reconcileGraph(graph);
+    if(pending.delete(graph))reconcileGraph(graph);
   });
 }
 
@@ -62,7 +61,13 @@ function updateBadges(provider){
   if(plan)provider.badges(activeLinks(plan,providers.get(plan.target)?.entries?.()));
 }
 
-function reconcileGraph(graph) {
+// Finish the reactive part of a metadata import inside its undo boundary.
+// The imported stack should not implicitly load a local parameter preset.
+export function flushMetadataLinks(graph){
+  if(pending.delete(graph))reconcileGraph(graph,true);
+}
+
+function reconcileGraph(graph,importing=false) {
   const managers = [], loaders = new Map();
   for (const node of graph.nodes ?? graph._nodes ?? []) {
     const provider = providers.get(node);
@@ -71,7 +76,7 @@ function reconcileGraph(graph) {
     else managers.push([node,provider]);
   }
   for(const [manager,provider] of managers){
-    const plan=resolveLinks(manager,provider.groups(),{enabled:provider.enabled(),accepts:n=>loaders.has(n)});
+    const plan=resolveLinks(manager,provider.groups(importing),{enabled:provider.enabled(),accepts:n=>loaders.has(n)});
     loaders.get(plan.target)?.requests.push(...plan.requests);
     provider.warn(plan.warning);
     if(provider.badges)provider.plan=plan;

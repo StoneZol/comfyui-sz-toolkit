@@ -3,17 +3,9 @@
 import json
 
 from .db.builds import MAX_FIELDS, outputs
+from .routing import SZRelay, SZSwitch, SZMerge, ANY as any_type
 from ...core.lora_links import STACK, StackInputs
-
-
-class AnyType(str):
-    """Wildcard socket type so frontend labels control connections."""
-
-    def __ne__(self, _other):
-        return False
-
-
-any_type = AnyType("*")
+from ...core.metadata_input import METADATA
 
 
 class SZSizePresets:
@@ -24,6 +16,7 @@ class SZSizePresets:
                 "width": ("INT", {"default": 512, "min": 64, "max": 8192, "step": 8}),
                 "height": ("INT", {"default": 512, "min": 64, "max": 8192, "step": 8}),
             },
+            "optional": {"metadata": METADATA},
         }
 
     RETURN_TYPES = ("INT", "INT")
@@ -31,7 +24,7 @@ class SZSizePresets:
     FUNCTION = "get_size"
     CATEGORY = "SZ Toolkit/Tools"
 
-    def get_size(self, width, height):
+    def get_size(self, width, height, metadata=None):
         return (width, height)
 
 
@@ -39,7 +32,7 @@ class SZValuePresets:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "optional": StackInputs({"producer": ("SZ_PROJECT",), "lora_stack": STACK}),
+            "optional": StackInputs({"producer": ("SZ_PROJECT",), "lora_stack": STACK, "metadata": METADATA}),
             "required": {
                 "fields_json": ("STRING", {"default": '{"version":2,"fields":[]}', "multiline": True}),
             },
@@ -65,11 +58,17 @@ class SZValuePresets:
 
 
 NODE_CLASS_MAPPINGS = {
+    "SZRelay": SZRelay,
+    "SZSwitch": SZSwitch,
+    "SZMerge": SZMerge,
     "SZSizePresets": SZSizePresets,
     "SZValuePresets": SZValuePresets,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "SZRelay": "SZ Relay",
+    "SZSwitch": "SZ Switch",
+    "SZMerge": "SZ Merge",
     "SZSizePresets": "SZ Size Presets",
     "SZValuePresets": "SZ Parameter Manager",
 }

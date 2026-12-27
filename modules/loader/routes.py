@@ -1,6 +1,8 @@
 """Uploads bypass ComfyUI's /upload/image endpoint, which writes to input/."""
 
+import asyncio
 import io
+import json
 import logging
 import os
 import platform
@@ -16,6 +18,7 @@ from server import PromptServer
 
 from .store import MAX_UPLOAD, get, put
 from .nodes import _saved_path
+from .metadata import read_metadata
 
 _SAFE = re.compile(r"[^\w .()-]+", re.UNICODE)
 _TOKEN = re.compile(r"\{(date|time|datetime|name|stem|ext|counter)(?::([^{}]*))?\}")
@@ -163,6 +166,42 @@ async def upload(request):
         return web.json_response({"ref": ref, "name": Path(name).name})
     except (ValueError, UnidentifiedImageError, OSError) as exc:
         return web.json_response({"error": str(exc)}, status=400)
+
+
+def _settings(ref):
+    if ref.startswith("memory:"):
+        data = get(ref[7:])
+        if data is None:
+            raise ValueError("Choose the image again")
+        src = io.BytesIO(data)
+    elif ref.startswith("file:"):
+        src = _saved_path(ref[5:])
+    else:
+        raise ValueError("Choose an image first")
+    with Image.open(src) as image:
+        fields = read_metadata(image, src, include_jpeg=True)
+    result = {}
+    for key in ("prompt", "workflow"):
+        raw = fields.get(key)
+        if not isinstance(raw, str) or len(raw) > 16 * 1024 * 1024:
+            continue
+        try:
+            # Some old Comfy jobs included NaN in executor cache keys.
+            value = json.loads(raw, parse_constant=lambda _: None)
+            if isinstance(value, dict):
+                result[key] = value
+        except (ValueError, RecursionError):
+            continue
+    return result
+
+
+@PromptServer.instance.routes.get("/sz_toolkit/loader/settings")
+async def settings(request):
+    try:
+        fields = await asyncio.to_thread(_settings, request.query.get("ref", ""))
+        return web.json_response(fields, headers={"Cache-Control": "no-store"})
+    except (ValueError, OSError):
+        return web.json_response({"error": "Source unavailable. Choose the image again."}, status=400)
 
 
 @PromptServer.instance.routes.get("/sz_toolkit/loader/preview")

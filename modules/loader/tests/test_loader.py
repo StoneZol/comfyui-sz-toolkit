@@ -71,6 +71,20 @@ class LoaderTests(unittest.TestCase):
             self.assertEqual(meta["prompt"], '{"7":{"inputs":{"seed":123}}}')
             self.assertEqual(meta["workflow"], '{"nodes":[{"id":7}]}')
             self.assertEqual(meta["parameters"], "original prompt, steps: 25")
+            self.assertEqual(self.routes._settings(ref), {
+                "prompt": {"7": {"inputs": {"seed": 123}}}, "workflow": {"nodes": [{"id": 7}]}})
+
+    def test_import_reads_old_executor_cache_and_stays_inside_input(self):
+        from PIL.PngImagePlugin import PngInfo
+        info = PngInfo()
+        info.add_text("prompt", '{"7":{"inputs":{"seed":123},"is_changed":[NaN]}}')
+        info.add_text("workflow", "broken")
+        buf = io.BytesIO()
+        Image.new("RGB", (4, 3)).save(buf, "PNG", pnginfo=info)
+        ref = "memory:" + self.store.put(buf.getvalue())
+        self.assertEqual(self.routes._settings(ref), {"prompt": {"7": {"inputs": {"seed": 123}, "is_changed": [None]}}})
+        with self.assertRaises(ValueError):
+            self.routes._settings("file:../outside.png")
 
     def test_exif_and_invalid_prompt(self):
         exif = Image.Exif()
@@ -81,6 +95,7 @@ class LoaderTests(unittest.TestCase):
         ref = "memory:" + self.store.put(buf.getvalue())
         _, _, meta = self.nodes.SZImageLoader().load_image(True, "", ref)
         self.assertEqual(meta, {})
+        self.assertEqual(self.routes._settings(ref), {"workflow": {"nodes": []}})
         buf = io.BytesIO()
         Image.new("RGB", (4, 3)).save(buf, "WEBP", exif=exif)
         ref = "memory:" + self.store.put(buf.getvalue())

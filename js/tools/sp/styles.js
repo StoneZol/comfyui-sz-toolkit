@@ -20,6 +20,9 @@ const CSS = `
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) 28px;
 }
+.szsp-size-toolbar:has(>[role="switch"]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 28px auto;
+}
 
 .szsp-size-toolbar > .sz-toolbar-library {
   width: 28px;

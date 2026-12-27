@@ -38,7 +38,7 @@ export function bindParameterLinks(node,get,changed,warn){
     }
     return list.filter(c=>c.members.length&&c.owner.loraMode!=="off"&&c.build?.states.some(s=>s.linkedLoras?.length));
   }
-  function follow(){
+  function follow(importing){
     if(!node.graph||node.mode===2||node.mode===4)return;
     const target=targetLoader(node);
     if(!target)return;
@@ -54,6 +54,7 @@ export function bindParameterLinks(node,get,changed,warn){
       const match=stateMatch(c.build.states,active,index);
       const old=seen.get(c.owner);
       seen.set(c.owner,{target,build:c.build,mode:c.owner.loraMode,signature:match.signature});
+      if(importing)continue;
       const initial=!old||old.target!==target||old.build!==c.build||old.mode!==c.owner.loraMode;
       // On restore a two-way binding starts from its saved state. Only changes
       // to the watched files can switch it, never unrelated weight edits.
@@ -77,7 +78,7 @@ export function bindParameterLinks(node,get,changed,warn){
   });
   const refresh=registerLinks(node,{
     enabled:()=>true,warn,
-    groups(){follow();return snapshotGroups();}
+    groups(importing){follow(importing);return snapshotGroups();}
   });
   subscribe(node,()=>{if(controls().length)refresh();});
   return refresh;

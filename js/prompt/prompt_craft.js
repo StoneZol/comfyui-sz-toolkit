@@ -2459,6 +2459,27 @@ registerNode(config.node_class, {
                 return result;
             };
 
+            node.szMetadataPlan = (incoming) => {
+                const next = normalizeGroups(incoming);
+                if (!next.length) return null;
+                return {
+                    groups: next,
+                    allowLinks: getUiPref("linkedLoras"),
+                    hasLinks: groups.some(g => g.linkedLoras?.length),
+                    commit() {
+                        groups = next;
+                        loadedStack = loadedTemplate = null;
+                        templateBrowseShelf = "";
+                        paintLoadedStack();
+                        paintLoadedTemplate();
+                        rebuildShadows(false);
+                        renderCards();
+                        fillDom();
+                        persist();
+                        refreshLinks();
+                    },
+                };
+            };
             const onConfigure = node.onConfigure;
             node.onConfigure = function () {
                 const result = onConfigure

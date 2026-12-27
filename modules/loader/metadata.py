@@ -54,7 +54,7 @@ def _png(stream):
     return fields
 
 
-def read_metadata(image, source):
+def read_metadata(image, source, *, include_jpeg=False):
     try:
         if image.format == "PNG":
             if isinstance(source, Path):
@@ -65,7 +65,7 @@ def read_metadata(image, source):
                 return _png(source)
             finally:
                 source.seek(position)
-        if image.format not in ("WEBP", "AVIF"):
+        if image.format not in ("WEBP", "AVIF") and not (include_jpeg and image.format == "JPEG"):
             return {}
         fields = {}
         for value in image.getexif().values():

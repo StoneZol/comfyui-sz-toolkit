@@ -133,6 +133,12 @@ registerNode(config.node_class, {
       }
 
       const root = document.createElement("div");
+      node.szMetadataPlan = ({width,height}) => {
+        const valid = () => ["width","height"].every(name => findSizeWidget(node,name) &&
+          !node.inputs?.some(i => i.name === name && i.link != null));
+        if (![width,height].every(v => Number.isInteger(v) && v >= 64 && v <= 8192) || !valid()) return null;
+        return {valid, commit: () => applySize(node,width,height)};
+      };
       root.className = "szsp-root";
       root.addEventListener("pointerdown", (e) => e.stopPropagation());
       root.addEventListener("wheel", (e) => e.stopPropagation());
