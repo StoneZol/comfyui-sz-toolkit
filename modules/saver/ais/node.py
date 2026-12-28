@@ -12,7 +12,7 @@ from comfy.cli_args import args
 from .encode import FORMATS, encode_image, encode_uint8_hwc, tensor_to_uint8_hwc
 from .naming import apply_filename_pattern
 from .prompt_metadata import encoder_prompt
-from .session import IterateSession, get_session, put_session
+from .session import IterateSession, get_session, put_session, workflow_id
 
 
 def _encode_kwargs(
@@ -57,6 +57,8 @@ def _cache_session(
     preview_id: str | None = None,
 ) -> None:
     previous = get_session(uid)
+    if previous and workflow_id(previous.extra_pnginfo) != workflow_id(extra_pnginfo):
+        previous = None
     put_session(
         IterateSession(
             unique_id=uid,

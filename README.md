@@ -37,7 +37,7 @@ Back when each node was a separate project, ChatGPT, Gemini and Grok helped us b
 
 ## License
 
-SZ Toolkit is released under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) and the [Anima mapping license](modules/anima/mapping/LICENSE) for bundled work.
+SZ Toolkit is released under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for credits and license files.
 
 ## Contribute
 

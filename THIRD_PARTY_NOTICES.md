@@ -1,53 +1,21 @@
 # Third-party notices
 
+The license files linked below ship with SZ Toolkit. Keep them with the corresponding modules when redistributing the project.
+
 ## ComfyUI-Civitai-Toolkit 4.1.3
 
-Project by BAIKEMARK · [original repository](https://github.com/BAIKEMARK/ComfyUI-Civitai-Toolkit). SZ Model Manager implements a compatible local import and uses the upstream synchronization design as a reference. The following notice is reproduced as distributed.
+SZ Models imports local data from [BAIKEMARK’s ComfyUI-Civitai-Toolkit](https://github.com/BAIKEMARK/ComfyUI-Civitai-Toolkit). Its synchronization design also served as a reference.
 
-MIT License
+[MIT notice from the upstream project](modules/models/ComfyUI-Civitai-Toolkit.LICENSE)
 
-Copyright (c) 2025, 
+## Ultimate LoRA Loader
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+SZ LoRA Loader is based on [Ultimate LoRA Loader by WaitWut](https://github.com/WaitWut/comfyui-ultimate-lora-loader).
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+[MIT license and copyright notices for WaitWut and StoneZol](modules/lora/LICENSE)
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+## ComfyUI-Anima-Remap
 
-## Ultimate Lora Loader
+SZ Anima Smart Adapter uses the 28→40 and 40→52 block mapping files from [ComfyUI-Anima-Remap](https://github.com/shin131002/ComfyUI-Anima-Remap). The upstream MIT notice explicitly covers the Python node implementations. It does not specify separate terms for the JSON maps.
 
-SZ LoRA Loader is based on [Ultimate Lora Loader by WaitWut](https://github.com/WaitWut/comfyui-ultimate-lora-loader). The following notice is also included in the [LoRA module license](modules/lora/LICENSE).
-
-MIT License
-
-Copyright (c) 2026 WaitWut
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+[Original notice by konohana, including the note on model weights](modules/anima/mapping/LICENSE)

@@ -188,7 +188,13 @@ function widgetValue(node, name, fallback) {
 }
 
 async function promoteToAssets(node) {
+  restoreIteratePreview(node);
   const preview = node._aisPreview?.result;
+  if (!preview && widgetValue(node, "iterate_mode", false)) {
+    app.extensionManager?.toast?.add({severity:"warn", summary:"No Iterate preview in this workflow",
+      detail:"Run the saver to cache an image first.", life:4000});
+    return;
+  }
   try {
     const res = await api.fetchApi("/sz_toolkit/saver/promote", {
       method: "POST",
@@ -229,7 +235,8 @@ async function promoteToAssets(node) {
 
 async function openOutputFolder(node) {
   const payload = {
-    unique_id: String(node.id),
+    unique_id: node._aisPreview?.result?.unique_id ?? String(node.id),
+    preview_id: node._aisPreview?.result?.preview_id,
     filename_pattern: widgetValue(
       node,
       "filename_pattern",
@@ -285,12 +292,27 @@ function attachToolbar(node) {
 
   hookWidget(node, "iterate_mode", () => {
     syncSaveButton(node);
+    if (widgetValue(node, "iterate_mode", false)) restoreIteratePreview(node);
   });
   hookWidget(node, "format", syncFormatWidgets);
   hookWidget(node, "lossless", syncFormatWidgets);
   syncSaveButton(node);
   syncFormatWidgets(node);
   applyDefaultSize(node);
+}
+
+// Comfy restores a tab's nodeOutputs without replaying onExecuted.
+// Only use that tab's exact preview token, never query scratch by node ID alone.
+function restoreIteratePreview(node) {
+  if (node._aisPreview?.result || !widgetValue(node, "iterate_mode", false)) return;
+  const graph = node.graph;
+  if (!graph || graph.getNodeById(node.id) !== node) return;
+  if (app.rootGraph && graph.rootGraph && graph.rootGraph !== app.rootGraph) return;
+  const key = graph === (app.rootGraph ?? app.graph) ? node.id : `${graph.id}:${node.id}`;
+  const result = app.nodeOutputs?.[key]?.ais_iterate?.at(-1);
+  if (!result?.preview_id || result.unique_id == null) return;
+  node.imgs = node.images = undefined;
+  updateIteratePreview(node, result);
 }
 
 function updateIteratePreview(node, result) {
@@ -307,17 +329,20 @@ function updateIteratePreview(node, result) {
   }
   if (!preview) return;
 
+  preview.request?.abort();
+  preview.request = undefined;
   preview.result = result;
   if (result) {
+    const request = preview.request = new AbortController();
     const query = new URLSearchParams(result);
     const url = api.apiURL(`/sz_toolkit/saver/scratch?${query}`);
-    fetch(url)
+    fetch(url, {signal: request.signal})
       .then((response) => {
         if (!response.ok) throw new Error(`Preview request failed (${response.status})`);
         return response.blob();
       })
       .then(async (blob) => {
-        if (preview.result !== result) return;
+        if (request.signal.aborted) return;
         const objectUrl = URL.createObjectURL(blob);
         const image = new Image();
         try {
@@ -327,7 +352,7 @@ function updateIteratePreview(node, result) {
           URL.revokeObjectURL(objectUrl);
           throw error;
         }
-        if (preview.result !== result) {
+        if (request.signal.aborted) {
           URL.revokeObjectURL(objectUrl);
           return;
         }
@@ -336,7 +361,11 @@ function updateIteratePreview(node, result) {
         preview.objectUrl = objectUrl;
         preview.image.src = objectUrl;
       })
-      .catch((error) => console.warn("[AIS] failed to load iterate preview", error));
+      .catch((error) => {
+        if (request.signal.aborted) return;
+        preview.caption.textContent = "Preview unavailable. Run the saver again.";
+        console.warn("[AIS] failed to load iterate preview", error);
+      });
   } else {
     preview.image.removeAttribute("src");
     if (preview.objectUrl) URL.revokeObjectURL(preview.objectUrl);
@@ -369,6 +398,12 @@ async function copyIteratePreview(url) {
 
 registerNode(NODE_CLASS, {
   name: EXT_NAME,
+  afterLoadGraph() {
+    const graph = app.rootGraph ?? app.graph;
+    for (const node of graph?._nodes ?? []) {
+      if ((node.comfyClass ?? node.type) === NODE_CLASS) restoreIteratePreview(node);
+    }
+  },
   settings: [
     {
       id: SHOW_NAMING_SETTING,
@@ -418,6 +453,7 @@ registerNode(NODE_CLASS, {
       const r = onConfigure?.apply(this, args);
       // Workflow may restore a custom size — don't force DEFAULT over saved size
       this._aisSized = true;
+      requestAnimationFrame(() => restoreIteratePreview(this));
       queueMicrotask(() => {
         syncFormatWidgets(this);
         syncSaveButton(this);
@@ -455,9 +491,13 @@ registerNode(NODE_CLASS, {
     const onRemoved = nodeType.prototype.onRemoved;
     nodeType.prototype.onRemoved = function (...args) {
       const preview = this._aisPreview;
+      preview?.request?.abort();
       if (preview?.objectUrl) URL.revokeObjectURL(preview.objectUrl);
       if (preview?.staleUrl) URL.revokeObjectURL(preview.staleUrl);
-      if (preview) preview.result = undefined;
+      if (preview) {
+        preview.image.removeAttribute("src");
+        preview.result = preview.objectUrl = preview.staleUrl = undefined;
+      }
       return onRemoved?.apply(this, args);
     };
   },

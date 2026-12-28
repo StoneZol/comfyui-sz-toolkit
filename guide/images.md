@@ -27,6 +27,8 @@ Enable **Settings → SZ Toolkit → Mask Editor → Enable Mask Editor DLC** (o
 
 Connect the final image to **SZ Image Saver**. Use iterate mode while comparing variations, then promote the results you want to keep. Save a path preset to reuse its directory and filename pattern in [Batch Saver](batch-saver.md).
 
+Switching between open workflows restores the last Iterate preview from memory. When two workflows reuse a saver ID, the server keeps up to eight displaced previews with a combined 128 MiB budget for pixels and PNGs. Save important frames before restarting ComfyUI or closing the workflow.
+
 ## Saving Prompt Manager text
 
 Connect Prompt Manager to the usual CLIP text encoders. SZ Image Saver automatically writes the resolved text into the encoder inputs in the file's ComfyUI `prompt` metadata. The separate `workflow` retains all original links. This works for direct connections and ComfyUI Concatenate Text. Literal text on other encoders stays intact. The old Embed prompts in CLIP setting is ignored.

@@ -321,8 +321,8 @@ def _register_routes() -> None:
         unique_id = str(request.rel_url.query.get("unique_id", "")).strip()
         if not unique_id:
             return web.Response(status=400, text="unique_id required")
-        session = get_session(unique_id)
         preview_id = request.rel_url.query.get("preview_id")
+        session = get_session(unique_id, preview_id)
         if session is None:
             return web.Response(status=404, text="preview expired")
         if preview_id == session.preview_id:
@@ -351,7 +351,7 @@ def _register_routes() -> None:
         if not unique_id:
             return web.json_response({"ok": False, "error": "unique_id required"}, status=400)
 
-        session = get_session(unique_id)
+        session = get_session(unique_id, body.get("preview_id"))
         if session is None or session.pixels is None:
             return web.json_response(
                 {
@@ -452,7 +452,7 @@ def _register_routes() -> None:
             body = {}
 
         unique_id = str(body.get("unique_id", "")).strip()
-        session = get_session(unique_id) if unique_id else None
+        session = get_session(unique_id, body.get("preview_id")) if unique_id else None
 
         filename_pattern = str(
             body.get("filename_pattern")

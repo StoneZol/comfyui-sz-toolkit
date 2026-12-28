@@ -386,6 +386,24 @@ def check(directory):
         expected = {} if strip else dict(extra, prompt=prompt)
         assert {k: json.loads(v) for k, v in meta.items()} == expected
     assert "ais_iterate" in saver.save_images(image, iterate_mode=True)["ui"]
+    # Two open tabs may both have Saver #35. Running B twice must not evict A.
+    from sz_toolkit.modules.saver.ais.session import get_session, clear_session
+    def cache(tab):
+        result = saver.save_images(image, iterate_mode=True, unique_id="35",
+                                   extra_pnginfo={"workflow": {"id": tab}})
+        return result["ui"]["ais_iterate"][0]["preview_id"]
+    first = cache("A")
+    cache("B")
+    second = cache("B")
+    for tab, token in (("A", first), ("B", second)):
+        saved = get_session("35", token)
+        assert saved.preview_id == token and saved.last_bytes and saved.pixels is not None
+        assert saved.extra_pnginfo["workflow"]["id"] == tab
+    cache("A")
+    assert get_session("35", first).preview_id != first
+    assert get_session("35", second).preview_id == second
+    clear_session("35")
+    assert get_session("35", second) is None
 
 
 if __name__ == "__main__":

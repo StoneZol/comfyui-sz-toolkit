@@ -1,5 +1,6 @@
 import {registerNode} from "../ui.js";
 import {linksAt} from "./vp/bindings.js";
+import {installRoutingHints} from "./routing_hints.js";
 
 const limit=128;
 const kind=n=>n?.comfyClass??n?.type;
@@ -30,6 +31,7 @@ function color(slot,state){
 }
 
 export function mountRouting(node,id){
+  installRoutingHints();
   const split=id==="SZSwitch",merge=id==="SZMerge";
   const sides=merge?["true","false"]:["in"];
   const stride=split?2:1,offset=Number(split);

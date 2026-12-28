@@ -12,7 +12,7 @@ Find **SZ LoRA Loader** under Loaders, **SZ Anima Smart Adapter** under Anima an
 
 The adapter requires the SZ loader. It reads the ordered stack through a raw link and applies the enabled MODEL weights once to the base branch. Disabled rows still count for source_overrides. For a known sparse source, use e.g. 2=28 to specify the source block count for row 2. Reverse remapping requires experimental_reverse and discards unmatched blocks.
 
-The bundled [maps](../modules/anima/mapping/) cover 28 to 40 and 40 to 52 blocks and compose automatically. They come from [ComfyUI-Anima-Remap](https://github.com/shin131002/ComfyUI-Anima-Remap) under its [license](../modules/anima/mapping/LICENSE).
+The bundled [maps](../modules/anima/mapping/) cover 28 to 40 and 40 to 52 blocks and compose automatically. See [third-party notices](../THIRD_PARTY_NOTICES.md#comfyui-anima-remap) for their source and the upstream license notice.
 
 ## Check model compatibility
 

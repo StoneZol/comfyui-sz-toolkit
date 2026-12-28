@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 registerHooks({resolve(id,ctx,next){
+  if(id.endsWith("/scripts/app.js"))return {shortCircuit:true,url:"data:text/javascript,export const app={}"};
   if(id.endsWith("/ui.js"))return {shortCircuit:true,url:"data:text/javascript,export function registerNode(){}"};
   return next(id,ctx);
 }});
 const {mountRouting}=await import("../js/tools/routing.js");
+const {connectionHint,updateHint}=await import("../js/tools/routing_hints.js");
 const nodes=[],graph={links:new Map(),getNodeById:id=>nodes[id]};
 function make(type){
   const n={type,graph,id:nodes.length,widgets:[],properties:{},inputs:[],outputs:[],size:[200,800],
@@ -55,6 +57,24 @@ await Promise.resolve();
 assert.equal(sw.outputs.length,3);
 assert.equal(merge.outputs[0].type,"CONDITIONING");
 assert.equal(merge.inputs[1].color_on,"#42d392");
+src.title="CLIP Text Encode (Positive Prompt)";
+assert.equal(connectionHint(relay,true,0),"From CLIP Text Encode (Positive Prompt) #0 · positive");
+assert.equal(connectionHint(relay,true,2),"");
+sw.title="SZ Switch";
+merge.title="SZ Merge";
+assert.equal(connectionHint(sw,false,0),"To SZ Merge #3 · enabled");
+assert.equal(connectionHint(relay,false,0),"To SZ Switch #2 · positive\nTo SZ Merge #3 · False · 1");
+merge.title="Detailing output";
+const text=connectionHint(sw,false,1);
+assert.equal(text,"To Detailing output #3 · True · 1");
+const label={nodeType:3,data:"Output: true_1"};
+const body={childNodes:[{nodeType:8},label],style:{}};
+const desc={closest:()=>({querySelector:()=>body})};
+globalThis.document={getElementById:id=>id==="hint"?desc:null};
+assert.ok(updateHint({getAttribute:()=>"hint"},text));
+assert.equal(label.data,text);
+assert.equal(desc.textContent,text);
+delete globalThis.document;
 sw.widgets[0].value=false;
 sw.widgets[0].callback(false);
 await Promise.resolve();
@@ -68,6 +88,7 @@ assert.equal(second.target_slot,0);
 assert.equal(relay.inputs[1].link,first.id);
 assert.equal(fan1.origin_slot,1);
 assert.equal(fan2.origin_slot,1);
+assert.match(connectionHint(relay,false,1),/Detailing output/);
 assert.equal(relay.outputs[1].type,"CONDITIONING");
 assert.equal(relay.outputs[0].type,"IMAGE");
 assert.equal(ctrl.origin_slot,0);
@@ -100,6 +121,7 @@ await Promise.resolve();
 assert.equal(sw.outputs.length,3); // downstream wire stays intact
 unplug(route);
 await Promise.resolve();
+assert.equal(connectionHint(merge,true,1),"");
 assert.equal(sw.outputs.length,1);
 assert.equal(merge.outputs.length,1);
 unplug(fan2);
