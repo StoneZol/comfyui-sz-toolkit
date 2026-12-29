@@ -1,5 +1,5 @@
 import {registerNode} from "../ui.js";
-import {linksAt} from "./vp/bindings.js";
+import {linksAt,notifyParameterSources} from "./vp/bindings.js";
 import {installRoutingHints} from "./routing_hints.js";
 
 const limit=128;
@@ -168,6 +168,7 @@ export function mountRouting(node,id){
     node[key]=function(...args){
       const result=previous?.apply(this,args);
       schedule();
+      if(key==="onConnectionsChange"&&!merge)notifyParameterSources(node);
       return result;
     };
   }

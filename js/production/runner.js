@@ -1,4 +1,5 @@
 import {snapshot} from "./snapshot.js";
+import {stageTargets,results} from "./stages.js";
 import {getUiPref} from "../prompt/pc/prefs.js";
 import {app} from "../../../scripts/app.js";
 import {api} from "../../../scripts/api.js";
@@ -169,7 +170,7 @@ export async function collect(id,saverId) {
       const [type,m]=failure;
       throw Error((m.node_type??"Workflow")+" #"+(m.node_id??"?")+" · "+(m.exception_message??type));
     }
-    return (entry.outputs?.[saverId]?.images??[]).map(({filename,subfolder,type})=>({filename,subfolder,type}));
+    return results(entry.outputs,saverId,id);
   }
 }
 export async function previewScene(node,p,scene){
@@ -187,20 +188,20 @@ export async function submit(node,p,{scene,slot}) {
     if (!node.graph || node.graph!==(app.rootGraph??app.graph) || saverFor(node)!==saver)
       throw uncertain("Workflow changed during submission. Check the producer connection.");
     const data=output[saver.id];
-    if(!data?.inputs.images||String(data.inputs.producer?.[0])!==String(node.id)||!output[node.id]) throw Error("Connect images and producer on Batch Saver.");
+    if(String(data?.inputs.producer?.[0])!==String(node.id)||!output[node.id]) throw Error("Connect Producer on Batch Saver.");
     const updates=prepare(node,p,scene,output);
+    const targets=stageTargets(saver,p,scene,slot,workflow,output);
     snapshot(workflow,output,graphNodes(node),keys);
-    data._meta={...data._meta,sz_job:{producer:String(node.id),session:p.id,scene:scene.id,slot:slot.id}};
     let response;
     try {
-      response=await api.queuePrompt(0,{output,workflow},{partialExecutionTargets:[String(saver.id)]});
+      response=await api.queuePrompt(0,{output,workflow},{partialExecutionTargets:targets});
     } catch(e) {
       const detail=e.response?.node_errors??e.node_errors;
       if(e instanceof TypeError) throw uncertain("Submission uncertain. Check the ComfyUI queue before retrying.");
       throw Error(detail?JSON.stringify(detail).slice(0,2000):e.message);
     }
     if(!response.prompt_id) throw uncertain("No prompt ID returned. Check ComfyUI.");
-    slot.request={id:response.prompt_id,saverId:saver.id};
+    slot.request={id:response.prompt_id,saverId:targets};
     Object.assign(p.seeds,updates);
     node.szpRefresh?.();
     try {displayView(node,output,controls(node,p,scene),scene.name+" · Frame "+(scene.slots.indexOf(slot)+1));}

@@ -6,7 +6,7 @@ export function uid(){
 export const slot=()=>({id:uid(),status:"Pending",takes:[],index:0});
 export function scene(name="Scene 01",from={}) {
   return {id:uid(),name,enabled:from.enabled!==false,customFrames:from.customFrames??(from.runOverrides?.frames||from.runOverrides?.repeats||undefined),notes:from.notes??"",overrides:JSON.parse(JSON.stringify(from.overrides??{})),cover:from.cover,
-    slots:Array.from({length:frameCount(from)},slot)};
+    stages:{...from.stages},slots:Array.from({length:frameCount(from)},slot)};
 }
 export function productionFolder(folder,name){
   // A production name is always one path component, even if it contains slashes.
@@ -378,12 +378,12 @@ export function assignCover(p,s,cover,source,storage=localStorage){
 }
 
 export function templatePlan(p){
-  return JSON.parse(JSON.stringify({name:p.name,assistantKey:p.assistantKey,sharedFrames:sharedFrames(p),exportSettings:p.exportSettings,autoSkip:p.autoSkip,overrides:p.overrides??{},
+  return JSON.parse(JSON.stringify({name:p.name,stages:p.stages,assistantKey:p.assistantKey,sharedFrames:sharedFrames(p),exportSettings:p.exportSettings,autoSkip:p.autoSkip,overrides:p.overrides??{},
     scenes:p.scenes.map(s=>({name:s.name,assistantShot:s.assistantShot,enabled:s.enabled!==false,customFrames:customFrames(p,s),frames:frameCount(s),notes:s.notes??"",cover:s.cover,
-      overrides:s.overrides}))}));
+      stages:s.stages,overrides:s.overrides}))}));
 }
 export function fromPlan(plan) {
-  return {...project(),name:plan.name,assistantKey:plan.assistantKey,sharedFrames:sharedFrames(plan),
+  return {...project(),name:plan.name,stages:{...plan.stages},assistantKey:plan.assistantKey,sharedFrames:sharedFrames(plan),
     exportSettings:plan.exportSettings?{...plan.exportSettings}:undefined,autoSkip:!!plan.autoSkip,
     overrides:JSON.parse(JSON.stringify(plan.overrides??{})),scenes:plan.scenes.map(s=>({...scene(s.name,s),assistantShot:s.assistantShot}))};
 }

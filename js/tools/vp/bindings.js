@@ -38,7 +38,10 @@ export function describe(target, slot) {
     // Comfy's numeric canvas widget can store step in tenths of a display unit.
     result.min = Number.isFinite(options.min) ? options.min : -Number.MAX_VALUE;
     result.max = Number.isFinite(options.max) ? options.max : Number.MAX_VALUE;
-    result.step = spec?.[1]?.step || options.step2 || options.step || (type === "INT" ? 1 : 0.01);
+    const step = spec?.[1]?.step || options.step2 || options.step;
+    // Keep fine controls precise even when other widgets (e.g. CFG) use coarse steps.
+    if (type === "INT") result.step = step || 1;
+    else result.step = Number.isFinite(step) && step > 0 ? Math.min(step, 0.1) : 0.1;
     result.value ??= Math.max(result.min, Math.min(result.max, 0));
   }
   return result;
@@ -47,11 +50,11 @@ export function describe(target, slot) {
 export function accepts(field, value) {
   if (field.unresolved) return false;
   switch(field.type) {
-    case "INT": return Number.isSafeInteger(value) && value >= field.min && value <= field.max;
-    case "FLOAT": return Number.isFinite(value) && value >= field.min && value <= field.max;
+    case "INT": return Number.isSafeInteger(value) && value >= (field.min??-Infinity) && value <= (field.max??Infinity);
+    case "FLOAT": return Number.isFinite(value) && value >= (field.min??-Infinity) && value <= (field.max??Infinity);
     case "BOOLEAN": return typeof value === "boolean";
     case "STRING": return typeof value === "string";
-    case "COMBO": return field.choices.includes(value);
+    case "COMBO": return field.choices?.includes(value)??scalar(value);
     default: return false;
   }
 }
@@ -78,6 +81,47 @@ export function linksAt(node,index) {
     graph.getLink?.(id) ?? graph.links?.get?.(id) ?? graph.links?.[id]).filter(Boolean);
 }
 
+// Only data inputs are transparent. Switch.enabled is an ordinary BOOLEAN.
+export function routedOutputs(node,slot) {
+  const name=node?.inputs?.[slot]?.name;
+  const match=/^in_(\d+)$/.exec(name);
+  if(!match)return null;
+  const i=Number(match[1]);
+  switch(node.comfyClass??node.type){
+    case "SZRelay": return [i-1];
+    case "SZSwitch": return [i*2-1,i*2];
+    default: return null;
+  }
+}
+
+export function parameterLinks(node,index) {
+  const result=[], seen=new Set();
+  function visit(wire){
+    if(seen.has(wire.id))return;
+    seen.add(wire.id);
+    const target=node.graph.getNodeById(wire.target_id);
+    const outputs=routedOutputs(target,wire.target_slot);
+    if(!outputs)result.push(wire);
+    else for(const i of outputs)linksAt(target,i).forEach(visit);
+  }
+  linksAt(node,index).forEach(visit);
+  return result;
+}
+
+export function notifyParameterSources(node,seen=new Set()){
+  if(seen.has(node))return;
+  seen.add(node);
+  for(const input of node.inputs){
+    if(input.link==null||!input.name.startsWith("in_"))continue;
+    const graph=node.graph;
+    const wire=graph?.getLink?.(input.link)??graph?.links?.get?.(input.link)??graph?.links?.[input.link];
+    if(!wire)continue;
+    const source=graph.getNodeById(wire.origin_id);
+    if(source?.szRefreshParameters)source.szRefreshParameters();
+    else if(source?.szSyncRouting)notifyParameterSources(source,seen);
+  }
+}
+
 // Snapshot before moving anything. New LiteGraph indexes by origin_slot;
 // older versions carry the link ID array on the output object itself.
 export function reorder(node, fields, next) {
@@ -101,21 +145,71 @@ export function record({id,name,type,value,mode}) {
 }
 
 export function stateFor(name,fields,old) {
-  const present = new Set(fields.map(f=>f.id));
-  return {name, fields:[...fields.map(record), ...(old?.fields || []).filter(f=>!present.has(f.id))]};
+  const ids=new Map();
+  if(old)for(const [item,f] of resolveState(fields,old).pairs)ids.set(f,item.id);
+  const saved=fields.map(f=>({...record(f),id:ids.get(f)??f.id}));
+  const present=new Set(saved.map(f=>f.id));
+  return {name, fields:[...saved, ...(old?.fields || []).filter(f=>!present.has(f.id))]};
 }
 
-export function applyState(fields,state) {
-  const saved = new Map(state.fields.map(f=>[f.id,f]));
-  const matches = new Map();
-  for (const field of fields) {
-    const item = saved.get(field.id);
-    if (!item || item.type!==field.type) continue;
+// User-facing aliases can change. Match the actual widget name encoded in
+// [node id, class, input name], reserving exact bindings before any fallback.
+function socketKey(field) {
+  try {
+    const binding=JSON.parse(field.id);
+    if(Array.isArray(binding)&&typeof binding[2]==="string"&&binding[2])
+      return field.type+"/"+binding[2];
+  } catch {}
+  return null;
+}
+
+export function resolveState(fields,state,locked=()=>false) {
+  const pairs=new Map(), ambiguous=new Map();
+  const byId=new Map(fields.map(f=>[f.id,f]));
+  const reserved=new Set();
+  const compatible=(f,item)=>f.type===item.type&&!locked(f)&&!item.invalid&&accepts(f,item.value);
+  const pending=[];
+  for(const item of state.fields){
+    const field=byId.get(item.id);
+    if(!field){pending.push(item);continue;}
+    reserved.add(field);
+    if(compatible(field,item))pairs.set(item,field);
+  }
+  const groups=new Map();
+  for(const f of fields){
+    const key=socketKey(f);
+    if(!key||reserved.has(f))continue;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(f);
+  }
+  const candidates=new Map(),uses=new Map();
+  for(const item of pending){
+    const key=socketKey(item);
+    const options=(groups.get(key)??[]).filter(f=>compatible(f,item));
+    if(Object.hasOwn(state.routes??{},item.id)){
+      const selected=options.find(f=>f.id===state.routes[item.id]);
+      if(selected&&!reserved.has(selected)){pairs.set(item,selected);reserved.add(selected);}
+      continue;
+    }
+    candidates.set(item,options);
+    for(const f of options)uses.set(f,(uses.get(f)??0)+1);
+  }
+  for(const [item,options] of candidates){
+    const free=options.filter(f=>!reserved.has(f));
+    if(free.length===1&&uses.get(free[0])===1)pairs.set(item,free[0]);
+    else if(free.length)ambiguous.set(item,free);
+  }
+  return {pairs,ambiguous};
+}
+
+export function applyState(fields,state,locked) {
+  const {pairs}=resolveState(fields,state,locked);
+  const matched=new Set(pairs.values());
+  for (const [item,field] of pairs) {
     field.name=item.name;
     field.value=item.value;
     if (field.mode) field.mode=item.mode || "fixed";
-    matches.set(item.id,field);
   }
-  return [...state.fields.map(item=>matches.get(item.id)).filter(Boolean),
-    ...fields.filter(f=>!matches.has(f.id))];
+  return [...state.fields.map(item=>pairs.get(item)).filter(Boolean),
+    ...fields.filter(f=>!matched.has(f))];
 }

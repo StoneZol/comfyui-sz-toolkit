@@ -247,7 +247,7 @@ def _export(src, body):
                     prompt = standalone_prompt(prompt)
                     break
         prefix = apply_filename_pattern(pattern, prompt=prompt, width=img.width, height=img.height,
-            counter=counter, batch_index=counter-1, batch_size=int(body["total"]), image_format=fmt)
+            counter=counter, batch_index=int(body.get("sequence", counter))-1, batch_size=int(body["total"]), image_format=fmt)
         if not re.search(r"{counter[:}]", pattern, re.I):
             prefix += f"_{counter:05d}"
         data = encode_uint8_hwc(np.asarray(img.convert("RGBA" if "A" in img.getbands() else "RGB")),

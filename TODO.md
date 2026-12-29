@@ -33,6 +33,27 @@ Follow-up to the [Producer and Batch Saver prototype](DESIGN.md#planned-sz-produ
 - [x] Show approval counts, fold passes, browse a single pass and toggle approval with A in the gallery. Use Storyboard order for approved export.
 - [ ] Check the header, gallery, scroll retention and keyboard shortcuts in ComfyUI with a long list. Use disposable results to verify cleanup and retry after partial export. Check exported copies and previews survive.
 
+## Routing · Parameter Manager and SZ Switch
+
+- [x] Support CFG and other scalar connections through SZ Switch and SZ Relay. Resolve downstream widget bounds, keep the separate `enabled` input BOOLEAN and test both branches, fan-out and workflow restore.
+
+## Parameter Manager · Presets across node types
+
+- [x] Load Turbo presets across KSampler and detailer nodes. Prefer exact bindings, then match compatible input names and types. Respect locks and bounds, preserve linked LoRAs and offer a target picker for ambiguous matches.
+- [ ] Verify in ComfyUI with the real Turbo preset and detailer workflow, including Switch wiring, changing states and reopening the workflow.
+
+## Implemented · Multiple output stages in SZ Batch Saver
+
+Capture Original, Detailed and Extra from a single workflow run. Keep SZ Image Saver unchanged. Reuse the existing per-image approval and undo controls for every stage.
+
+- [x] Add dynamic IMAGE inputs to SZ Batch Saver alongside the producer input. Show one spare socket, inherit names from connected nodes and allow renaming. Preserve stage identity across renames and workflow reloads. Show connected and enabled counts on the node.
+- [x] List connected stages in Producer. Show which stages will be saved by default, allow changes in Shared Settings and support per-scene overrides with reset to inherited values.
+- [x] Request enabled stages lazily. Skipping a save must still allow downstream processing. A branch blocked by SZ Switch must not suppress other results. Verify a disabled terminal detailer does not run when nothing else requests it.
+- [x] Keep each scene’s passes as the top-level groups in Review. Within each pass, give each workflow execution its own subgroup in frame order. Show all its stage images together (Original, Detailed, Extra). A rerun creates a separate pass even when frame numbers repeat.
+- [x] Keep every image from a native batch in its execution subgroup, with its stage, batch index and generation metadata in temporary storage. Match stage variants by batch index within that subgroup only.
+- [x] Allow stage filtering without flattening the pass and execution groups. Keep per-image approval and undo. Preserve the existing pass-wide scope of Delete unapproved, including filtered images.
+- [x] Support `{stage}` in export paths. Give matching stages the same frame number across folders, even when some stages are missing or unapproved. Prevent filename collisions when the pattern omits the stage.
+
 ## P1 · Assistant review before Apply
 
 - [x] Remove the duplicate **Prompt Fields** checkbox list from the right sidebar. Keep activity and confirmed LoRAs there. Use the central review as the single editor for field permissions.

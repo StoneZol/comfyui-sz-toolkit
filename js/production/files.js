@@ -1,6 +1,7 @@
 import {compressPreviewBlob} from "../prompt/pc/pair_preview.js";
 import {api} from "../../../scripts/api.js";
-import {images,project,libraryKey} from "./project.js";
+import {images,project,libraryKey,productionFolder} from "./project.js";
+import {frameNumbers} from "./stages.js";
 
 export const defaults={folder:"Approved/{production}",pattern:"{counter:04d}",format:"png",quality:90,compression:4,effort:4,lossless:false,metadata:true};
 export async function uploadPreview(image){
@@ -67,18 +68,23 @@ export async function exportFiles(p,items,settings,progress,update,final=false) 
   const old=final?p.finalExport:null;
   const offset=old?old.ids.length-ids.length:0;
   const resume=old&&old.settings===JSON.stringify(settings)&&offset>=0&&ids.every((id,i)=>old.ids[i+offset]===id);
-  if(final&&!resume)p.finalExport={ids,settings:JSON.stringify(settings)};
+  const numbers=resume?old.numbers??old.ids.map((_,i)=>i+1):frameNumbers(items);
+  if(final&&!resume)p.finalExport={ids,numbers,settings:JSON.stringify(settings)};
   const total=resume?old.ids.length:items.length;
   let index=0;
   const errors=[];
   for(const item of items){
     index++;
-    const number=index+(resume?offset:0);
-    const key=JSON.stringify([settings,number,total]);
+    const sequence=index+(resume?offset:0);
+    const number=numbers[sequence-1];
+    const stage=productionFolder("{production}",item.file.stage?.name??"Image");
+    const resolved={...settings,folder:settings.folder?.replaceAll("{stage}",()=>stage),
+      pattern:settings.pattern?.replaceAll("{stage}",()=>stage)};
+    const key=JSON.stringify([resolved,number,total,sequence]);
     const receipt=item.file.receipt?.settings===key?item.file.receipt:undefined;
     progress("Saving "+index+" / "+items.length);
     try {
-      const result=await operation(p,item,"export",{number,total,settings,receipt});
+      const result=await operation(p,item,"export",{number,total,sequence,settings:resolved,receipt});
       item.file.receipt={...result,settings:key};
       update();
     } catch(e){errors.push(item.file.filename+" · "+e.message);}

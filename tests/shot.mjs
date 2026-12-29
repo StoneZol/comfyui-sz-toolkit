@@ -46,6 +46,9 @@ const workflow={nodes:[{id:1,type:owner.type,properties:{szProduction:copy}},
   {id:6,type:"KSampler",widgets_values:[0,"randomize"]}],
   links:[[5,1,0,5,0,"SZ_PROJECT"],[6,9,0,5,1,"IMAGE"]]};
 output[6]={inputs:{seed:823}};
+const parameterSnapshot=workflow.nodes.find(n=>n.id===4);
+parameterSnapshot.properties={szParameterValues:param.widgets[0].value};
+parameterSnapshot.widgets_values_named={fields_json:param.widgets[0].value};
 graph.nodes.push({id:6,widgets:[{name:"seed"},{name:"control_after_generate"}]});
 snapshot(workflow,output,graph.nodes,keys);
 const [stack,manager,parameters,saver,sampler]=workflow.nodes;
@@ -61,6 +64,8 @@ assert.equal(g.positiveMuted,undefined);
 assert.deepEqual(g.linkedLoras.map(l=>l.lora),["New"]);
 assert.equal(JSON.parse(stack.widgets_values[0]).entries[0].szLink.manual,true);
 assert.equal(JSON.parse(parameters.widgets_values[0]).fields[0].value,10);
+assert.equal(parameters.properties.szParameterValues,parameters.widgets_values[0]);
+assert.equal(parameters.widgets_values_named.fields_json,parameters.widgets_values[0]);
 assert.deepEqual(JSON.parse(stack.widgets_values[0]).entries.map(e=>e.lora),["New"]);
 assert.equal(JSON.parse(prompt.widgets[0].value)[0].positive,"old");
 console.log("Shared replacement, triggers, muted tags and independent shot workflow passed");

@@ -27,12 +27,24 @@ class Sink(Probe):
     OUTPUT_NODE = True
 
 
+class CfgSink(Sink):
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"cfg": ("FLOAT", {}), "label": ("STRING", {})}}
+
+    RETURN_TYPES = ("FLOAT",)
+
+    def track(self, cfg, label):
+        calls.append((label, cfg))
+        return (cfg,)
+
+
 with tempfile.TemporaryDirectory() as root:
     smoke.check(root)
     import execution
     import nodes
     nodes.NODE_CLASS_MAPPINGS.update(sys.modules["sz_toolkit"].NODE_CLASS_MAPPINGS)
-    nodes.NODE_CLASS_MAPPINGS.update(Probe=Probe, Sink=Sink)
+    nodes.NODE_CLASS_MAPPINGS.update(Probe=Probe, Sink=Sink, CfgSink=CfgSink)
     server = SimpleNamespace(client_id=None, send_sync=lambda *a, **k: None)
     for i, enabled in enumerate((True, False)):
         graph = {
@@ -76,5 +88,18 @@ with tempfile.TemporaryDirectory() as root:
                     graph["8"]["inputs"]["fields_json"] = json.dumps({"version": 2, "fields": [field]})
                     worker.execute(deepcopy(graph), f"flip-{i}-{value}", {}, ["7"])
                     assert calls == ([("yes", 768), ("sink", 769)] if value else [("sink", 768)]), calls
-    print("Switch, Relay and lazy Merge passed")
+        cfg_graph = {
+            "1": {"class_type": "SZValuePresets", "inputs": {"fields_json": json.dumps({
+                "version": 2, "fields": [{"name": "cfg", "type": "FLOAT", "value": 1.75}]
+            })}},
+            "2": {"class_type": "SZSwitch", "inputs": {"enabled": enabled, "in_1": ["1", 0]}},
+            "3": {"class_type": "CfgSink", "inputs": {"cfg": ["2", 1], "label": "yes"}},
+            "4": {"class_type": "CfgSink", "inputs": {"cfg": ["2", 2], "label": "no"}},
+        }
+        calls.clear()
+        result = asyncio.run(execution.validate_prompt("cfg", cfg_graph, ["3", "4"]))
+        assert result[0], result
+        worker.execute(cfg_graph, "cfg", {}, ["3", "4"])
+        assert calls == [("yes" if enabled else "no", 1.75)], calls
+    print("Switch, Relay, lazy Merge and CFG routing passed")
 

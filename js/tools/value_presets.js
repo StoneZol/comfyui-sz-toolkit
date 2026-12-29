@@ -8,7 +8,7 @@ import { registerNode, toolbarButton } from "../ui.js";
 import { injectStyles } from "./sp/styles.js";
 import { LOAD_ICON_SVG, SAVE_ICON_SVG } from "./sp/icons.js";
 import { hideDataWidget } from "./vp/shadow_fields.js";
-import { LIMIT, accepts, applyState, common, describe, linksAt, record } from "./vp/bindings.js";
+import { LIMIT, accepts, applyState, common, describe, linksAt, record, resolveState, routedOutputs, parameterLinks } from "./vp/bindings.js";
 import { button, element, library, saveState } from "./vp/build_library.js";
 
 import { destinations, makeLayout } from "./vp/layout.js";
@@ -17,6 +17,7 @@ import { disconnect, isSeed, modes, nextSeed } from "./vp/controls.js";
 injectStyles("sz-size-presets-styles");
 
 const empty = '{"version":2,"fields":[]}';
+const snapshotCopy=value=>JSON.parse(JSON.stringify(value));
 
 function read(raw) {
   try {
@@ -29,9 +30,12 @@ const MIN_WIDTH=440;
 
 export function mountParameters(node) {
   node.properties ??= {};
+  node.serialize_widgets=true;
   let data=node.widgets?.find(w=>w.name==="fields_json") || node.addWidget("text","fields_json",empty,()=>{},{});
   hideDataWidget(data);
-  let fields=[], pending=read(data.value), queued=false, syncing=false;
+  let payload=data.value||empty;
+  let fields=[], pending=read(payload), queued=false, syncing=false;
+  data.serializeValue=()=>payload;
   // Producer reads live bounds and choices without storing graph references in the plan.
   node.szpFields=()=>fields;
   let build=null, index=0, extraHeight=0;
@@ -102,22 +106,33 @@ export function mountParameters(node) {
     }};
   };
   function browse(anchor) {
-    library(anchor,unlocked,load,(id,next)=>{
+    library(anchor,()=>fields,load,(id,next)=>{
       if (build?.id!==id) return;
       const at=next?.states.findIndex(s=>s.name===current()?.name) ?? -1;
       build=next || null;
       index=Math.max(0,at);
-      persist(); paint();
-    });
+      persist(true); paint();
+    },false,false,f=>layout.locked.includes(f.id));
   }
 
-  function persist() {
-    data.value=JSON.stringify({version:2,fields:fields.map(f=>({
-      ...record(f), ...(accepts(f,f.value)?{}:{invalid:true})
+  function persist(notify=false) {
+    const graph=notify?node.graph:null;
+    graph?.beforeChange?.(node);
+    try { writeState(); }
+    finally { graph?.afterChange?.(node); }
+    graph?.change?.();
+  }
+  function writeState(){
+    payload=JSON.stringify({version:2,fields:fields.map(f=>({
+      ...record(f), ...(f.waiting||accepts(f,f.value)?{}:{invalid:true})
     }))});
+    data.value=payload;
     // State snapshots travel with workflows. The execution payload only contains live values.
     node.properties.szParameterLayout=layout;
     node.properties.szParameterPreset=build?{build,index}:null;
+    // Keep an immutable copy with the group selection, even if the frontend
+    // rebuilds the hidden widget from a different tab's widget store.
+    node.properties.szParameterValues=payload;
     refreshLinks();
     node.setDirtyCanvas(true,true);
   }
@@ -130,7 +145,8 @@ export function mountParameters(node) {
       out.name=f.name;
       out.label=first.label+(count>1?" ⚠ ×"+count:"")+" · "+f.name;
       out.tooltip=f.targets.map(t=>t.detail).join("\n");
-      out.type=f.type;
+      out.type=f.waiting?"*":f.type;
+      for(const wire of linksAt(node,i))node.graph?.getNodeById(wire.target_id)?.szSyncRouting?.();
     });
     const plus=node.outputs[fields.length];
     if (plus) {
@@ -143,23 +159,23 @@ export function mountParameters(node) {
   function load(next,i=0) {
     build=next;
     index=i;
-    if (build) applyState(unlocked(),current());
+    if (build) applyState(fields,current(),f=>layout.locked.includes(f.id));
     labelOutputs();
-    persist();
+    persist(true);
     paint();
   }
 
   function updateStatus() {
     const invalid=fields.filter(f=>!accepts(f,f.value));
-    const missing=current()?.fields.filter(s=>!fields.some(f=>f.id===s.id && f.type===s.type)).length || 0;
+    const pairs=current()&&resolveState(fields,current()).pairs;
+    const missing=pairs?current().fields.length-pairs.size:0;
     note.textContent=invalid.length?"Check: "+invalid.map(f=>f.name).join(", "):
       !fields.length?"Connect + to a number, switch, text or dropdown input.":
       missing?missing+" disconnected · skipped":"";
     note.hidden=!note.textContent;
     save.disabled=!fields.length || !!invalid.length;
-    const dirty=current() && fields.some(f=>!current().fields.some(s=>
-      s.id===f.id && s.value===f.value && s.name===f.name && s.type===f.type &&
-      (!f.mode || (s.mode || "fixed")===f.mode)));
+    const dirty=pairs && (pairs.size!==fields.length||[...pairs].some(([s,f])=>
+      s.value!==f.value || s.name!==f.name || (f.mode && (s.mode || "fixed")!==f.mode)));
     presetLabel.textContent=build?build.name+(dirty?" *":""):"Load preset";
     preset.title=presetLabel.textContent;
   }
@@ -192,12 +208,14 @@ export function mountParameters(node) {
       locked:f=>layout.locked.includes(f.id),
       toggleLock:f=>{
         layout.locked=layout.locked.includes(f.id)?layout.locked.filter(id=>id!==f.id):[...layout.locked,f.id];
-        persist();
+        persist(true);
       },
-      rename:(f,name)=>{f.name=name;labelOutputs();persist();updateStatus();},
+      rename:(f,name)=>{f.name=name;labelOutputs();persist(true);updateStatus();},
       unlink:(f,anchor)=>disconnect(node,f,fields.indexOf(f),anchor),
-      change:()=>{persist();updateStatus();},
-      refresh:(render=true)=>{layout.custom=groups;persist();if(render)paint();node.graph?.change?.();}
+      // Group loads and size changes finish with refresh. Publish their values
+      // together with the new state index, never halfway through a group.
+      change:(_field,batched)=>{if(!batched){persist(true);updateStatus();}},
+      refresh:(render=true)=>{layout.custom=groups;persist(true);if(render)paint();}
     });
     extraHeight=size-fields.length*28+(routing.hidden?0:34)+(showMode?36:0);
     fit();
@@ -216,35 +234,55 @@ export function mountParameters(node) {
     try {
       const next=[];
       const remove=[];
+      const fresh=new Set();
       for (let i=0;i<node.outputs.length;i++) {
         const links=linksAt(node,i);
         if (!links.length) {remove.push(i); continue;}
-        const targets=destinations(node,i);
-        const targetSpecs=links.map(link=>describe(node.graph.getNodeById(link.target_id),link.target_slot));
-        const field=targetSpecs.reduce(common);
         const old=fields[i] || pending[i];
+        const ends=parameterLinks(node,i);
+        const targets=destinations(node,i,ends.length?ends:links);
+        if(!ends.length){
+          // A fresh wire needs a downstream widget before it has a type.
+          // Existing outputs retain their value while the user rewires them.
+          if(old&&old.id&&!old.id.startsWith("waiting:")){
+            next.push({...old,targets});
+          }else{
+            next.push({id:"waiting:"+i,name:"Connect destination",type:"STRING",
+              value:"",waiting:true,unresolved:true,targets});
+          }
+          continue;
+        }
+        const targetSpecs=ends.map(link=>describe(node.graph.getNodeById(link.target_id),link.target_slot));
+        const field=targetSpecs.reduce(common);
         if (!field) {
           // A custom widget may be unavailable on restore. Keep the wire and
           // fail visibly rather than sending an unrelated parameter.
-          next.push({id:old?.id || "unknown:"+i,name:old?.name || "Unsupported",
+          next.push({...old,id:old?.id || "unknown:"+i,name:old?.name || "Unsupported",
             type:old?.type || "STRING",value:old?.value ?? "",unresolved:true,targets});
           continue;
         }
-        if (old && old.type===field.type && !old.unresolved) {
+        const sameBinding=old?.id && targetSpecs.some(spec=>spec.id===old.id);
+        if (old && old.type===field.type && (!old.unresolved||sameBinding) && !old.id?.startsWith("waiting:")) {
           // When the original destination is unlinked, release its binding for reuse.
-          if (old.id && targetSpecs.some(spec=>spec.id===old.id)) field.id=old.id;
+          if (sameBinding) field.id=old.id;
           field.name=old.name || field.name;
           field.value=old.value;
         } else {
-          const saved=!layout.locked.includes(field.id) && current()?.fields.find(s=>s.id===field.id && s.type===field.type);
-          if (saved) {field.name=saved.name;field.value=saved.value;}
+          fresh.add(field);
         }
         field.targets=targets;
         if (isSeed(field)) {
-          const mode=old?.mode ?? (layout.locked.includes(field.id)?undefined:current()?.fields.find(s=>s.id===field.id)?.mode) ?? field.initialMode;
+          const mode=old?.mode ?? field.initialMode;
           field.mode=modes.includes(mode)?mode:"fixed";
         }
         next.push(field);
+      }
+      if(fresh.size&&current()){
+        const {pairs}=resolveState(next,current(),f=>layout.locked.includes(f.id));
+        for(const [item,f] of pairs)if(fresh.has(f)){
+          f.name=item.name;f.value=item.value;
+          if(f.mode&&modes.includes(item.mode))f.mode=item.mode;
+        }
       }
       pending=[];
       // Remove only empty slots, descending. LiteGraph shifts all later wires.
@@ -282,9 +320,14 @@ export function mountParameters(node) {
     if (dirty) {persist();paint();}
   }
   data.afterQueued=advanceSeeds;
+  node.szRefreshParameters=schedule;
   const connect=node.onConnectOutput;
   node.onConnectOutput=function(slot,type,input,target,targetSlot) {
     if (connect?.apply(this,arguments)===false) return false;
+    if(routedOutputs(target,targetSlot)){
+      const field=fields[slot];
+      return slot<LIMIT&&(!field||!input.type||input.type==="*"||input.type===field.type);
+    }
     const desc=describe(target,targetSlot);
     if (!desc) {
       note.textContent="Unsupported input. Connect a scalar widget with readable options.";
@@ -304,14 +347,25 @@ export function mountParameters(node) {
   };
   const configure=node.onConfigure;
   node.onConfigure=function(info) {
+    // Widget hydration can lag behind on a tab switch. Use the same serialized
+    // snapshot for values and preset selection, including unsaved field edits.
+    const values=info?.widgets_values;
+    const props=info?.properties??node.properties??{};
+    const saved=info?.properties?.szParameterValues ??
+      (Array.isArray(values)?values[0]:values?.fields_json) ??
+      info?.widgets_values_named?.fields_json ?? props.szParameterValues;
+    const savedLayout=snapshotCopy(props.szParameterLayout??{});
+    const stored=snapshotCopy(props.szParameterPreset??null);
     const result=configure?.apply(this,arguments);
     data=node.widgets?.find(w=>w.name==="fields_json") || data;
     hideDataWidget(data);
     data.afterQueued=advanceSeeds;
-    pending=read(data.value);
+    payload=typeof saved==="string"?saved:data.value||empty;
+    data.value=payload;
+    data.serializeValue=()=>payload;
+    pending=read(payload);
     fields=[];
-    layout=makeLayout(node.properties?.szParameterLayout);
-    const stored=node.properties?.szParameterPreset;
+    layout=makeLayout(savedLayout);
     build=stored?.build?.states?.length?stored.build:null;
     index=build?.states[stored?.index]?stored.index:0;
     schedule();
@@ -326,7 +380,14 @@ export function mountParameters(node) {
   const serialize=node.onSerialize;
   node.onSerialize=function(info) {
     const result=serialize?.apply(this,arguments);
-    if (Array.isArray(info?.widgets_values)) info.widgets_values[0]=data.value;
+    const values=info.widgets_values??=[];
+    if(Array.isArray(values))values[0]=payload;
+    else values.fields_json=payload;
+    info.widgets_values_named={...info.widgets_values_named,fields_json:payload};
+    info.properties={...(info.properties??node.properties),
+      szParameterValues:payload,
+      szParameterLayout:snapshotCopy(layout),
+      szParameterPreset:build?snapshotCopy({build,index}):null};
     return result;
   };
 

@@ -1,4 +1,5 @@
 import {clearView} from "./monitor.js";
+import {stages,syncSockets} from "./stages.js";
 import {registerNode} from "../ui.js";
 import {workspace} from "./workspace.js";
 import {stylesForDemo,el,button} from "./ui.js";
@@ -32,11 +33,14 @@ function install(node,batch) {
   const count=el("div",""), status=el("small",""),name=el("strong","");
   const progress=el("progress","");
   function refresh() {
+    if(batch)syncSockets(node);
     const q=resolve(node);
+    const outputs=batch?stages(node,q?.p):[];
+    const summary=outputs.filter(s=>s.enabled).length+" / "+outputs.length+" stages enabled by default";
     launch.disabled=!q;
     if(!q) {
       count.textContent="Connect SZ Producer";
-      status.textContent="Requires a producer wire";
+      status.textContent=summary;
       name.textContent="Batch Saver";
       progress.hidden=true;
       return;
@@ -48,6 +52,7 @@ function install(node,batch) {
     progress.value=batch?a.approved:a.total-a.pending-a.retake-a.failed;
     count.textContent=batch?a.approved+" approved · "+a.review+" to review":q.p.scenes.length+" scenes · "+a.total+" slots";
     status.textContent=a.pending+" pending · "+a.retake+" queued frames · "+a.failed+" skipped";
+    if(batch)status.textContent=summary;
     pause.hidden=!q.busy;
     pause.disabled=q.state!=="Running";
   }

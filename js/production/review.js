@@ -1,4 +1,5 @@
 import {browseOutput} from "./folders.js";
+import {executions} from "./stages.js";
 import {openNamingManager} from "../saver/naming.js";
 import {revealOutput} from "../saver/output.js";
 import {api} from "../../../scripts/api.js";
@@ -7,6 +8,8 @@ import {el,button} from "./ui.js";
 import {row,text,label,note,input,check,select} from "./editor.js";
 import {frameCount,plannedSlots,assignCover,images,flag,markScene,storyboard,moveShot,resetStory,productionFolder} from "./project.js";
 import {defaults,operation,discard,exportFiles,clearSession,blocked} from "./files.js";
+
+const stageTitle=f=>(f.stage?.name??"Image")+(f.batchSize>1?" · "+(f.batchIndex+1)+"/"+f.batchSize:"");
 
 export function imageURL(f,small=false){
   if(f.type==="sz-cover"||f.subfolder===".sz-production-covers")
@@ -66,7 +69,7 @@ function gallery(items,index,update,dirty,story=false) {
         if(covers&&item.file!==item.scene.cover)img.src=imageURL(item.scene.cover);
       };
       img.src=imageURL(item.file);img.alt=item.scene.name||item.file.filename;zoom(0);
-      dialog.setTitle(covers?item.scene.name:item.scene.name+" · Pass "+item.pass+" · Frame "+(item.frame+1));
+      dialog.setTitle(covers?item.scene.name:item.scene.name+" · Pass "+item.pass+" · Frame "+(item.frame+1)+" · "+stageTitle(item.file));
       paint();
     }
     function toggle(){
@@ -186,7 +189,7 @@ function showStory({p,main,view,groups,approved,act,pick,edit,redraw,dirty,resiz
       const source=act("Source",()=>edit(item.scene));
       source.title=item.scene.name+" · Frame "+(item.frame+1)+" · Pass "+item.pass;
       card.append(preview,row(el("span","story-number",String(index+1).padStart(3,"0")),
-        text("Frame "+(item.frame+1)),source,act("Unapprove",()=>flag(item,"approve"))));
+        text("Frame "+(item.frame+1)+(item.file.stage?" · "+stageTitle(item.file):"")),source,act("Unapprove",()=>flag(item,"approve"))));
       if(!reader){
         card.draggable=true;
         card.ondragstart=e=>{
@@ -291,16 +294,21 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
     for(const pass of passes.keys())folded?view.folded.delete(keyOf(pass)):view.folded.add(keyOf(pass));
   },"",!passes.size);
   const next=repeatControl(q,s,redraw);
+  const stageNames=new Map(local.map(({file})=>[file.stage?.id??"legacy",file.stage?.name??"Image"]));
+  if(!stageNames.has(view.stage))view.stage=null;
   main.append(row(el("h2","grow",s.name),act("Edit scene →",edit)),
     row(next,note(s.enabled===false?"Scene disabled":frameCount(s)+" frame"+(frameCount(s)===1?"":"s"))),
     row(...Object.entries(counts).map(([f,n])=>pick(f+" ("+n+")",()=>view.filter=f,view.filter===f)),
       text(""),fold,act("−",()=>resize(-40),"",view.zoom===minSize),act("+",()=>resize(40),"",view.zoom===maxSize)));
+  if(stageNames.size>1)main.append(row(pick("All stages",()=>view.stage=null,!view.stage),
+    ...[...stageNames].map(([id,name])=>pick(name,()=>view.stage=id,view.stage===id))));
   if(!local.length)main.append(note("Run this scene in Producer to see the first batch."));
   for(const [pass,items] of [...passes].sort(([a],[b])=>b-a)){
-    const order=items.filter(i=>view.filter==="All"||i.approved===(view.filter==="Approved"));
+    const runs=executions(items);
+    const visible=i=>(!view.stage||(i.file.stage?.id??"legacy")===view.stage)&&
+      (view.filter==="All"||i.approved===(view.filter==="Approved"));
+    const order=runs.flat().filter(visible);
     const kept=items.filter(i=>i.approved).length;
-    const grid=el("div","grid");
-    grid.style.setProperty("--thumb",view.zoom+"px");
     const summary=el("summary","","Pass "+pass+" · "+kept+" / "+items.length+" approved");
     const group=el("details","pass");
     const key=keyOf(pass);
@@ -314,15 +322,31 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
     cleanup.disabled=!!blocked(q)||items.length===kept;
     const browsePass=button("Gallery ("+order.length+")",()=>gallery(order,0,redraw,dirty));
     browsePass.disabled=!order.length;
-    group.append(summary,row(note(order.length+" visible · Cleanup covers the entire pass"),text(""),browsePass,cleanup),grid);
+    group.append(summary,row(note(order.length+" visible · Cleanup covers the entire pass"),text(""),browsePass,cleanup));
     main.append(group);
-    if(!order.length)grid.append(note("No matches in this pass."));
-    order.forEach((item,index)=>{
+    if(!order.length)group.append(note("No matches in this pass."));
+    let position=0;
+    for(const [runIndex,run] of runs.entries()){
+      const shown=run.filter(visible);
+      if(!shown.length)continue;
+      const grid=el("div","grid");
+      grid.style.setProperty("--thumb",view.zoom+"px");
+      const section=el("details","pass");
+      const runKey=key+"/"+(run[0].file.run??run[0].slot.id);
+      section.open=!view.folded.has(runKey);
+      section.ontoggle=()=>{
+        if(section.isConnected)section.open?view.folded.delete(runKey):view.folded.add(runKey);
+      };
+      section.append(el("summary","","Run "+(runIndex+1)+" · Frame "+(run[0].frame+1)+" · "+shown.length+" / "+run.length+" visible"),grid);
+      group.append(section);
+      for(const item of shown)grid.append(reviewCard(item,position++));
+    }
+    function reviewCard(item,index){
       const {file}=item;
       const card=el("div","review-card"+(item.approved?" approved":""));
       const open=button("",()=>gallery(order,index,redraw,dirty),"open-image");
       open.title="Open gallery";open.append(thumb(item,p));
-      const selectFile=check("Frame "+(item.frame+1),!!file.selected,v=>{file.selected=v;redraw();});
+      const selectFile=check(stageTitle(file),!!file.selected,v=>{file.selected=v;redraw();});
       selectFile.title="Select for export only. Approve to keep.";
       const cover=button(s.coverSource===file.filename?"✓ Cover":"Cover",async()=>{
         if(q.filesBusy)return;
@@ -339,8 +363,8 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
       const original=el("a","","PNG ↗");
       original.href=imageURL(file);original.target="_blank";original.rel="noopener";
       card.append(open,actions(item,redraw),row(selectFile,text(""),original,cover));
-      grid.append(card);
-    });
+      return card;
+    }
   }
 
   }
@@ -368,7 +392,7 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
         apply:value=>{
           const parts=value.replaceAll("\\","/").split("/");
           const prefix=[];
-          while(parts.length>1&&parts[0]&&(!/[{%]/.test(parts[0])||parts[0]===token))prefix.push(parts.shift());
+          while(parts.length>1&&parts[0]&&(!/[{%]/.test(parts[0])||[token,"{stage}"].includes(parts[0])))prefix.push(parts.shift());
           if(prefix.length)settings.folder=prefix.join("/");
           settings.pattern=parts.join("/");
           redraw();
@@ -378,14 +402,16 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
   }),"grow");
   const browse=button("Browse",()=>{
     const parts=settings.folder.trim().replaceAll("\\","/").split("/");
-    const i=parts.findIndex(v=>v.includes(token));
+    const i=parts.findIndex(v=>v.includes(token)||v.includes("{stage}"));
     const suffix=i<0?"":parts.splice(i).join("/");
     browseOutput(parts.join("/"),folder=>{
       settings.folder=[folder,suffix].filter(Boolean).join("/");redraw();
     });
   });
   const reveal=button("Open Output Folder",async()=>{
-    const folder=destination();
+    const parts=destination().split("/");
+    const dynamic=parts.findIndex(v=>v.includes("{stage}"));
+    const folder=dynamic<0?destination():parts.slice(0,dynamic).join("/");
     if(folder&&(folder.toLowerCase().startsWith(".sz-production")||
       folder.split("/").some(part=>!part||part==="."||part===".."||/[{}%:*?"<>|]/.test(part))))
       return alert("Choose a relative folder inside output, for example Approved/Portraits.");
@@ -399,6 +425,7 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
       ["Export","Save approved exports all approved images in Storyboard order. Save selected exports your selection. Both keep the working originals."],
       ["Output folder","Browse opens the folder picker under ComfyUI output. Click a folder to enter it, use New folder to create a subfolder, then Select folder. An empty destination means output itself. Put dynamic subfolders in the filename pattern."],
       ["Production folder","Use Approved/{production} in Folder to create a subfolder named after the current production. Browse changes the base folder. Remove {production} for a fixed path."],
+      ["Stages","Use {stage} in the folder or filename. Matching batch positions in the same run share a counter across stages. Existing files are never overwritten."],
       ["Filename pattern","Try {date:%Y-%m-%d}/{seed}_{counter:04d}. A sequence number is added when the pattern omits {counter}. Existing files are never overwritten."],
       ["Numbering","{counter} starts at 00001. Use {counter:03d} for 001. The file extension is added automatically."],
       ["Export batch","{batch_index} or {batch_num} counts from 1. {batch_size} is the number of images in this export. {batch} gives 1-of-4, 2-of-4, etc. and is empty for one image."],
@@ -416,7 +443,10 @@ export function review({q,s,bar,main,side,act,pick,redraw,dirty,edit,reset,view}
     }
   }}));
   side.append(label("Batch export"),note(approved.length+" approved · "+selected.length+" selected · "+rejects.length+" unapproved"),
-    el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;updatePreview();dirty();}),browse),row(appendName,preview),row(reveal,info),row(paths),
+    el("div","caption","Destination in output/"),row(input("Folder",settings.folder,v=>{settings.folder=v;updatePreview();dirty();}),browse),row(appendName,button("+ {stage}",()=>{
+      if(!settings.folder.includes("{stage}"))settings.folder=[settings.folder.trim(),"{stage}"].filter(Boolean).join("/");
+      redraw();
+    })),preview,row(reveal,info),row(paths),
     el("div","caption","Filename pattern"),row(input("Pattern",settings.pattern,v=>{settings.pattern=v;dirty();})),
     row(text("Format"),select("Format",["png","jpg","webp","avif","tiff"],settings.format,v=>{settings.format=v;redraw();})));
   for(const [key,name] of settings.format==="png"?[["compression","Compression"]]:[["quality","Quality"],["effort","Effort"]]){

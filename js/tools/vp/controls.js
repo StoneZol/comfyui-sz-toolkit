@@ -1,5 +1,5 @@
 import { button, element } from "./build_library.js";
-import { accepts,linksAt } from "./bindings.js";
+import { accepts,linksAt,parameterLinks } from "./bindings.js";
 import { openPopup } from "../sp/popup.js";
 import { openLoadPresetPopup } from "../sp/load_dialog.js";
 import { openSavePresetPopup } from "../sp/save_dialog.js";
@@ -23,7 +23,8 @@ export function stateLock(isLocked,toggle) {
 
 export function disconnect(node,field,index,anchor) {
   function remove(dest) {
-    const link=linksAt(node,index).find(l=>l.id===dest.link && l.target_id===dest.id && l.target_slot===dest.slot);
+    const wires=parameterLinks(node,index);
+    const link=(wires.length?wires:linksAt(node,index)).find(l=>l.id===dest.link && l.target_id===dest.id && l.target_slot===dest.slot);
     if (link) node.graph.removeLink(link.id);
   }
   if (field.targets.length===1) return remove(field.targets[0]);

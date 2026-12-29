@@ -87,3 +87,19 @@ await bar.cleanup.click();
 assert.deepEqual(images(p).map(i=>i.file.filename),["E"]);
 assert.ok(bar.cleanup.disabled);
 console.log("Pass cleanup, Run safety and partial finalization retry passed");
+const staged=project();
+const shot=staged.scenes[0],slot=shot.slots[0];
+for(const [run,batchIndex,name] of [["one",0,"Base"],["one",0,"Extra"],["one",1,"Extra"],["two",0,"Base"]]){
+  slot.takes.push({filename:run+batchIndex+name,subfolder:".sz-production/"+staged.id+"/"+shot.id+"/"+slot.id,
+    approved:true,stage:{name},run,batchIndex});
+}
+const settings={folder:"Approved/{stage}",pattern:"{stage}_{counter}"};
+await exportFiles(staged,images(staged),settings,noop,noop,true);
+assert.deepEqual(calls.slice(-4).map(x=>x.number),[1,1,2,3]);
+assert.deepEqual(calls.slice(-4).map(x=>x.sequence),[1,2,3,4]);
+assert.equal(calls.at(-2).settings.folder,"Approved/Extra");
+assert.equal(calls.at(-2).settings.pattern,"Extra_{counter}");
+await exportFiles(staged,images(staged).slice(1),settings,noop,noop,true);
+assert.deepEqual(calls.slice(-3).map(x=>x.number),[1,2,3]);
+assert.ok(calls.slice(-3).every(x=>x.receipt));
+console.log("Matching stage counters and interrupted multi-stage export passed");

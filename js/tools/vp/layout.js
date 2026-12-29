@@ -1,8 +1,8 @@
 import { linksAt } from "./bindings.js";
 
 // Capture targets once while slot indices still correspond to the current wiring.
-export function destinations(node,i) {
-  return linksAt(node,i).map(link=>{
+export function destinations(node,i,links=linksAt(node,i)) {
+  return links.map(link=>{
     const target=node.graph.getNodeById(link.target_id);
     const input=target?.inputs?.[link.target_slot];
     const title=target?.title || target?.comfyClass || target?.type || "Node";

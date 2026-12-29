@@ -1,4 +1,4 @@
-import {initialGroups,groupEditor} from "../tools/vp/group_editor.js";
+import {initialGroups,groupEditor,matching} from "../tools/vp/group_editor.js";
 import {el,button} from "./ui.js";
 import {makeGroupCard} from "../prompt/pc/group_card.js";
 import {openPairSlot,groupTitleError} from "../prompt/pc/add_group.js";
@@ -220,11 +220,11 @@ function parameters(box,n,spec,redraw,dirty,base) {
   const extraLocks=()=>spec.groupLocks??base?.groupLocks??[];
   const skip=f=>locked.includes(f.id)||extraLocks().includes(f.id);
   const toolbar=row(button("Load parameter preset",event=>parameterLibrary(event.currentTarget,
-    ()=>fields.filter(f=>!skip(f)),(build,i)=>{
-      for(const f of build.states[i].fields) if(fields.some(x=>x.id===f.id&&x.type===f.type)&&!skip(f))
-        spec.fields[f.id]={value:f.value,mode:f.mode};
+    ()=>fields,(build,i)=>{
+      for(const {field,value,mode} of matching(fields,build.states[i],skip))
+        spec.fields[field.id]={value,mode};
       redraw();
-    },()=>{},true)));
+    },()=>{},true,false,skip)));
   box.append(toolbar);
   const groups=clone(spec.custom??base?.custom??layout.custom??initialGroups(fields));
   const values=fields.map(f=>({...f,...(locked.includes(f.id)?{}:spec.fields[f.id]??base?.fields?.[f.id]??{})}));

@@ -1,5 +1,5 @@
 import {element,button,library,saveState} from "./build_library.js";
-import {accepts} from "./bindings.js";
+import {accepts,resolveState} from "./bindings.js";
 import {blocksFor} from "./layout.js";
 import {valueWidget} from "./value_widget.js";
 import {stateLock,seedBar,sizeBar} from "./controls.js";
@@ -39,11 +39,9 @@ export function moveBlock(groups,block,target,before){
 }
 
 export function matching(fields,state,locked){
-  return fields.flatMap(f=>{
-    const record=state.fields.find(r=>r.id===f.id&&r.type===f.type);
-    if(locked(f)||!record||!accepts(f,record.value))return [];
-    return [{field:f,value:record.value,mode:f.mode?(record.mode??f.mode):undefined}];
-  });
+  return Array.from(resolveState(fields,state,locked).pairs,([record,f])=>({
+    field:f,value:record.value,mode:f.mode?(record.mode??f.mode):undefined
+  }));
 }
 
 export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>false,
@@ -67,7 +65,6 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
     const card=element("div","szvp-custom-card");
     root.append(card);
     const members=blocks.flatMap(b=>b.members);
-    const available=()=>members.filter(f=>!locked(f));
     let updatePreset=()=>{};
     function attach(build,index,apply=true){
       if(!root.isConnected)return;
@@ -77,7 +74,7 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
         for(const {field,value,mode} of edits){
           field.value=value;
           if(mode)field.mode=mode;
-          change(field);
+          change(field,true);
         }
       }
       group.build=build;group.index=index;
@@ -118,13 +115,13 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
         card.append(element("small","","Drop parameters here"));height+=28;continue;
       }
       const build=group.build, index=group.index??0;
-      const load=button("Load",()=>library(load,available,attach,(id,next)=>{
+      const load=button("Load",()=>library(load,()=>members,attach,(id,next)=>{
         if(group.build?.id===id){
           const selected=group.build.states[group.index]?.name;
           const at=next?.states.findIndex(s=>s.name===selected)??-1;
           attach(next??null,Math.max(at,0),false);
         }
-      },true,true));
+      },true,true,locked));
       const save=button("Save",()=>saveState(save,build,build?.states[index],()=>members,
         (next,i)=>attach(next,i,false),true,node));
       for(const [btn,icon] of [[load,LOAD_ICON_SVG],[save,SAVE_ICON_SVG]]){
@@ -137,8 +134,8 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
         detach.title="Detach preset and keep values";
         const label=element("strong","szvp-grow");
         updatePreset=()=>{
-          const saved=build.states[index].fields;
-          const dirty=members.some(f=>!saved.some(v=>v.id===f.id&&v.type===f.type&&v.value===f.value&&(!f.mode||f.mode===v.mode)));
+          const saved=resolveState(members,build.states[index]).pairs;
+          const dirty=saved.size!==members.length||[...saved].some(([v,f])=>v.value!==f.value||(f.mode&&f.mode!==v.mode));
           label.textContent=build.name+(dirty?" *":"");
           label.title=label.textContent;
         };
@@ -176,7 +173,7 @@ export function groupEditor(host,{fields,groups,locked,toggleLock,fixed=()=>fals
       };
       grip.ondragend=()=>{dragged=null;root.querySelectorAll(".szvp-drop").forEach(el=>el.classList.remove("szvp-drop"));};
       const [first,second]=block.members;
-      const commit=()=>{for(const f of block.members)change(f);refresh();};
+      const commit=()=>{for(const f of block.members)change(f,true);refresh();};
       const sizes=second?sizeBar(first,second,commit):null;
       for(const f of block.members){
         const title=rename?element("input","szvp-grow szvp-field-name"):element("span","szvp-grow",f.name);

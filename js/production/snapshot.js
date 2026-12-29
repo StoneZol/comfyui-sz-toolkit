@@ -61,6 +61,8 @@ export function snapshot(workflow,output,nodes,keys){
         layout.loraMode="off";
         for(const group of layout.custom??[])group.loraMode="off";
         delete n.properties.szParameterPreset;
+        n.properties.szParameterValues=value;
+        n.widgets_values_named={...n.widgets_values_named,fields_json:value};
       }
       const values=n.widgets_values??=[];
       values[["blocks_data","fields_json"].includes(name)?0:i]=value;

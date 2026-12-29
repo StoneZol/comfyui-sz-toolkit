@@ -4,6 +4,16 @@
 
 **Prototype.** Connect Batch Saver to [Producer](producer.md) and run the production. Each pass keeps its own images, so you can compare results across runs.
 
+## Save several stages in one run
+
+Connect an IMAGE wire to **+ Image**. Each connection adds another spare input, up to 128 image sources. For example, connect the decoded image, the first detailer and the final pass to the same Batch Saver.
+
+Open **Producer → Shared settings → Output stages**. Rename the stages and choose which ones to save by default. Names belong to the workflow. Each scene can override a checkbox. **Reset** restores that stage’s shared setting. Keep at least one active stage. Skipping an intermediate save still lets downstream nodes use its image. A blocked Switch branch can yield no image while the other stages save normally.
+
+Review groups each pass by workflow run, in frame order. Each run contains all its stage images, grouped by native batch position. Approve or undo individual cards. Stage filters only change visibility. **Delete unapproved** on a pass still covers every stage in it.
+
+Use `Approved/{production}/{stage}` and `{counter:04d}` to export into separate folders. In one export, stages from the same run and batch position share a counter. If only Original was approved at position 1, the matched pair at position 2 still gets 0002 in both folders. Without `{stage}`, name collisions get suffixes.
+
 ## Review and rerun
 
 In Batch Saver, Open Output Folder opens the configured destination under output. Info explains the review controls and naming options. Each generation pass has a group of thumbnails. Click an image for a gallery with arrow navigation, zoom and Escape. Approve as many images as you want across passes. Use the frame checkbox for a one-off selection. Set Cover to keep a separate scene thumbnail.

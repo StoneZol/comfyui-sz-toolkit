@@ -4,7 +4,8 @@ import {GRIP_ICON_SVG,IMAGE_ICON_SVG} from "../prompt/pc/icons.js";
 import {begin,review,repeatControl,previewCovers,imageURL} from "./review.js";
 import {openDialog} from "../dialog.js";
 import {el,button,stylesForDemo} from "./ui.js";
-import {previewScene} from "./runner.js";
+import {previewScene,saverFor} from "./runner.js";
+import {stages} from "./stages.js";
 import {blocked,uploadPreview} from "./files.js";
 import {saveDraft,cloneDraft} from "./assistant_state.js";
 import {assignCover,libraryKey,uid,bindCovers,project,parkedSessions,forgetSession,switchProduction,scene,newScene,frameCount,sharedFrames,customFrames,setFrames,plannedSlots,stats,images,runCount,templatePlan,fromPlan} from "./project.js";
@@ -262,6 +263,43 @@ export function workspace(node,q,batch) {
         fields.append(box);
         return fields;
       }
+      function outputStages(s,locked){
+        let saver;
+        try{saver=saverFor(node);}catch(e){main.append(note(e.message));return;}
+        const list=stages(saver,p,global?null:s);
+        const count=list.filter(item=>item.enabled).length;
+        main.append(row(label("Output stages · "+count+" / "+list.length),
+          note(global?"Names apply to the whole workflow.":"Inherits Shared settings until changed.")));
+        if(!count)main.append(note(list.length?"Enable a stage before running.":"Connect images to Batch Saver."));
+        const grid=el("div","assistant-grid");
+        for(const stage of list){
+          const box=el("div","tile");
+          const change=()=>{saver.szpRefresh?.();redraw();};
+          const toggle=check(global?"Save by default":stage.name,stage.enabled,value=>{
+            (s.stages??={})[stage.id]=value;
+            change();
+          });
+          toggle.querySelector("input").disabled=locked;
+          if(global){
+            const name=input("Stage name",stage.name,()=>{});
+            name.maxLength=80;
+            name.disabled=locked;
+            name.onchange=()=>{
+              const names=saver.properties.szStageNames??={};
+              if(name.value.trim())names[stage.identity]=name.value.trim();
+              else delete names[stage.identity];
+              name.value=names[stage.identity]||stage.fallback;
+              saver.szpRefresh?.();dirty();
+            };
+            box.append(row(toggle,note("#"+stage.source+" · "+stage.fallback)),row(name));
+          }else{
+            box.append(row(toggle,text(""),stage.local==null?note("Shared"):
+              act("Reset",()=>delete s.stages[stage.id],"",locked)));
+          }
+          grid.append(box);
+        }
+        main.append(grid);
+      }
       function produce(s,locked) {
         if(global) {
           main.append(row(label("All scenes"),text(""),note("Workflow → Shared → Scene")),
@@ -334,6 +372,7 @@ export function workspace(node,q,batch) {
         });
         main.append(row(label("Scene settings"),text(""),preview));
         }
+        outputStages(s,locked);
         if(q.busy) main.append(el("div","notice","Edits apply to future submissions. Pause to change the queue."));
         side.append(row(pick("Nodes",()=>library=false,!library,"grow"),pick("Library",()=>library=true,library,"grow")));
         editor(node,s,main,library?el("div",""):side,redraw,dirty,p,global);

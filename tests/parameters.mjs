@@ -51,7 +51,12 @@ const target={id:9,type:"Sampler",
 };
 const second={id:12,type:"Sampler",title:"Detail pass",inputs:[{name:"steps",type:"INT"}],
   widgets:[{name:"steps",value:7}]};
-target.widgets[5].options={step:0.1,min:0,max:1};
+assert.equal(describe(target,5).step,0.1);
+assert.equal(describe(second,0).step,1);
+target.widgets[5].options={step:0.05};
+assert.equal(describe(target,5).step,0.05);
+target.widgets[5].options={step:0.5,min:0,max:1};
+assert.equal(describe(target,5).step,0.1);
 const combo=describe(target,2);
 assert(accepts(combo,"euler"));
 assert(!accepts(combo,"removed"));
@@ -122,6 +127,7 @@ assert.equal(node.size[0],440);
 assert.equal(rows()[0].children[2].textContent,"#9");
 assert.equal(rows()[1].children[2].textContent,"#12");
 const [minus,num,plus]=rows()[5].children.at(-2).children;
+assert.equal(Number(num.step),0.1);
 const pointer=clientX=>({clientX,button:0,pointerId:1,preventDefault(){},stopPropagation(){}});
 num.onpointerdown(pointer(100));
 num.onpointermove(pointer(102));
@@ -419,3 +425,167 @@ console.log("Parameters, locks, shared wires, group DnD, size pairs, queued seed
   data.index=0;refresh();await flush();
   assert.deepEqual(JSON.parse(widget.value),[]);
 }
+
+{
+  const {resolveState}=await import("../js/tools/vp/bindings.js");
+  const {matching}=await import("../js/tools/vp/group_editor.js");
+  const pair=(id,kind)=>["steps","cfg"].map((name,i)=>({
+    id:JSON.stringify([id,kind,name]),name,type:i?"FLOAT":"INT",value:i?5:25,
+    min:i?0:1,max:50,targets:[{detail:kind+" #"+id+" · "+name}]
+  }));
+  const sampler=pair(4,"KSampler"),detail=pair(9,"DetailerForEach"),other=pair(17,"FaceDetailer");
+  sampler[1].name="Guidance";
+  sampler[0].value=10;sampler[1].value=1;
+  const turbo={...stateFor("Fast",sampler),linkedLoras:[{lora:"Turbo"}]};
+  assert.equal(resolveState([...detail,...sampler],turbo).pairs.get(turbo.fields[1]),sampler[1]);
+  assert.equal(resolveState([...detail,...sampler],turbo,f=>sampler.includes(f)).pairs.size,0);
+  assert.equal(resolveState([...detail,...other],turbo).ambiguous.size,2);
+  assert.equal(matching(detail,turbo,f=>f.name==="cfg").length,1);
+  assert.equal(resolveState([{...detail[1],max:0.5}],turbo).pairs.size,0);
+  assert.equal(resolveState([{...detail[1],type:"INT"}],turbo).pairs.size,0);
+  applyState(detail,turbo);
+  assert.deepEqual(detail.map(f=>f.value),[10,1]);
+  const overwrite=stateFor("Fast",detail,turbo);
+  assert.deepEqual(overwrite.fields,turbo.fields);
+  assert.equal(resolveState(sampler,stateFor("Detail",detail)).pairs.size,2);
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async()=>Response.json({presets:[{name:"Turbo",states:[turbo]}]});
+  let chosen;
+  library(new El(),()=>[...detail,...other],b=>{chosen=b;},()=>{},true,true);
+  await flush();
+  const list=popup.children[2];
+  const choose=list.children[1].children[0];
+  assert.match(choose.textContent,/Choose targets/);
+  choose.onclick();
+  for(const [i,f] of other.entries())list.children[i].children[1].value=f.id;
+  list.children.at(-1).onclick();
+  assert.deepEqual(chosen.states[0].linkedLoras,turbo.linkedLoras);
+  assert.deepEqual(matching([...detail,...other],chosen.states[0],()=>false).map(e=>e.field),other);
+  globalThis.fetch=oldFetch;
+}
+
+{
+  const {mountRouting}=await import("../js/tools/routing.js");
+  const {node:manager,links:wires}=create();
+  const graph=manager.graph;
+  const sw={id:81,type:"SZSwitch",graph,inputs:[{name:"enabled",type:"BOOLEAN"}],
+    widgets:[{name:"enabled",value:true}],outputs:[{name:"enabled",type:"BOOLEAN",links:[]}],
+    size:[240,100],computeSize:()=>[240,100],setSize(){},setDirtyCanvas(){},
+    addInput(name,type){this.inputs.push({name,type});},
+    addOutput(name,type){this.outputs.push({name,type,links:[]});},
+    removeOutput(i){this.outputs.splice(i,1);},removeInput(i){this.inputs.splice(i,1);}};
+  const detail={id:18,type:"DetailerForEach",inputs:[{name:"cfg",type:"FLOAT"}],
+    widgets:[{name:"cfg",value:0.7,options:{min:0,max:0.9}}]};
+  graph.getNodeById=id=>[manager,target,sw,detail].find(n=>n.id===id);
+  const doc=globalThis.document;
+  delete globalThis.document;
+  try { mountRouting(sw,sw.type); } finally { globalThis.document=doc; }
+  wires.set(1,{id:1,origin_id:1,origin_slot:0,target_id:9,target_slot:5});
+  manager.onConnectionsChange();
+  await flush();
+  const cfg=manager.szpFields()[0];
+  assert.equal(manager.onConnectOutput(0,"BOOLEAN",sw.inputs[0],sw,0),false);
+  assert.equal(manager.onConnectOutput(0,"*",sw.inputs[1],sw,1),true);
+  wires.set(2,{id:2,origin_id:1,origin_slot:0,target_id:81,target_slot:1});
+  sw.inputs[1].link=2;
+  manager.onConnectionsChange();sw.onConnectionsChange();
+  await flush();
+  assert.equal(sw.outputs[1].type,"FLOAT");
+  assert.equal(sw.outputs[2].type,"FLOAT");
+  wires.set(3,{id:3,origin_id:81,origin_slot:1,target_id:18,target_slot:0});
+  sw.outputs[1].links.push(3);
+  sw.onConnectionsChange();
+  await flush();
+  assert.equal(manager.szpFields()[0].max,0.9);
+  assert.equal(manager.szpFields()[0].id,cfg.id);
+  wires.delete(1);
+  wires.set(4,{id:4,origin_id:81,origin_slot:2,target_id:9,target_slot:5});
+  sw.outputs[2].links.push(4);
+  sw.onConnectionsChange();manager.onConnectionsChange();
+  await flush();
+  manager.onConfigure({});
+  await flush();
+  assert.equal(manager.szpFields()[0].id,cfg.id);
+  assert.equal(manager.szpFields()[0].value,0);
+  assert.equal(manager.szpFields()[0].targets.length,2);
+  assert.equal(JSON.parse(manager.widgets[0].value).fields[0].invalid,undefined);
+}
+console.log("Turbo presets across node types and CFG through Switch passed");
+
+// Tab restore may configure a recycled widget before Comfy hydrates its value.
+{
+  const {node:manager,links:wires}=create();
+  const wanted={steps:32,cfg:0.8,width:1344,height:896};
+  const saved=Object.keys(wanted).map((name,i)=>{
+    const slot=target.inputs.findIndex(t=>t.name===name);
+    if(i)manager.addOutput(name,"*");
+    wires.set(i+1,{id:i+1,target_id:target.id,target_slot:slot,origin_slot:i});
+    const {id,type}=describe(target,slot);
+    return {name,id,type,value:wanted[name]};
+  });
+  const turbo=saved.map(f=>({...f,value:f.name==="cfg"?0.2:10}));
+  const pack=fields=>JSON.stringify({version:2,fields});
+  const build={name:"Sampler",states:[{name:"Default",fields:saved.slice(0,2)},
+    {name:"Turbo",fields:turbo.slice(0,2)}]};
+  const layout={custom:[{name:"Sampler",ids:saved.slice(0,2).map(f=>f.id),build,index:0}]};
+  manager.properties.szParameterLayout=layout;
+  const snapshot={properties:structuredClone(manager.properties),widgets_values:[pack(saved)]};
+  manager.widgets[0].value=pack(turbo);
+  manager.onConfigure(snapshot);
+  await flush();
+  const values=()=>Object.fromEntries(manager.szpFields().map(f=>[f.name,f.value]));
+  assert.deepEqual(values(),wanted);
+  manager.widgets[0].value=pack(turbo);
+  const next={};
+  manager.onSerialize(next);
+  assert.deepEqual(JSON.parse(next.widgets_values[0]).fields,saved);
+  manager.properties.szParameterLayout.custom[0].index=1;
+  assert.equal(next.properties.szParameterLayout.custom[0].index,0);
+  manager.onConfigure(next);
+  await flush();
+  assert.deepEqual(values(),wanted);
+  assert.equal(manager.properties.szParameterLayout.custom[0].index,0);
+  const changes=[];
+  const events=[];
+  manager.graph.beforeChange=()=>events.push("before");
+  manager.graph.afterChange=()=>events.push("after");
+  manager.graph.change=()=>{
+    const info={widgets_values:[]};
+    manager.onSerialize(info);
+    changes.push(info);
+  };
+  const selector=()=>manager.root.children[2].children[0].children[1].children[2].children[1];
+  for(const index of [1,0]){
+    const control=selector();
+    assert.equal(control["aria-label"],"Sampler state");
+    control.value=String(index);
+    control.onchange();
+    const info=changes.at(-1);
+    assert.equal(info.properties.szParameterLayout.custom[0].index,index);
+    assert.equal(manager.widgets[0].serializeValue(),info.widgets_values[0]);
+    assert.equal(info.widgets_values_named.fields_json,info.widgets_values[0]);
+    assert.equal(info.properties.szParameterValues,info.widgets_values[0]);
+    manager.widgets[0].value=pack([]);
+    // Both widget stores can still reflect the previous tab.
+    manager.onConfigure({...info,widgets_values:[pack(turbo)],widgets_values_named:{fields_json:pack(turbo)}});
+    await flush();
+    assert.deepEqual(values(),index?{...wanted,steps:10,cfg:0.2}:wanted);
+  }
+  assert.equal(changes.length,2);
+  assert.deepEqual(events,["before","after","before","after"]);
+  assert.equal(changes[0].properties.szParameterLayout.custom[0].index,1);
+  // During graph reconstruction a downstream widget can be temporarily absent.
+  const slot=target.inputs.findIndex(t=>t.name==="width");
+  const original=target.inputs[slot];
+  target.inputs[slot]=undefined;
+  manager.onConfigure(changes[1]);
+  await flush();
+  target.inputs[slot]=original;
+  manager.szRefreshParameters();
+  await flush();
+  assert.deepEqual(values(),wanted);
+  manager.onConfigure({properties:{},widgets_values_named:{fields_json:pack(saved)}});
+  await flush();
+  assert.deepEqual(values(),wanted);
+}
+console.log("Tab round trip with stale Turbo widget and independent resolution passed");

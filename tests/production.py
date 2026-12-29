@@ -226,4 +226,43 @@ with tempfile.TemporaryDirectory() as root:
     assert (Path(root)/jpg["path"]).is_file()
     operate(dict(other, action="delete"))
     assert not second.exists() and target.exists()
+
+    # One Producer submission with independent terminal outputs. The Switch
+    # blocks stage 8. Stage 9 is an unrequested terminal with no consumers.
+    multi = deepcopy(graph)
+    multi["7"] = {"class_type": "SZSwitch", "inputs": {"enabled": True, "in_1": ["2", 0]}}
+    multi["9"] = {"class_type": "EmptyImage", "inputs": dict(width=32, height=32, batch_size=1, color=0)}
+    ordinary = deepcopy(multi)
+    ordinary["3"].pop("_meta")
+    ordinary["3"]["inputs"]["images_2"] = ["9", 0]
+    assert asyncio.run(execution.validate_prompt("ordinary", ordinary, ["3"]))[0]
+    worker.execute(ordinary, "ordinary", {}, ["3"])
+    assert worker.success and worker.caches.outputs.get_local("9") is None
+    for key, source in [("3", ["2", 0]), ("8", ["7", 2]), ("10", ["7", 1])]:
+        multi[key] = deepcopy(graph["3"])
+        multi[key]["inputs"]["images"] = source
+        multi[key]["_meta"]["sz_job"]["stage"] = dict(id=key, name="Stage "+key)
+    targets = ["3", "8", "10"]
+    valid = asyncio.run(execution.validate_prompt("multi", multi, targets))
+    assert valid[0] and set(valid[2]) == set(targets), valid
+    flow = {"nodes": [{"id": int(k), "type": "SZImageSaver"} for k in targets] +
+            [{"id": 2, "outputs": [{"links": [3]}]},
+             {"id": 7, "outputs": [{}, {"links": [10]}, {"links": [8]}]}],
+            "links": [[3, 2, 0, 3, 0, "IMAGE"], [8, 7, 2, 8, 0, "IMAGE"], [10, 7, 1, 10, 0, "IMAGE"]]}
+    worker.execute(multi, "multi", {"extra_pnginfo": {"workflow": flow}}, targets)
+    assert worker.success, worker.status_messages
+    outputs = worker.history_result["outputs"]
+    assert not outputs.get("8", {}).get("images")
+    assert worker.caches.outputs.get_local("9") is None
+    for key in ["3", "10"]:
+        assert len(outputs[key]["images"]) == 2
+        for index, file in enumerate(outputs[key]["images"]):
+            assert file["stage"]["id"] == key
+            with Image.open(Path(root)/file["subfolder"]/file["filename"]) as img:
+                assert json.loads(img.info["sz_stage"])["batch_index"] == index
+                restored = json.loads(img.info["workflow"])
+                assert [v for n in restored["nodes"] for o in n.get("outputs", [])
+                        for v in o.get("links", [])] == [int(key)]
+                assert len(restored["links"]) == 1
+                assert set(json.loads(img.info["prompt"])).intersection(targets) == {key}
 print("Production executor, isolation, export, verified release and cleanup passed")

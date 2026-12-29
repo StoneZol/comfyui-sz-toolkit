@@ -8,7 +8,13 @@
 2. Rename a control in its row. Drag the grip to change its place in a group or move it to another group. The output sockets stay in place. An output can feed several compatible inputs.
 3. Choose **Save state**. Enter a preset name (for example, Anima) and a state name (Quality). Change values, keep the preset name and enter another state name (Fast). Existing names show **Overwrite state**.
 4. Switch with the arrows or dropdown. The preset button shows `*` for edits. Reset restores the selected state. Detach keeps the live values. Browse the library to load a saved version or delete a state or preset.
-5. Disconnecting the last wire removes the live controller. Stored states skip missing inputs and retain their values even on overwrite. Reconnect the same target to recover its value. Bindings use the target node ID, class and input name, so a rebuilt graph with different IDs needs its own preset. State counts show matched and total controls. Check unavailable dropdown options before running.
+5. Disconnecting the last wire removes the live controller. Stored states retain missing inputs on overwrite. State counts show matched and total controls.
+
+## Reuse a preset on another node
+
+Load a KSampler preset on a detailer to reuse `cfg` and `steps`. Exact bindings take priority. If the original target is absent, the manager matches the actual input name and type, checks the value against the new widget and skips locked fields. Renaming a control does not change the input name. Use **Choose targets** when more than one destination matches.
+
+To route a parameter through **SZ Switch** or **SZ Relay**, connect it to a free data input. For a new parameter, connect the router output to a scalar widget to finish binding. Both Switch branches must accept the shared value. The separate **enabled** input controls the branch.
 
 ## Switch LoRAs with a state
 

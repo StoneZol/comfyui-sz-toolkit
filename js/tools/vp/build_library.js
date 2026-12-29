@@ -1,5 +1,5 @@
 import { openPopup, openConfirmPopup } from "../sp/popup.js";
-import { accepts, stateFor } from "./bindings.js";
+import { accepts, stateFor, resolveState } from "./bindings.js";
 
 const endpoint = "/sz_toolkit/tools/values/builds";
 
@@ -81,7 +81,8 @@ export function saveState(anchor,build,current,getFields,load,group=false,node=n
       const next={name:name.value.trim(),states,id:base?.id,revision:base?.revision};
       save.disabled=true;
       try {
-        const result=await request("POST",next,group);
+        // A routing choice belongs to the current graph, never the shared library.
+        const result=await request("POST",{...next,states:states.map(({routes,...state})=>state)},group);
         close();
         load({...next,...result},states.indexOf(entry));
       } catch(e) {error.textContent=e.message;save.disabled=false;}
@@ -94,7 +95,7 @@ export function saveState(anchor,build,current,getFields,load,group=false,node=n
   }});
 }
 
-export function library(anchor,getFields,load,detach,nested=false,group=false) {
+export function library(anchor,getFields,load,detach,nested=false,group=false,locked=()=>false) {
   openPopup({anchor,nested,title:group?"Group presets":"Parameter presets",width:430,render(body,{close}) {
     const search=element("input","szsp-popup-input");
     search.placeholder="Find preset or state…";
@@ -119,6 +120,32 @@ export function library(anchor,getFields,load,detach,nested=false,group=false) {
         },
       });
     }
+    function chooseTargets(preset,i){
+      const state=preset.states[i];
+      const {pairs,ambiguous}=resolveState(getFields(),state,locked);
+      if(!ambiguous.size){close();load(preset,i);return;}
+      list.replaceChildren();
+      status.textContent="Choose destinations for "+state.name+". Each input can be used once.";
+      const picks=new Map();
+      for(const [item,options] of ambiguous){
+        const row=element("label","szvp-state-line");
+        const select=element("select","szsp-popup-input");
+        select.add(new Option("Skip",""));
+        for(const f of options)select.add(new Option(f.targets?.[0]?.detail||f.id,f.id));
+        row.append(element("span","",item.name+" = "+item.value),select);
+        list.append(row);
+        picks.set(item.id,select);
+      }
+      const apply=button("Apply",()=>{
+        const routes=Object.fromEntries([...picks].map(([key,select])=>[key,select.value]));
+        const selected=Object.values(routes).filter(Boolean);
+        if(!selected.length&&!pairs.size){status.textContent="Select at least one input.";return;}
+        if(new Set(selected).size!==selected.length){status.textContent="Choose different inputs.";return;}
+        close();
+        load({...preset,states:preset.states.map(s=>({...s,routes}))},i);
+      },"szsp-popup-btn primary");
+      list.append(button("Back",paint),apply);
+    }
     function paint() {
       list.replaceChildren();
       const q=search.value.toLowerCase().trim();
@@ -129,9 +156,9 @@ export function library(anchor,getFields,load,detach,nested=false,group=false) {
         list.append(head);
         preset.states.forEach((state,i)=>{
           const line=element("div","szvp-state-line");
-          const count=state.fields.filter(s=>getFields().some(f=>s.id===f.id && s.type===f.type)).length;
-          const choose=button(state.name+" · "+count+"/"+state.fields.length+(state.linkedLoras?.length?" · LoRA ×"+state.linkedLoras.length:""),()=>{close();load(preset,i);},"szsp-pick-item");
-          choose.disabled=group&&!count;
+          const {pairs,ambiguous}=resolveState(getFields(),state,locked);
+          const choose=button(state.name+" · "+pairs.size+"/"+state.fields.length+(ambiguous.size?" · Choose targets":"")+(state.linkedLoras?.length?" · LoRA ×"+state.linkedLoras.length:""),()=>chooseTargets(preset,i),"szsp-pick-item");
+          choose.disabled=!pairs.size&&!ambiguous.size&&(group||!state.linkedLoras?.length);
           choose.title=state.fields.map(f=>f.name+" = "+f.value).join("\n");
           line.append(choose);
           if ((!nested||group) && preset.states.length>1) line.append(button("×",e=>remove(preset,i,e.currentTarget)));
