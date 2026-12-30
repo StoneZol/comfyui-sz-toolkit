@@ -6,10 +6,15 @@ Follow-up to the [Producer and Batch Saver prototype](DESIGN.md#planned-sz-produ
 
 - [x] Add **Detectors** to SZ Models. Scan Ultralytics folders including nested `bbox` and `segm`, reuse SHA-256 Civitai cards, previews and library actions.
 - [ ] Verify both detector folders and a known Civitai match in the live sidebar.
-- [ ] Drag from SZ Models onto compatible targets. Append LoRAs to the stack, offer triggers on Prompt Manager, replace checkpoint, diffusion, CLIP and VAE selections. Support native loaders and compatible third-party filename widgets.
-- [ ] Support detector drops on UltralyticsDetectorProvider with the correct bbox/segm prefix. Add the upscaler category and support UpscaleModelLoader.
-- [ ] Highlight compatible targets during drag. Drop on empty canvas to create the appropriate preconfigured node. Respect Producer ownership, preserve unrelated values and support undo.
-- [ ] Verify on a clean installation, including missing optional node packs. Check repository for private data, update README and linked guides, prepare demo workflows and release metadata, publish 0.5.0.
+- [x] Drag from SZ Models onto compatible loaders only. Append LoRAs to the stack, replace checkpoint, diffusion, CLIP and VAE selections. Leave Prompt Manager untouched.
+- [x] Support detector drops on UltralyticsDetectorProvider with the correct bbox/segm prefix.
+- [x] Highlight compatible loaders during drag. Drop on empty canvas to create a preconfigured loader. Respect Producer ownership, preserve unrelated values and group changes for undo.
+- [ ] Check live drops, node creation, undo and workflow reload on classic canvas and Nodes 2.0. Test multi-stage Batch Saver in a real detailer workflow.
+- [ ] Verify on a clean installation, including missing optional node packs. Check repository for private data, update README and linked guides, prepare demo workflows and release metadata for the private agent branch.
+
+## Deferred · Upscalers
+
+- [ ] Evaluate OpenModelDB metadata availability before adding an upscaler category and UpscaleModelLoader drops.
 
 ## Recommended next steps
 

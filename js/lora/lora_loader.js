@@ -830,10 +830,7 @@ registerNode(config.node_class, {
         persist();
       };
 
-      addBtn.onclick = (e) => {
-        e.stopPropagation();
-        const rect = addBtn.getBoundingClientRect();
-        openLoraBrowser(rect.left, rect.bottom + 4, (loraPath) => {
+      node.szAddLora = (loraPath) => {
           const newEntry = {
             lora: loraPath,
             enabled: true,
@@ -847,7 +844,11 @@ registerNode(config.node_class, {
           render();
           resizeNode();
           hideDataWidgetDom();
-        });
+      };
+      addBtn.onclick = (e) => {
+        e.stopPropagation();
+        const rect = addBtn.getBoundingClientRect();
+        openLoraBrowser(rect.left, rect.bottom + 4, node.szAddLora);
       };
 
       container.appendChild(addSection);

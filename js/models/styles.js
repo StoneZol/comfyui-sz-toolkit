@@ -67,6 +67,8 @@ export function styles() {
 .szm-path button.szm-open{padding:4px 6px;background:var(--bg);border:1px solid var(--edge)}
 .szm>.szm-status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .szm button.szm-card{width:100%;display:block;padding:0 0 7px;text-align:left;overflow:hidden}
+.szm button.szm-card[draggable=true]{cursor:grab}
+.szm button.szm-card[draggable=true]:active{cursor:grabbing}
 .szm-card strong,.szm-card small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:5px 8px 0}
 .szm-frame{position:relative;display:grid;place-items:center;aspect-ratio:4/5;background:#1a1922;color:#9894aa;font-size:11px}
 .szm-frame img{width:100%;height:100%;position:absolute;object-fit:cover}

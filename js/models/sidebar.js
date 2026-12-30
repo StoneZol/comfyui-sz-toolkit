@@ -1,4 +1,5 @@
 import {app} from "../../../scripts/app.js";
+import {draggableModel,installModelDrops} from "./drop.js";
 import {bindManagerWheel, modelFrame, el, button, events, list, match, folderLevel, folderButton, request, run, watch} from "./library.js";
 import {showDetails} from "./details.js";
 import {moveButton,showDuplicates} from "./organization.js";
@@ -222,7 +223,10 @@ function render(host) {
         },"szm-card");
         const filename=row.filename.split(/[\\/]/).pop();
         card.title=row.filename;
+        draggableModel(card,row);
         const frame=modelFrame(row.local_cover_path,row.hash?"No preview":"Click to index");
+        const image=frame.querySelector?.("img");
+        if(image)image.draggable=false;
         if(row.base_model) frame.append(el("span","szm-base",row.base_model));
         card.append(frame,el("strong","",row.civitai_model_name||filename),
           el("small","",row.civitai_model_name ? filename : row.version_name || "Local file"));
@@ -358,6 +362,7 @@ app.registerExtension({
     },
   }],
   setup() {
+    installModelDrops(app);
     app.extensionManager.registerSidebarTab({
       id:"sz.toolkit.models", title:"SZ Models", tooltip:"SZ Model Manager",
       icon:"pi pi-th-large", type:"custom", render

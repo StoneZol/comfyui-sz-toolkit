@@ -6,6 +6,24 @@
 
 Add a node from **SZ Toolkit → Loaders**. Use the folder button on the left to browse and search. Hover over the image badge for a preview. Click the model name or **?** for details and descriptions. Run **Smart Sync** in SZ Models to populate names, previews and descriptions. The details action can index a single file locally and open its shared card. Missing metadata does not prevent generation. The original ComfyUI loaders are unchanged.
 
+## Drag a card onto the graph
+
+Drag a model from **SZ Models**. Compatible loaders light up in violet. The target under the pointer turns green. Drop on empty canvas to create a loader with the file selected.
+
+| Card | New node |
+| --- | --- |
+| LoRA | SZ LoRA Loader |
+| Checkpoint | SZ Checkpoint Loader |
+| Diffusion model | SZ Diffusion Model Loader |
+| Text encoder | SZ CLIP Loader |
+| VAE | SZ VAE Loader |
+| Detector | UltralyticsDetectorProvider, if installed |
+| Hypernetwork | HypernetworkLoader, if installed |
+
+Dropping a LoRA on an existing **SZ LoRA Loader** appends it. Dropping the same file again enables it and moves it to the end with its weights intact. A single-file loader replaces its selection. Native and third-party loaders need one unambiguous compatible filename field.
+
+Wired filename inputs and loaders controlled by Producer stay locked. Prompt Manager ignores model drops. Use **Triggers** on a prompt pair to choose trigger words.
+
 ## Detectors
 
 Select **Detectors** in SZ Models to browse the registered `ultralytics` roots. The default is `models/ultralytics`. Keep bounding-box weights under `bbox/` and segmentation weights under `segm/`. Nested folders are supported. Run **Smart Sync** to look up Civitai cards and previews by file hash. Unmatched files remain available locally. Browsing works without Impact Subpack. Running a detector requires a compatible provider.
