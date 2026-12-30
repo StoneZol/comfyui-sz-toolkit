@@ -41,7 +41,9 @@ After restarting ComfyUI, open **SZ Models** (grid icon). It lists files in the 
 4. **Duplicates** scans all registered model types locally and groups files by SHA-256. It reuses cached hashes for unchanged files and counts a file registered under multiple types once. Filter by folder or model and open any path for details. Nothing is deleted automatically. **Stop** requests cancellation between files or hash chunks.
 5. Use the folder arrow on a tile or **Move** in details from the local ComfyUI interface. Choose a folder under the original registered root, optionally enter a new subfolder name, then click **Move here**. The filename, catalog preview, notes and triggers stay with the model. Existing files are never overwritten. Sidecars stay in the original folder. Reselect moved files in workflows and presets that use the old path. Run **Smart Sync** after external file changes.
 
-Only the catalog, notes and derived WebP thumbnails live under the ComfyUI user directory in sz-toolkit/catalog/. Original images stay intact. Animated and unreadable preview candidates are skipped. Prompt Manager and LoRA Loader read SZ Models directly. The old database is only used for explicit offline import.
+**Delete file…** shows the path and size before confirmation. **Delete permanently** removes the model file without using the Recycle Bin. Another indexed copy can still share its notes and preview. Check the full path before confirming.
+
+The ComfyUI user directory under `sz-toolkit/catalog/` holds the catalog, notes, derived WebP thumbnails and any saved Civitai token. Keep it private. Animated and unreadable preview candidates are skipped. Prompt Manager and LoRA Loader read SZ Models directly. The old database is only used for explicit offline import.
 
 See [third-party notices](../THIRD_PARTY_NOTICES.md) for the upstream projects. To use a model’s trigger words in your prompt, see [LoRA triggers](loras.md).
 

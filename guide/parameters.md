@@ -10,6 +10,10 @@
 4. Switch with the arrows or dropdown. The preset button shows `*` for edits. Reset restores the selected state. Detach keeps the live values. Browse the library to load a saved version or delete a state or preset.
 5. Disconnecting the last wire removes the live controller. Stored states retain missing inputs on overwrite. State counts show matched and total controls.
 
+## Adjust values
+
+Drag a number left or right, click to type, or use the step buttons. Floating-point controls such as CFG use a step of 0.1 unless the target specifies a finer step. Integer controls retain the target’s step. The same controls appear in Producer.
+
 ## Reuse a preset on another node
 
 Load a KSampler preset on a detailer to reuse `cfg` and `steps`. Exact bindings take priority. If the original target is absent, the manager matches the actual input name and type, checks the value against the new widget and skips locked fields. Renaming a control does not change the input name. Use **Choose targets** when more than one destination matches.
@@ -38,9 +42,9 @@ Use **Save** inside a group to create a preset or add named states. **Load** ope
 
 **Seed and noise_seed** offer fixed, increment, decrement and randomize after each successful queue submission. The dice button changes the value immediately. Saving a state also saves the mode.
 
-**Width and height** form a single movable block when both are INT inputs of the same node and each has a single wire. Swap dimensions or load, save and manage sizes through the existing Size Presets library. Removing either wire restores a normal number controller.
+**Width and height** form a movable block when separate INT controls feed the same node’s `width` and `height` inputs. A control can also feed another destination. Each control belongs to at most one size block. Swap dimensions or load, save and manage sizes through the Size Presets library.
 
-Workflows carry a snapshot of the loaded preset. Loading from the library refreshes that snapshot.
+Workflows keep the selected state, current values, group layout and locks. A manual adjustment can differ from the selected state. Use reset to return to the saved values or reload from the library to pick up later changes. In Producer, check the scene and shared overrides before comparing a run with the values on the graph.
 
 ---
 

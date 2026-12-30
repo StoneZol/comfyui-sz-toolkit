@@ -2,7 +2,7 @@
 
 [Guide](README.md) · [Toolkit home](../README.md)
 
-**Prototype.** Connect Batch Saver to [Producer](producer.md) and run the production. Each pass keeps its own images, so you can compare results across runs.
+**Preview.** Connect Batch Saver to [Producer](producer.md#wire-the-graph) and start the run from Producer. A pass groups the runs for one scene. Expand a run to see its stages and native batch positions.
 
 ## Save several stages in one run
 
@@ -16,7 +16,9 @@ Use `Approved/{production}/{stage}` and `{counter:04d}` to export into separate 
 
 ## Review and rerun
 
-In Batch Saver, Open Output Folder opens the configured destination under output. Info explains the review controls and naming options. Each generation pass has a group of thumbnails. Click an image for a gallery with arrow navigation, zoom and Escape. Approve as many images as you want across passes. Use the frame checkbox for a one-off selection. Set Cover to keep a separate scene thumbnail.
+Filter by approval status or stage. Click a thumbnail to open the gallery, or choose **Gallery** on a pass to browse its visible results. Left and right arrows move between images. **−**, **Fit** and **+** control zoom. Click the image or the space around it to close the viewer.
+
+**Approve** keeps a take in Storyboard. The checkbox beside its stage name selects it for a one-off export. **Cover** saves a separate scene preview. These choices are independent.
 
 Choose Generate another batch on one or more completed scenes. Run processes those scenes and appends a pass. Existing approvals stay in place. Run never deletes working images. Toggle Approve on a card or press A in the gallery.
 
@@ -34,7 +36,11 @@ Batch Saver → Storyboard shows approved takes in scene and frame order. Drag c
 
 Batch Saver defaults to `Approved/{production}` under output. The folder preview follows the production name. Browse changes the base directory. Remove the token for a fixed path or use + {production} to append it. Production presets and clones keep the export settings.
 
-Browse navigates inside output. New folder creates a subfolder immediately. Select folder applies the destination. Select output itself for root-level exports. Info lists filename tokens and examples. Load path preset shares the Image Saver library. New uses the current destination and filename pattern.
+**Browse** navigates inside output. **New folder** creates a subfolder immediately. **Select folder** applies the destination. Choose output itself for root-level exports. **Open Output Folder** opens the common parent when the path includes `{stage}`. **Info** lists filename tokens and examples. **Load path preset** shares the Image Saver library.
+
+Use `{counter:04d}` to match stages of a frame. Use `{batch_index}` to identify a file’s position in the current export. For example, with Original and Detailed approved for the same frame, both can have counter 0001 while their export positions are 1 and 2. Export them together to keep the counters aligned.
+
+For a picture-only copy, turn off **Keep prompt and workflow** before export. See [Prepare a clean example](sharing.md) before posting a file.
 
 **Save approved** exports your approved sequence. **Save selected** exports a one-off selection. Both use [SZ Image Saver](images.md) naming and encoding options. The default filename pattern is `{counter:04d}`. Existing names get a suffix. The same export settings reuse already verified copies. Change the destination or pattern for another copy.
 

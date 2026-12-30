@@ -2,11 +2,23 @@
 
 [Guide](README.md) · [Toolkit home](../README.md)
 
-**Prototype.** Use Producer to run variations of an existing graph. A scene holds settings for one shot. A frame runs the graph once. A take is one resulting image.
+**Preview.** Producer submits variations of an existing graph. You keep the sampler, detailer, upscaler and other processing nodes in their usual places.
+
+| Term | What it means |
+| --- | --- |
+| Scene | One shot with its own settings, notes and optional cover. |
+| Frame | One planned execution of the workflow. |
+| Pass | A round of runs for one scene. **Generate another batch** starts another pass when you press Run. |
+| Stage | One connected IMAGE input on Batch Saver, such as Original or Detailed. |
+| Take | One saved image from one stage. A native image batch can produce several takes at once. |
 
 ## Wire the graph
 
-Restart ComfyUI, refresh the browser and add both nodes under SZ Toolkit / Production on the root graph. Connect SZ Producer’s `producer` output to the `producer` input on SZ Batch Saver. Branch the final IMAGE into Batch Saver images. Leave existing savers connected. Ordinary Queue runs do not write production takes.
+On the root graph, add **SZ Producer** and **SZ Batch Saver** from **SZ Toolkit → Production**. Connect the `producer` output to exactly one active Batch Saver’s `producer` input. Connect the final IMAGE to **+ Image**. For a before-and-after comparison, also connect the image before the detailer. Each connection exposes a spare input.
+
+Use **Producer → Shared settings → Output stages** to name each stage and choose **Save by default**. In a scene, toggle a stage to override the default. **Reset** returns it to Shared. Leave at least one stage enabled in every active scene. See [multi-stage review](batch-saver.md#save-several-stages-in-one-run).
+
+Use **Run** inside Producer to collect takes. Ordinary ComfyUI Queue runs use the graph’s own values and can still write files through regular output nodes. They do not add takes to Batch Saver.
 
 Branch the same `producer` output to the `producer` input of each SZ Prompt Manager, LoRA Loader, Parameter Manager or SZ model loader you want to control. Existing workflows also need these wires. Open Producer → Shared settings and switch on the connected nodes on the right. Enable both managers for linked prompt and LoRA changes. Turning control off or disconnecting keeps the edits inactive until restored.
 
@@ -30,7 +42,7 @@ During a run you can edit prompts, LoRAs and parameters for future submissions. 
 
 Set Frames per scene in Shared settings. Each scene uses Shared or Custom. Disable a scene at the top of its editor to skip generation and retries while keeping its images and settings. Each frame submits one workflow run and keeps the full native image batch. Lowering the count preserves earlier results. Generate another batch uses the new count. Fixed seeds with identical inputs can repeat the same result. Keep the browser tab open while running. Closing the workspace is safe.
 
-For example, three enabled scenes with two frames each submit six jobs. If each job sends four images to Batch Saver, you get 24 takes. Use **Run** in Producer to start.
+For example, three enabled scenes with two frames each submit six jobs. If Original and Detailed each return four images per job, Batch Saver receives 48 takes. Turn off Detailed for one scene and the same six jobs produce 40 takes. Skipping a save still lets downstream nodes request that image.
 
 ## Pause or recover
 

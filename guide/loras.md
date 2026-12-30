@@ -4,6 +4,12 @@
 
 Load a model and connect its MODEL output to **SZ LoRA Loader**. Send the loader’s MODEL output to the sampler. For LoRAs that modify the text encoder, route CLIP through the loader to the text encoders too. Check the [Anima wiring](anima.md) if you need block remapping.
 
+## Build a stack
+
+Drag a LoRA from [SZ Models](models.md#drag-a-card-onto-the-graph) onto the loader or use **Add Lora**. A new row starts enabled with strength 1. Adding the same path again enables the existing row and moves it to the end, preserving its weights. Drag the grip to change the order. The strength controls support wheel adjustments in steps of 0.05. Connect CLIP to expose the separate CLIP strength.
+
+When Producer controls the loader, edit the stack in [Shared settings or the scene](producer.md#wire-the-graph). Use **Import workflow stack** if you want to start with the rows already on the graph.
+
 ## LoRA triggers
 
 Connect **LORA_STACK** on SZ LoRA Loader to **lora_stack** on SZ Prompt Manager. Another optional input appears after connecting. Each manager reads its own linked loaders when you open **Triggers** on a pair. This works before generation. The wire alone leaves prompt text unchanged.

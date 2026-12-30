@@ -6,7 +6,16 @@
 
 A **pair** holds positive and negative text for one part of a prompt. A **template** saves the arrangement of pairs. For example, keep *Subject*, *Clothing* and *Setting* separate so you can swap a location without rebuilding the character.
 
-Use **Tags** to switch individual tags on or off and drag them between groups. Use **Text** for sentences. Collapse an unused side to save space. Save a pair for reuse, or load a template to start with a complete layout. See [linked LoRAs](loras.md) to switch a model with its pair.
+Use **Text** for sentences. Switch a side to **Tags** to work with individual tags. Collapse an unused side to save space.
+
+| Action | How |
+| --- | --- |
+| Move a tag | Drag it into another tag field. To move it to the negative side, switch that side to Tags first. |
+| Copy a tag | Hold Ctrl while dropping it. |
+| Adjust its weight | Hover the tag and press ↑ or → for +0.1, ↓ or ← for −0.1. Leave text editing first. |
+| Keep a tag for later | Toggle it off. Muted tags stay in the workflow and are excluded from the generated text. |
+
+Save a pair for reuse, or load a template to start with a complete layout. To use a model’s trigger words, open **Triggers** on the destination pair. Dragging a model from the sidebar targets loaders only. See [linked LoRAs](loras.md) to switch a model with its pair.
 
 ## Prompt autocomplete
 

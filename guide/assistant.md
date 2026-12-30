@@ -6,12 +6,21 @@
 
 ## Connections and Knowledge Base
 
-1. Restart ComfyUI and open it on localhost. Go to **Settings → SZ Toolkit → Connections → Models & Knowledge Base**. Set the local OpenAI-compatible URL (default `http://127.0.0.1:1234/v1`), enter the optional API token and click **Save & test**. Changing the endpoint clears the old token. New tokens are stored in plaintext under the ComfyUI user directory in `sz-toolkit/knowledge/connection.json` and `sz-toolkit/catalog/civitai.token`. Keep both files private and exclude them from shared backups. Existing Windows Civitai keys are read through DPAPI until replaced or removed.
+1. Restart ComfyUI and open it on localhost. Go to **Settings → SZ Toolkit → Connections → Models & Knowledge Base**. Set the local OpenAI-compatible URL (default `http://127.0.0.1:1234/v1`), enter the optional API token and click **Save & test**. The server accepts HTTP on `localhost` or `127.0.0.1` with an explicit port and `/v1` on the same machine as ComfyUI. Changing the endpoint clears the old token. New tokens are stored in plaintext under the ComfyUI user directory in `sz-toolkit/knowledge/connection.json` and `sz-toolkit/catalog/civitai.token`. Keep both files private and exclude them from shared backups. Existing Windows Civitai keys are read through DPAPI until replaced or removed.
 2. Populate SZ Models first. To enable semantic search, select **Knowledge Base**, enter `text-embedding-nomic-embed-text-v1.5` and set **Translation model** to a local chat model ID. Run **Sync changes**. LM Studio may load both models. Check memory before running a large sync. The status shows progress, resource count and total SQLite size. Run Sync changes again after catalog or prompt changes.
 
    Indexing translates one entry at a time, embeds it and commits its vector before continuing. Incomplete translations are retried in smaller parts and skipped if necessary. Stop keeps completed work. Use Sync changes to resume. Rebuild uses a staging index when an existing index is available. Bump the encoder revision if weights change under the same ID.
 3. The index covers LoRAs, prompt pairs and templates. Assistant uses semantic matches for pairs and LoRAs with a text fallback. English translations of catalog entries are cached in `knowledge/embeddings.sqlite`. Nomic uses document and query prefixes. Chat model changes reuse vectors. Different encoders use separate spaces. Folder hints in `knowledge/memory/lora-library.md` use one line per folder, e.g. `Anima/Coast | lighthouse, maritime scenery`. The generated folder inventory is separate.
-4. Under **Edit system prompts**, adjust Director, Resources, Writer and Reviewer instructions. These files live under `user/sz-toolkit/agents/`. Assistant runs stages sequentially on the selected chat model. The director prepares an English brief and requests titles and notes in the original language. If translation fails, it reports the fallback and preserves the source story.
+4. Under **Edit system prompts**, adjust Director, Resources, Writer and Reviewer instructions. These files live under `user/sz-toolkit/agents/`.
+
+## How a draft is built
+
+The selected chat model handles these jobs in sequence. You can draft without building a vector index.
+
+1. **Interpreter** prepares an English brief for stories containing non-ASCII characters. If translation fails, Assistant reports the fallback and keeps the original story. ASCII-only input is treated as English.
+2. **Director** proposes how to split the prompt across fields. Check the proposed layout and lock any text you want to keep across shots.
+3. **Scene Writer** uses the Resources and Writer instructions together to choose LoRAs and draft individual shots. Assistant asks for titles and notes in the original language.
+4. **Reviewer** runs when you click **Review continuity**. It reports issues without editing the draft.
 
 ## Choose a model and LoRAs
 
@@ -39,7 +48,15 @@ Use **+ Pair** to add custom fields. Locking a side keeps it fixed across the st
 
 Use **Preview edit** to propose changes to existing shots, inspect the target list and draft the changes. Undo and Redo cover up to 20 in-memory draft revisions. Apply changes commits the current draft. **Review continuity** requests a separate text review.
 
-Regenerate on a shot accepts optional direction and uses neighboring shots for context. Apply changes updates linked scenes in place and preserves existing takes. Use Generate another batch in Batch Saver to render again. Save production or Update production writes the story, optional reference, drafts, field choices and LoRA memory to `user/sz-toolkit/production/assistant.sqlite`. The browser library stores a snapshot ID. Keep both when backing up. Assistant opens the working draft for the current production ID automatically, falling back to the library snapshot. Manual edits save after a short pause and on closing the panel. Each completed shot and Apply also save locally. Save the workflow to retain its production ID across restarts. The working draft stays out of workflow JSON. Recover last draft explicitly imports the last local autosave from this browser, even from another production. Keep the same wired manager and field IDs for Continue. Removing a library entry does not purge previous SQLite snapshots. API tokens are excluded.
+Regenerate on a shot accepts optional direction and uses neighboring shots for context. Apply changes updates linked scenes in place and preserves existing takes. Use Generate another batch in Batch Saver to render again.
+
+## Save and recover a draft
+
+Save production or Update production writes the story, optional reference, drafts, field choices and LoRA memory to `user/sz-toolkit/production/assistant.sqlite`. The browser library stores a snapshot ID. Keep both when backing up.
+
+Assistant opens the working draft for the current production ID automatically, falling back to the library snapshot. Manual edits save after a short pause and on closing the panel. Each completed shot and Apply also save locally. Save the workflow to retain its production ID across restarts. The working draft stays out of workflow JSON.
+
+**Recover last draft** explicitly imports the last local autosave from this browser, even from another production. Keep the same wired manager and field IDs for Continue. Removing a library entry does not purge previous SQLite snapshots. API tokens are excluded.
 
 Review and edit each shot, then confirm the changes in the center. Assistant activity shows tool names, progress, retries and input token counts when reported. Long stories use the beginning, a moving excerpt and the ending. Each request includes two recent shot summaries and up to six confirmed LoRAs. After two failed outputs, recovery uses compact JSON without tools or images at temperature 0.15. Six invalid responses pause that shot for Continue. Correct or regenerate flagged shots from older drafts before applying.
 
