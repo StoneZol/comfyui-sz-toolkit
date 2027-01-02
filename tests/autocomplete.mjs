@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 import {setTimeout as wait} from "node:timers/promises";
-import {completions} from "../js/prompt/pc/completions.js";
+import {cleanTerm,completions} from "../js/prompt/pc/completions.js";
+
+const dotted=completions({head:"",lastWord:"ha",needle:"ha",wordNeedle:"ha"},
+  {words:["hair."]},[{trained_words:["hair, hat., hazel eyes., (halo:1.2)."]}]);
+assert.deepEqual(dotted.filter(i=>i.kind==="word").map(i=>i.text),["hair","hat","halo","hazel"]);
+assert.deepEqual(dotted.filter(i=>i.kind==="phrase").map(i=>i.text),["hazel eyes"]);
+assert.equal(cleanTerm("C.C."),"C.C.");
+assert.equal(cleanTerm("v1.5."),"v1.5");
 
 const models=[{filename:"Looks/Anime/portrait.safetensors",trained_words:["white hair, blue hat","Hair"],user_groups:["glowing halo"]}];
 const wrapped=completions({head:"",lastWord:"ha",needle:"ha",wordNeedle:"ha"},

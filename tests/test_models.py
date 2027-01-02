@@ -470,10 +470,18 @@ with tempfile.TemporaryDirectory() as temp:
     assert not inspect_file("loras","anima.safetensors",blocks,"AnimateDiff")
     assert not inspect_file("loras","other.safetensors",blocks,"SDXL")
     assert not inspect_file("vae","decoder.safetensors",blocks,"Anima")
-    result=inspect_file("loras","character.safetensors",blocks,"Anima")
+    assert catalog.display_base(" Anima/lora ", "sdxl") == "Anima"
+    assert catalog.display_base(" ", "ANIMA/LORA") == "Anima"
+    assert catalog.display_base("SDXL", "anima") == "SDXL"
+    assert catalog.display_base(None, "anima-preview/lora") == "anima-preview/lora"
+    result=inspect_file("loras","character.safetensors",blocks,"anima")
     assert result["native"]==28 and result["targets"]==[40,52]
     character=root/"character.safetensors"
     digest=hashlib.sha256(character.read_bytes()).hexdigest()
+    assert catalog.local_for_path(character)["base"] == "anima"
+    assert catalog.listing("loras",digest)["models"][0]["base_model"] == "Anima"
+    assert any(m["filename"] == character.name and m["base_model"] == "Anima"
+               for m in catalog.listing("loras")["models"])
     with catalog.connect() as conn:
         conn.execute("UPDATE assets SET local=? WHERE sha=?", ('{"base":"Anima"}',digest))
     with patch.object(sync,"safe_open",wraps=sync.safe_open) as opened:

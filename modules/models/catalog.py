@@ -123,6 +123,14 @@ def description_html(text):
     return MarkdownIt("commonmark", {"breaks": True}).enable(["table", "strikethrough"]).render(text)
 
 
+def display_base(remote, local):
+    """Unify known catalog labels without rewriting metadata or guessing variants."""
+    base = (remote or "").strip() or (local or "").strip()
+    if base.casefold() in {"anima", "anima/lora"}:
+        return "Anima"
+    return base
+
+
 def listing(kind, sha=None, live=False, descriptions=False):
     with connect() as db:
         ready = bool(db.execute("SELECT 1 FROM scanned WHERE kind=?", (kind,)).fetchone())
@@ -143,7 +151,7 @@ def listing(kind, sha=None, live=False, descriptions=False):
                         model_id=r["mid"], version_id=r["vid"], version_name=r["version"] or "",
                         civitai_model_name=r["title"] or local.get("title",""),
                         trained_words=trained, user_groups=json.loads(r["user_groups"]), tags=json.loads(r["tags"] or "[]"),
-                        base_model=r["base"] or local.get("base",""), custom=override is not None,
+                        base_model=display_base(r["base"], local.get("base")), custom=override is not None,
                         notes=r["notes"], cover_origin=r["origin"],
                         local_cover_path=("/sz_toolkit/models/cover/" + r["cover"]) if r["cover"] else "")
             if descriptions:

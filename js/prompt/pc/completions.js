@@ -2,9 +2,15 @@
 const key = s => s.normalize("NFC").toLowerCase().trim().replace(/\s+/g," ");
 const indexes = new WeakMap();
 
+function trimPeriods(text) {
+  // Keep dotted initials such as C.C. and internal dots such as v1.5.
+  if (/(?:^|[\s_])(?:\p{L}\.){2,}$/u.test(text)) return text;
+  return text.replace(/\.+$/u,"").trimEnd();
+}
+
 // Keep internal qualifiers like character_(series), but drop prompt wrappers.
 export function cleanTerm(raw) {
-  let text = raw.trim();
+  let text = trimPeriods(raw.trim());
   if (/^<(?:lora|lyco|hypernet):/i.test(text)) return "";
   text = text.replace(/^(?:\\?[<(])+/u,"");
   while (/[)>]$/.test(text)) {
@@ -12,7 +18,7 @@ export function cleanTerm(raw) {
     if (text.split(open).length >= text.split(close).length) break;
     text = text.replace(/\\?[)>]$/u,"").trimEnd();
   }
-  return text.replace(/:[\d.]+$/u,"").trim();
+  return trimPeriods(text.replace(/:[\d.]+$/u,"").trim());
 }
 
 export function indexTriggers(models) {
